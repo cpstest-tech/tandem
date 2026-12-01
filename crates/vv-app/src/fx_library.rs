@@ -948,7 +948,7 @@ impl VenturiApp {
             for (i, param) in asset.params.iter().enumerate() {
                 let mut value = fx.values_at(frame).get(i).copied().unwrap_or(param.default);
                 let keyframe = match fx.track(i) {
-                    Some(track) => RowKeyframe::of(track, frame, &reachable),
+                    Some(track) => RowKeyframe::of(track, frame, reachable),
                     None => RowKeyframe::NONE,
                 };
                 let span = (param.max - param.min).abs();

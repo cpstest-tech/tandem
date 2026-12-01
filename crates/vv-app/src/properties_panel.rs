@@ -2808,10 +2808,10 @@ impl VenturiApp {
                                                     }
                                                 }
                                             }
-                                            if tab == properties_tabs::ClipTab::Adjust {
-                                                if let Some(frame) = self.show_asset_effects_section(ui, &primary, &mut pending_effects) {
-                                                    pending_playhead = Some(frame);
-                                                }
+                                            if tab == properties_tabs::ClipTab::Adjust
+                                                && let Some(frame) = self.show_asset_effects_section(ui, &primary, &mut pending_effects)
+                                            {
+                                                pending_playhead = Some(frame);
                                             }
                                             match (tab, sub) {
                                                 (properties_tabs::ClipTab::Adjust, _) => self.show_adjust_tab(ui, targets, &mut pending_effects),
