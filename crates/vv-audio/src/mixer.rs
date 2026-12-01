@@ -1077,11 +1077,7 @@ fn collect_clips(
     let mut clips = Vec::new();
     let mut cyclic = false;
     for (track_index, track) in timeline.audible_tracks() {
-        for clip in track
-            .clips
-            .iter()
-            .filter(|c| !c.disabled && c.freeze.is_none())
-        {
+        for clip in track.clips.iter().filter(|c| !c.disabled && !c.is_silent()) {
             if let Some(Measured {
                 channel: MixerChannel::Track(measured_track),
                 clip: measured_clip,
@@ -1097,7 +1093,10 @@ fn collect_clips(
             let Some(item) = project.media_pool.get(*media_id) else {
                 continue;
             };
-            let pitch_corrected = clip.pitch_correction && !clip.speed().is_one();
+            // A reversed clip is rendered whole, backwards, through the stretch path.
+            let pitch_corrected = (clip.pitch_correction && !clip.speed().is_one())
+                || clip.reversed
+                || clip.voice.is_some();
             let span = ClipSpan::new(clip, fps, sample_rate);
             // The stretch starts from the start of the clip.
             let mixed = range.as_ref().filter(|_| !pitch_corrected);
@@ -1144,17 +1143,25 @@ fn collect_clips(
                         stable_hash((item.content_hash, clip.audio_stream_index)),
                     ),
                 };
-                let key = stable_hash((
+                let mut key = stable_hash((
                     content,
                     (frames.start, frames.end),
                     span.step.to_bits(),
                     (sample_rate, channels),
                 ));
+                if clip.reversed {
+                    key = stable_hash((key, "reversed"));
+                }
+                if let Some(voice) = clip.voice {
+                    key = stable_hash((key, voice));
+                }
                 let request = StretchRequest {
                     project,
                     input,
                     frames,
                     tempo: span.step,
+                    reverse: clip.reversed,
+                    voice: clip.voice,
                     sample_rate,
                     channels,
                     key,
@@ -1830,7 +1837,7 @@ fn audio_end(project: &Project, timeline: &Timeline, sample_rate: u32, depth: u3
     timeline
         .audible_tracks()
         .flat_map(|(_, track)| track.clips.iter())
-        .filter(|c| !c.disabled && c.freeze.is_none())
+        .filter(|c| !c.disabled && !c.is_silent())
         .filter_map(|clip| {
             let ClipSource::Media(media_id) = &clip.source else {
                 return None;

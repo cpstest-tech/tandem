@@ -298,7 +298,7 @@ timeline.freeze_frame_action:
 
 timeline.reverse:
   en: "Reverse"
-  it: "Reverse"
+  it: "Al contrario"
 
 timeline.mirror:
   en: "Mirror"
@@ -335,10 +335,6 @@ timeline.disable:
 timeline.delete:
   en: "Delete"
   it: "Elimina"
-
-common.coming_soon:
-  en: "Coming soon"
-  it: "Presto disponibile"
 
 timeline_bar.mode_select:
   en: "Select"
@@ -407,6 +403,18 @@ timeline.edit_cover:
 timeline_bar.mode_slip:
   en: "Slip"
   it: "Slip"
+
+timeline_bar.loop_hint:
+  en: "Loop between the In and Out marks"
+  it: "Ripeti tra le marche In e Out"
+
+timeline_bar.mode_range:
+  en: "Range"
+  it: "Intervallo"
+
+timeline_bar.mode_ripple:
+  en: "Ripple trim"
+  it: "Ripple trim"
 
 timeline_bar.zoom_in:
   en: "Zoom in"

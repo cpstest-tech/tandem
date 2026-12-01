@@ -1,160 +1,106 @@
 use super::*;
-use crate::{ClipId, ClipSource, Rational};
 
-const FPS: f64 = 30.0;
-const MEDIA: (u32, u32) = (1920, 1080);
-
-fn motion(steps: Vec<[f32; 3]>, cuts: Vec<FrameIdx>) -> Motion {
-    Motion {
-        size: MEDIA,
-        range: (0, steps.len() as FrameIdx),
-        steps,
-        cuts,
+/// A textured picture moved by (`dx`, `dy`) pixels.
+fn picture(dx: f32, dy: f32) -> Luma {
+    let (w, h) = (200, 120);
+    let mut data = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32 - dx, y as f32 - dy);
+            let v = 128.0
+                + 60.0 * (fx * 0.11).sin() * (fy * 0.07).cos()
+                + 40.0 * ((fx * 0.031 + fy * 0.053).sin());
+            data[y * w + x] = v.clamp(0.0, 255.0) as u8;
+        }
+    }
+    Luma {
+        width: w,
+        height: h,
+        data,
     }
 }
 
-fn clip(len: FrameIdx) -> Clip {
-    Clip::from_source_range(
-        ClipId(1),
-        ClipSource::SolidColor,
-        0,
-        len,
-        0,
-        Rational::one(),
-    )
+#[test]
+fn the_motion_between_two_frames_is_the_shift_of_the_picture() {
+    let a = picture(0.0, 0.0);
+    let b = picture(6.0, -4.0);
+    let [dx, dy, angle] = frame_motion(&a, &b);
+    assert!((dx * 200.0 - 6.0).abs() < 0.6, "{dx}");
+    assert!((dy * 120.0 + 4.0).abs() < 0.6, "{dy}");
+    assert!(angle.abs() < 0.5, "{angle}");
 }
 
-fn jitter(len: usize, amount: f32) -> Vec<[f32; 3]> {
-    (0..len)
-        .map(|i| {
-            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-            [sign * amount, -sign * amount, sign * amount * 0.5]
-        })
-        .collect()
-}
-
-/// Where the content of each frame ends up once corrected, in pixels.
-fn corrected_x(m: &Motion, shot: &ShotPlan) -> Vec<f32> {
-    let w = m.size.0 as f32;
-    let mut x = 0.0;
-    shot.offsets
-        .iter()
-        .enumerate()
-        .map(|(i, o)| {
-            if i > 0 {
-                x += m.steps[shot.range.start as usize + i][0] * w;
+#[test]
+fn a_turned_picture_measures_its_angle() {
+    let (w, h) = (240usize, 160usize);
+    let turned = |deg: f32| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let mut data = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let (cx, cy) = (x as f32 - w as f32 / 2.0, y as f32 - h as f32 / 2.0);
+                let (fx, fy) = (cx * cos + cy * sin, -cx * sin + cy * cos);
+                let v = 128.0
+                    + 60.0 * (fx * 0.11).sin() * (fy * 0.07).cos()
+                    + 40.0 * ((fx * 0.031 + fy * 0.053).sin());
+                data[y * w + x] = v.clamp(0.0, 255.0) as u8;
             }
-            x + o[0] * w
-        })
-        .collect()
-}
-
-#[test]
-fn shake_is_cancelled() {
-    let m = motion(jitter(120, 0.004), vec![]);
-    let p = plan(&m, &Config::default(), FPS);
-    assert_eq!(p.shots.len(), 1);
-    let x = corrected_x(&m, &p.shots[0]);
-    let worst = x
-        .windows(2)
-        .map(|w| (w[1] - w[0]).abs())
-        .fold(0.0, f32::max);
-    let raw = 0.004 * MEDIA.0 as f32;
-    assert!(worst < raw * 0.2, "moves {worst} px a frame, raw {raw}");
-    assert!(p.shots[0].zoom > 1.0);
-}
-
-#[test]
-fn a_steady_pan_is_left_alone() {
-    let m = motion(vec![[0.002, 0.0, 0.0]; 90], vec![]);
-    let p = plan(&m, &Config::default(), FPS);
-    let shot = &p.shots[0];
-    let worst = shot
-        .offsets
-        .iter()
-        .map(|o| o[0].abs() * MEDIA.0 as f32)
-        .fold(0.0, f32::max);
-    assert!(worst < 0.5, "offset {worst} px");
-    assert!((shot.zoom - 1.0).abs() < 0.01, "zoom {}", shot.zoom);
-}
-
-#[test]
-fn every_shot_is_smoothed_on_its_own() {
-    let m = motion(jitter(90, 0.003), vec![30, 60]);
-    let p = plan(&m, &Config::default(), FPS);
-    let ranges: Vec<_> = p.shots.iter().map(|s| s.range.clone()).collect();
-    assert_eq!(ranges, [0..30, 30..60, 60..90]);
-}
-
-#[test]
-fn the_zoom_never_passes_the_limit() {
-    let m = motion(jitter(60, 0.05), vec![]);
-    let config = Config {
-        strength: 1.0,
-        max_zoom: 1.1,
+        }
+        Luma {
+            width: w,
+            height: h,
+            data,
+        }
     };
-    let p = plan(&m, &config, FPS);
-    let (w, h) = (MEDIA.0 as f32, MEDIA.1 as f32);
-    for o in &p.shots[0].offsets {
-        let needed = zoom_needed([o[0] * w, o[1] * h, o[2]], w, h);
-        assert!(needed <= 1.1 + 1e-3, "needs {needed}");
+    // `turned(d)` is the pattern turned clockwise on screen, as `Transform::rotation`.
+    let angle = frame_motion(&turned(0.0), &turned(2.0))[2];
+    assert!((angle - 2.0).abs() < 0.6, "{angle}");
+}
+
+#[test]
+fn a_still_picture_does_not_move() {
+    let a = picture(0.0, 0.0);
+    let [dx, dy, angle] = frame_motion(&a, &a);
+    assert!(dx.abs() < 1e-4 && dy.abs() < 1e-4 && angle.abs() < 0.05);
+}
+
+#[test]
+fn smoothing_takes_out_the_shake_and_keeps_the_pan() {
+    // A steady pan to the right with a jitter on top.
+    let motion: Vec<[f32; 3]> = (0..120)
+        .map(|i| [0.002 + if i % 2 == 0 { 0.01 } else { -0.01 }, 0.0, 0.0])
+        .collect();
+    let stab = Stabilization::new(0, motion.clone(), 1.0, 30.0);
+    let mut raw = 0.0;
+    let mut steadied = Vec::new();
+    for i in 0..=motion.len() {
+        steadied.push(raw + stab.corrections[i][0]);
+        if i < motion.len() {
+            raw += motion[i][0];
+        }
     }
-    assert!(p.shots[0].zoom <= 1.1 + 1e-6);
-}
-
-#[test]
-fn zoom_needed_covers_shift_and_rotation() {
-    assert_eq!(zoom_needed([0.0; 3], 100.0, 50.0), 1.0);
-    assert!((zoom_needed([10.0, 0.0, 0.0], 100.0, 50.0) - 1.25).abs() < 1e-4);
-    assert!(zoom_needed([0.0, 0.0, 0.05], 100.0, 50.0) > 1.0);
-    assert!(zoom_needed([60.0, 0.0, 0.0], 100.0, 50.0).is_infinite());
-}
-
-#[test]
-fn keyframes_are_tagged_and_removable() {
-    let mut c = clip(60);
-    c.effects
-        .transform
-        .track_mut(TransformParam::PositionX)
-        .default = 40.0;
-    let original = c.effects.transform.clone();
-    let m = motion(jitter(60, 0.004), vec![]);
-    let p = plan(&m, &Config::default(), FPS);
-    let (transform, auto) = keyframes(&c, &p, MEDIA, (1920, 1080));
-    assert!(!transform.track(TransformParam::PositionX).is_constant());
-    assert!(!transform.track(TransformParam::Rotation).is_constant());
-    assert!(auto.iter().all(|k| k.origin == Origin::Stabilize));
-    let first = transform.track(TransformParam::PositionX).keyframes()[0].1;
-    assert!((first - 40.0).abs() < 40.0, "kept around the base: {first}");
-
-    c.effects.transform = transform;
-    c.auto_keyframes = auto;
-    assert_eq!(blocker(&c), None, "its own keys do not block a new run");
-    let stripped = strip(&c.effects.transform, &c.auto_keyframes, Origin::Stabilize);
-    for p in TransformParam::ALL {
-        assert_eq!(stripped.track(p), original.track(p), "{p:?}");
+    let jitter = |path: &[f32]| {
+        path.windows(3)
+            .map(|w| (w[0] - 2.0 * w[1] + w[2]).abs())
+            .sum::<f32>()
+    };
+    let mut raw_path = vec![0.0];
+    for m in &motion {
+        raw_path.push(raw_path[raw_path.len() - 1] + m[0]);
     }
+    assert!(jitter(&steadied[30..90]) < jitter(&raw_path[30..90]) * 0.2);
+    assert!(steadied[90] > steadied[30], "the pan goes on");
+    assert!(stab.zoom > 1.0 && stab.zoom <= 1.35);
 }
 
 #[test]
-fn hand_made_keyframes_and_rotation_block_it() {
-    let mut c = clip(30);
-    c.effects
-        .transform
-        .track_mut(TransformParam::PositionY)
-        .upsert(5, 10.0, Interpolation::Linear);
-    assert_eq!(blocker(&c), Some(Blocker::Keyframes));
-
-    let mut c = clip(30);
-    c.effects
-        .transform
-        .track_mut(TransformParam::Rotation)
-        .default = 12.0;
-    assert_eq!(blocker(&c), Some(Blocker::Transform));
-}
-
-#[test]
-fn a_still_path_keeps_only_its_ends() {
-    assert_eq!(kept(&[1.0; 50], 0.1), [0, 49]);
-    assert_eq!(kept(&[0.0, 1.0, 0.0], 0.1), [0, 1, 2]);
+fn zero_strength_changes_nothing() {
+    let motion = vec![[0.01, -0.02, 0.5]; 10];
+    let stab = Stabilization::new(0, motion, 0.0, 30.0);
+    assert!(
+        stab.corrections
+            .iter()
+            .all(|c| c.iter().all(|v| v.abs() < 1e-6))
+    );
+    assert_eq!(stab.zoom, 1.0);
 }

@@ -1,404 +1,262 @@
-//! Stabilization: the camera motion measured by `vv-reframe`, smoothed per
-//! shot, cancelled with plain position/rotation/zoom keyframes tagged
-//! `Origin::Stabilize`.
-
-use std::ops::Range;
+//! Video stabilization: the camera motion between consecutive frames is
+//! measured once per clip (`frame_motion`), then the path is smoothed and the
+//! difference applied to the clip's transform, with a zoom hiding the edges.
 
 use serde::{Deserialize, Serialize};
 
-use crate::auto_zoom::{AutoKeyframe, Origin, strip};
-use crate::{Clip, FrameIdx, Interpolation, TransformParam, TransformTracks};
+use crate::command::{Command, CommandLabel};
+use crate::model::{ClipId, FrameIdx, Project, TimelineId, Transform};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Motion {
-    /// Native size of the media: the pixels `steps` are fractions of.
-    pub size: (u32, u32),
-    /// Media frames, end excluded.
-    pub range: (FrameIdx, FrameIdx),
-    /// Per frame of `range`, how its content moved from the frame before:
-    /// x and y in fractions of the frame (Y down), the angle in radians,
-    /// clockwise.
-    pub steps: Vec<[f32; 3]>,
-    pub cuts: Vec<FrameIdx>,
+/// A small grey picture motion is measured on.
+#[derive(Debug, Clone)]
+pub struct Luma {
+    pub width: usize,
+    pub height: usize,
+    pub data: Vec<u8>,
 }
 
-impl Motion {
-    pub fn shots(&self) -> Vec<Range<FrameIdx>> {
-        let (start, end) = self.range;
-        let mut bounds = vec![start];
-        bounds.extend(self.cuts.iter().copied().filter(|c| *c > start && *c < end));
-        bounds.push(end);
-        bounds.windows(2).map(|w| w[0]..w[1]).collect()
-    }
-}
+/// Width motion is measured at: enough for the shake of a hand-held shot.
+pub const ANALYSIS_WIDTH: usize = 256;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Config {
-    /// 0 = only the fastest shake, 1 = as steady as a tripod.
-    pub strength: f32,
-    /// The most the frame is enlarged to hide the moving edges.
-    pub max_zoom: f32,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            strength: 0.5,
-            max_zoom: 1.15,
-        }
-    }
-}
-
-pub const STRENGTH: std::ops::RangeInclusive<f32> = 0.0..=1.0;
-pub const MAX_ZOOM: std::ops::RangeInclusive<f32> = 1.02..=1.5;
-
-/// Smoothing window, in seconds each side, at strength 0 and 1.
-const WINDOW_SECS: (f64, f64) = (0.15, 3.0);
-
-/// What to move one shot by, frame by frame.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ShotPlan {
-    pub range: Range<FrameIdx>,
-    pub zoom: f32,
-    /// Per frame of `range`: x, y in fractions of the frame (Y down), the
-    /// angle in radians, clockwise.
-    pub offsets: Vec<[f32; 3]>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Plan {
-    pub shots: Vec<ShotPlan>,
-}
-
-/// Why a clip cannot be stabilized.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Blocker {
-    /// Zoom, position or rotation keyframes not written by the stabilizer.
-    Keyframes,
-    /// Rotated, offset-anchored or cropped: the correction assumes none.
-    Transform,
-}
-
-const MOVED: [TransformParam; 5] = [
-    TransformParam::ZoomX,
-    TransformParam::ZoomY,
-    TransformParam::PositionX,
-    TransformParam::PositionY,
-    TransformParam::Rotation,
-];
-
-pub fn blocker(clip: &Clip) -> Option<Blocker> {
-    let base = strip(
-        &clip.effects.transform,
-        &clip.auto_keyframes,
-        Origin::Stabilize,
-    );
-    if MOVED.iter().any(|&p| !base.track(p).is_constant()) {
-        return Some(Blocker::Keyframes);
-    }
-    let still = [
-        TransformParam::Rotation,
-        TransformParam::AnchorX,
-        TransformParam::AnchorY,
-        TransformParam::CropLeft,
-        TransformParam::CropTop,
-        TransformParam::CropRight,
-        TransformParam::CropBottom,
-    ];
-    if still.iter().any(|&p| {
-        let track = base.track(p);
-        !track.is_constant() || track.default.abs() > 1e-4
-    }) {
-        return Some(Blocker::Transform);
-    }
-    None
-}
-
-/// Mirrors around both ends, so a steady drift stays a straight line
-/// instead of bending towards the edge.
-fn smooth(values: &[f32], radius: usize) -> Vec<f32> {
-    let n = values.len();
-    if n < 3 || radius == 0 {
-        return values.to_vec();
-    }
-    let radius = radius.min(n - 1);
-    let sigma = radius as f32 / 2.0;
-    let weights: Vec<f32> = (0..=radius)
-        .map(|d| (-((d * d) as f32) / (2.0 * sigma * sigma)).exp())
-        .collect();
-    let at = |i: isize| -> f32 {
-        let last = n as isize - 1;
-        if i < 0 {
-            2.0 * values[0] - values[(-i).min(last) as usize]
-        } else if i > last {
-            2.0 * values[n - 1] - values[(2 * last - i).max(0) as usize]
-        } else {
-            values[i as usize]
-        }
-    };
-    (0..n as isize)
-        .map(|i| {
-            let mut sum = weights[0] * values[i as usize];
-            let mut total = weights[0];
-            for (d, w) in weights.iter().enumerate().skip(1) {
-                sum += w * (at(i - d as isize) + at(i + d as isize));
-                total += 2.0 * w;
-            }
-            sum / total
-        })
-        .collect()
-}
-
-/// Enlargement that keeps the frame covered once its content is moved by
-/// `offset` (pixels, Y down, radians) in a `w`x`h` frame.
-pub fn zoom_needed(offset: [f32; 3], w: f32, h: f32) -> f32 {
-    let (sin, cos) = (-offset[2]).sin_cos();
-    let unrotate = |x: f32, y: f32| [x * cos - y * sin, x * sin + y * cos];
-    let shift = unrotate(offset[0], offset[1]);
-    let room = [w / 2.0 - shift[0].abs(), h / 2.0 - shift[1].abs()];
-    if room[0] <= 0.0 || room[1] <= 0.0 {
-        return f32::INFINITY;
-    }
-    let mut needed = 1.0f32;
-    for (x, y) in [(w, h), (w, -h), (-w, h), (-w, -h)] {
-        let c = unrotate(x / 2.0, y / 2.0);
-        needed = needed.max(c[0].abs() / room[0]).max(c[1].abs() / room[1]);
-    }
-    needed
-}
-
-fn sliding_min(values: &[f32], radius: usize) -> Vec<f32> {
-    (0..values.len())
-        .map(|i| {
-            let from = i.saturating_sub(radius);
-            let to = (i + radius + 1).min(values.len());
-            values[from..to]
-                .iter()
-                .copied()
-                .fold(f32::INFINITY, f32::min)
-        })
-        .collect()
-}
-
-fn sliding_mean(values: &[f32], radius: usize) -> Vec<f32> {
-    (0..values.len())
-        .map(|i| {
-            let from = i.saturating_sub(radius);
-            let to = (i + radius + 1).min(values.len());
-            values[from..to].iter().sum::<f32>() / (to - from) as f32
-        })
-        .collect()
-}
-
-pub fn plan(motion: &Motion, config: &Config, fps: f64) -> Plan {
-    let (w, h) = (motion.size.0.max(1) as f32, motion.size.1.max(1) as f32);
-    let strength = config.strength.clamp(*STRENGTH.start(), *STRENGTH.end());
-    let max_zoom = config.max_zoom.clamp(*MAX_ZOOM.start(), *MAX_ZOOM.end());
-    let secs = WINDOW_SECS.0 + (WINDOW_SECS.1 - WINDOW_SECS.0) * f64::from(strength);
-    let radius = (secs * fps.max(1.0)).round() as usize;
-    let mut result = Plan::default();
-    for shot in motion.shots() {
-        let first = (shot.start - motion.range.0) as usize;
-        let len = (shot.end - shot.start) as usize;
-        let steps = motion.steps.get(first..first + len).unwrap_or(&[]);
-        if steps.len() != len || len == 0 {
-            continue;
-        }
-        let mut path = [vec![0.0f32; len], vec![0.0; len], vec![0.0; len]];
-        let unit = [w, h, 1.0];
-        for (i, step) in steps.iter().enumerate().skip(1) {
-            for (axis, (s, u)) in path.iter_mut().zip(step.iter().zip(unit)) {
-                axis[i] = axis[i - 1] + s * u;
-            }
-        }
-        let steady = path.clone().map(|axis| smooth(&axis, radius));
-        let raw: Vec<[f32; 3]> = (0..len)
-            .map(|i| std::array::from_fn(|a| steady[a][i] - path[a][i]))
-            .collect();
-        let scale = |o: [f32; 3], k: f32| o.map(|v| v * k);
-        let fits: Vec<f32> = raw
-            .iter()
-            .map(|&o| {
-                if zoom_needed(o, w, h) <= max_zoom {
-                    return 1.0;
-                }
-                let (mut lo, mut hi) = (0.0f32, 1.0f32);
-                for _ in 0..14 {
-                    let mid = (lo + hi) / 2.0;
-                    if zoom_needed(scale(o, mid), w, h) <= max_zoom {
-                        lo = mid;
-                    } else {
-                        hi = mid;
+impl Luma {
+    /// Box-downscaled from a `width`×`height` luma plane with `stride` bytes per row.
+    pub fn downscaled(plane: &[u8], width: usize, height: usize, stride: usize) -> Self {
+        let scale = (width / ANALYSIS_WIDTH).max(1);
+        let (w, h) = (width / scale, height / scale);
+        let mut data = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let mut sum = 0u32;
+                for dy in 0..scale {
+                    let row = &plane[(y * scale + dy) * stride..];
+                    for dx in 0..scale {
+                        sum += row[x * scale + dx] as u32;
                     }
                 }
-                lo
-            })
-            .collect();
-        // Easing into a clamp instead of hitting it: the mean of minima
-        // over the same window never exceeds a frame's own limit.
-        let half = (radius / 2).max(1);
-        let fits = sliding_mean(&sliding_min(&fits, half), half);
-        let offsets: Vec<[f32; 3]> = raw.iter().zip(&fits).map(|(&o, &k)| scale(o, k)).collect();
-        let zoom = offsets
-            .iter()
-            .map(|&o| zoom_needed(o, w, h))
-            .fold(1.0f32, f32::max)
-            .min(max_zoom);
-        result.shots.push(ShotPlan {
-            range: shot,
-            zoom,
-            offsets: offsets
-                .into_iter()
-                .map(|o| [o[0] / w, o[1] / h, o[2]])
-                .collect(),
-        });
-    }
-    result
-}
-
-/// Bounds the cost of `kept` on long still stretches.
-const MAX_KEY_GAP: usize = 240;
-
-/// Indices of `values` that linear interpolation between them keeps within
-/// `tolerance`; the first and the last always stay.
-fn kept(values: &[f32], tolerance: f32) -> Vec<usize> {
-    let mut out = Vec::new();
-    if values.is_empty() {
-        return out;
-    }
-    out.push(0);
-    let mut anchor = 0;
-    for i in 1..values.len().saturating_sub(1) {
-        let next = i + 1;
-        let fits = next - anchor <= MAX_KEY_GAP
-            && (anchor + 1..next).all(|j| {
-                let t = (j - anchor) as f32 / (next - anchor) as f32;
-                let line = values[anchor] + (values[next] - values[anchor]) * t;
-                (values[j] - line).abs() <= tolerance
-            });
-        if !fits {
-            out.push(i);
-            anchor = i;
-        }
-    }
-    if values.len() > 1 {
-        out.push(values.len() - 1);
-    }
-    out
-}
-
-/// Timeline pixels a moving keyframe may drift from the exact path.
-const POSITION_TOLERANCE: f32 = 0.1;
-const ROTATION_TOLERANCE_DEG: f32 = 0.01;
-
-/// The transform of `clip` with `plan` cancelling the shake, for a timeline
-/// of `frame` pixels. The previous stabilization is replaced; check
-/// `blocker` first.
-pub fn keyframes(
-    clip: &Clip,
-    plan: &Plan,
-    media_size: (u32, u32),
-    frame: (u32, u32),
-) -> (TransformTracks, Vec<AutoKeyframe>) {
-    let mut transform = strip(
-        &clip.effects.transform,
-        &clip.auto_keyframes,
-        Origin::Stabilize,
-    );
-    let mut auto: Vec<AutoKeyframe> = clip
-        .auto_keyframes
-        .iter()
-        .filter(|k| k.origin != Origin::Stabilize)
-        .copied()
-        .collect();
-    let zoom = [
-        transform.track(TransformParam::ZoomX).default,
-        transform.track(TransformParam::ZoomY).default,
-    ];
-    let position = [
-        transform.track(TransformParam::PositionX).default,
-        transform.track(TransformParam::PositionY).default,
-    ];
-    let (mw, mh) = (media_size.0.max(1) as f32, media_size.1.max(1) as f32);
-    let fit = (frame.0.max(1) as f32 / mw).min(frame.1.max(1) as f32 / mh);
-    let (first, end) = (clip.source_in(), clip.source_out());
-    let mut put = |transform: &mut TransformTracks,
-                   param: TransformParam,
-                   frame: FrameIdx,
-                   value: f32,
-                   interpolation: Interpolation| {
-        transform
-            .track_mut(param)
-            .upsert(frame, value, interpolation);
-        auto.push(AutoKeyframe {
-            param,
-            frame,
-            value,
-            origin: Origin::Stabilize,
-        });
-    };
-    for shot in &plan.shots {
-        let range = shot.range.start.max(first)..shot.range.end.min(end);
-        if range.is_empty() {
-            continue;
-        }
-        let skip = (range.start - shot.range.start) as usize;
-        let offsets = &shot.offsets[skip..skip + (range.end - range.start) as usize];
-        let channels: [(TransformParam, Vec<f32>, f32); 3] = [
-            (
-                TransformParam::PositionX,
-                offsets
-                    .iter()
-                    .map(|o| position[0] + zoom[0] * shot.zoom * fit * o[0] * mw)
-                    .collect(),
-                POSITION_TOLERANCE,
-            ),
-            (
-                TransformParam::PositionY,
-                offsets
-                    .iter()
-                    .map(|o| position[1] - zoom[1] * shot.zoom * fit * o[1] * mh)
-                    .collect(),
-                POSITION_TOLERANCE,
-            ),
-            (
-                TransformParam::Rotation,
-                offsets.iter().map(|o| o[2].to_degrees()).collect(),
-                ROTATION_TOLERANCE_DEG,
-            ),
-        ];
-        for (param, values, tolerance) in channels {
-            let keep = kept(&values, tolerance);
-            let last = keep.len().saturating_sub(1);
-            for (n, i) in keep.into_iter().enumerate() {
-                let interpolation = if n == last {
-                    Interpolation::Hold
-                } else {
-                    Interpolation::Linear
-                };
-                put(
-                    &mut transform,
-                    param,
-                    range.start + i as FrameIdx,
-                    values[i],
-                    interpolation,
-                );
+                data[y * w + x] = (sum / (scale * scale) as u32) as u8;
             }
         }
-        for (param, base) in [
-            (TransformParam::ZoomX, zoom[0]),
-            (TransformParam::ZoomY, zoom[1]),
-        ] {
-            put(
-                &mut transform,
-                param,
-                range.start,
-                base * shot.zoom,
-                Interpolation::Hold,
-            );
+        Self {
+            width: w,
+            height: h,
+            data,
         }
     }
-    (transform, auto)
+
+    /// Column sums of rows `y0..y1` and row sums, each with its mean removed.
+    fn profiles(&self, (x0, x1): (usize, usize), (y0, y1): (usize, usize)) -> (Vec<f32>, Vec<f32>) {
+        let mut cols = vec![0.0f32; x1 - x0];
+        let mut rows = vec![0.0f32; y1 - y0];
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let v = self.data[y * self.width + x] as f32;
+                cols[x - x0] += v;
+                rows[y - y0] += v;
+            }
+        }
+        let center = |v: &mut Vec<f32>| {
+            let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
+            v.iter_mut().for_each(|x| *x -= mean);
+        };
+        center(&mut cols);
+        center(&mut rows);
+        (cols, rows)
+    }
+}
+
+/// The shift of `b` against `a` (in samples) that best lines them up, with
+/// sub-sample precision from a parabola through the best three.
+fn best_shift(a: &[f32], b: &[f32], max: isize) -> f32 {
+    let n = a.len() as isize;
+    let cost = |s: isize| {
+        let mut sum = 0.0;
+        let mut count = 0;
+        for i in max..n - max {
+            let j = i + s;
+            if j >= 0 && j < n {
+                sum += (a[i as usize] - b[j as usize]).abs();
+                count += 1;
+            }
+        }
+        sum / count.max(1) as f32
+    };
+    let costs: Vec<f32> = (-max..=max).map(cost).collect();
+    let (best, _) = costs
+        .iter()
+        .enumerate()
+        .min_by(|x, y| x.1.total_cmp(y.1))
+        .unwrap_or((max as usize, &0.0));
+    let refined = if best > 0 && best + 1 < costs.len() {
+        let (l, c, r) = (costs[best - 1], costs[best], costs[best + 1]);
+        let denom = l - 2.0 * c + r;
+        if denom.abs() > 1e-6 {
+            (0.5 * (l - r) / denom).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    best as f32 - max as f32 + refined
+}
+
+/// Camera motion from `a` to `b`: x and y as fractions of the frame (x right,
+/// y down in picture space) and the rotation in degrees, measured on the
+/// left and right halves.
+pub fn frame_motion(a: &Luma, b: &Luma) -> [f32; 3] {
+    let (w, h) = (a.width.min(b.width), a.height.min(b.height));
+    if w < 16 || h < 16 {
+        return [0.0; 3];
+    }
+    let max_x = (w / 10) as isize;
+    let max_y = (h / 10) as isize;
+    let (ca, ra) = a.profiles((0, w), (0, h));
+    let (cb, rb) = b.profiles((0, w), (0, h));
+    let dx = best_shift(&ca, &cb, max_x);
+    let dy = best_shift(&ra, &rb, max_y);
+    let third = w / 3;
+    let (_, left_a) = a.profiles((0, third), (0, h));
+    let (_, left_b) = b.profiles((0, third), (0, h));
+    let (_, right_a) = a.profiles((w - third, w), (0, h));
+    let (_, right_b) = b.profiles((w - third, w), (0, h));
+    let dy_left = best_shift(&left_a, &left_b, max_y);
+    let dy_right = best_shift(&right_a, &right_b, max_y);
+    // The outer thirds' centres are two thirds of the frame apart.
+    let angle = ((dy_right - dy_left) / (w - third) as f32)
+        .atan()
+        .to_degrees();
+    [dx / w as f32, dy / h as f32, angle]
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stabilization {
+    /// Source frame of `motion[0]`'s first picture.
+    pub start: FrameIdx,
+    /// Motion from each analysed frame to the next (`frame_motion`).
+    pub motion: Vec<[f32; 3]>,
+    /// 0..1: how much of the shake is taken out.
+    pub strength: f32,
+    /// Per analysed frame: what moves the picture back onto the smooth path.
+    pub corrections: Vec<[f32; 3]>,
+    /// Scale that keeps the moved picture over the whole frame.
+    pub zoom: f32,
+}
+
+/// The most the edges may be hidden by.
+const MAX_ZOOM: f32 = 1.35;
+
+impl Stabilization {
+    pub fn new(start: FrameIdx, motion: Vec<[f32; 3]>, strength: f32, fps: f64) -> Self {
+        let strength = strength.clamp(0.0, 1.0);
+        let mut path = vec![[0.0f32; 3]];
+        for m in &motion {
+            let last = path[path.len() - 1];
+            path.push([last[0] + m[0], last[1] + m[1], last[2] + m[2]]);
+        }
+        // Up to a second and a half either side at full strength.
+        let radius = (strength as f64 * fps * 1.5).round() as isize;
+        let n = path.len() as isize;
+        let corrections: Vec<[f32; 3]> = (0..n)
+            .map(|i| {
+                let mut sum = [0.0f32; 3];
+                let mut weight = 0.0f32;
+                for j in (i - radius).max(0)..=(i + radius).min(n - 1) {
+                    let d = (j - i) as f32 / (radius.max(1) as f32);
+                    let w = (-2.0 * d * d).exp();
+                    for (k, s) in sum.iter_mut().enumerate() {
+                        *s += w * path[j as usize][k];
+                    }
+                    weight += w;
+                }
+                let raw = path[i as usize];
+                [0, 1, 2].map(|k| sum[k] / weight.max(1e-6) - raw[k])
+            })
+            .collect();
+        let margin = corrections
+            .iter()
+            .map(|c| {
+                let turn = c[2].to_radians().abs().sin();
+                (2.0 * c[0].abs() + turn).max(2.0 * c[1].abs() + turn)
+            })
+            .fold(0.0f32, f32::max);
+        Self {
+            start,
+            motion,
+            strength,
+            corrections,
+            zoom: (1.0 + margin).min(MAX_ZOOM),
+        }
+    }
+
+    /// Moves `transform` (of a picture fit into `fit` timeline pixels) onto
+    /// the smooth path at `source_frame`.
+    pub fn apply(&self, transform: &mut Transform, source_frame: FrameIdx, fit: [f32; 2]) {
+        if self.corrections.is_empty() {
+            return;
+        }
+        let i = (source_frame - self.start).clamp(0, self.corrections.len() as FrameIdx - 1);
+        let [dx, dy, angle] = self.corrections[i as usize];
+        let zoom = [transform.zoom[0] * self.zoom, transform.zoom[1] * self.zoom];
+        // The picture moved by the motion: the correction is in picture
+        // space, y down, while the position's y goes up.
+        transform.position[0] += dx * fit[0] * zoom[0];
+        transform.position[1] -= dy * fit[1] * zoom[1];
+        transform.rotation += angle;
+        transform.zoom = zoom;
+    }
+}
+
+/// Sets or removes a clip's stabilization.
+#[derive(Debug)]
+pub struct SetStabilization {
+    pub timeline: TimelineId,
+    pub track_index: usize,
+    pub clip_id: ClipId,
+    pub value: Option<Stabilization>,
+    old: Option<Option<Stabilization>>,
+}
+
+impl SetStabilization {
+    pub fn new(
+        timeline: TimelineId,
+        track_index: usize,
+        clip_id: ClipId,
+        value: Option<Stabilization>,
+    ) -> Self {
+        Self {
+            timeline,
+            track_index,
+            clip_id,
+            value,
+            old: None,
+        }
+    }
+}
+
+impl Command for SetStabilization {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::Stabilize
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        if let Some(clip) =
+            project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
+        {
+            self.old = Some(std::mem::replace(
+                &mut clip.effects.stabilize,
+                self.value.clone(),
+            ));
+        }
+    }
+
+    fn undo(&self, project: &mut Project) {
+        if let (Some(old), Some(clip)) = (
+            &self.old,
+            project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id),
+        ) {
+            clip.effects.stabilize = old.clone();
+        }
+    }
 }
 
 #[cfg(test)]

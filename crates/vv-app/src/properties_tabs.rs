@@ -1,5 +1,4 @@
-//! CapCut-style tabs of the properties panel, and the controls the engine
-//! does not support yet (visible but disabled, «Presto disponibile»).
+//! CapCut-style tabs of the properties panel.
 
 use super::*;
 use crate::properties_panel::{
@@ -147,56 +146,7 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
     items[index].0
 }
 
-fn soon(response: egui::Response) {
-    response.on_disabled_hover_text(t!("common.coming_soon"));
-}
-
-/// Disabled slider row for a control the engine lacks.
-pub(crate) fn placeholder_row(ui: &mut egui::Ui, label: &str) {
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            [PLACEHOLDER_LABEL_WIDTH, 18.0],
-            egui::Label::new(egui::RichText::new(label).color(theme::TEXT_DISABLED)).truncate(),
-        );
-        let mut value = 0.0_f32;
-        ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 240.0);
-        soon(ui.add_enabled(
-            false,
-            egui::Slider::new(&mut value, -100.0..=100.0).show_value(true),
-        ));
-    });
-}
-
 const PLACEHOLDER_LABEL_WIDTH: f32 = 120.0;
-
-/// Folding section whose controls are all [placeholder] sliders.
-pub(crate) fn placeholder_section(ui: &mut egui::Ui, title: &str, rows: &[Cow<'static, str>]) {
-    ui.add_space(crate::theme::SPACE_2);
-    let (open, _) = section_header(ui, title, false);
-    if open {
-        for row in rows {
-            placeholder_row(ui, row);
-        }
-    }
-}
-
-/// Folding section with a single disabled button.
-pub(crate) fn placeholder_button_section(ui: &mut egui::Ui, title: &str, button: &str) {
-    ui.add_space(crate::theme::SPACE_2);
-    let (open, _) = section_header(ui, title, false);
-    if open {
-        soon(ui.add_enabled(false, egui::Button::new(button)));
-    }
-}
-
-fn placeholder_checkbox_section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(crate::theme::SPACE_2);
-    let (open, _) = section_header(ui, title, false);
-    if open {
-        let mut off = false;
-        soon(ui.add_enabled(false, egui::Checkbox::new(&mut off, title)));
-    }
-}
 
 type ChromaEdit = Box<dyn Fn(&mut vv_core::ClipFilter)>;
 
@@ -379,84 +329,6 @@ impl VenturiApp {
             }
         }
     }
-}
-
-pub(crate) fn mask_shapes_placeholder(ui: &mut egui::Ui) {
-    ui.add_space(crate::theme::SPACE_2);
-    let (open, _) = section_header(ui, &t!("props.mask_shapes"), false);
-    if open {
-        ui.horizontal_wrapped(|ui| {
-            for label in [
-                t!("props.mask_split"),
-                t!("props.mask_filmstrip"),
-                t!("props.mask_star"),
-                t!("props.mask_heart"),
-            ] {
-                soon(ui.add_enabled(false, egui::Button::new(label)));
-            }
-        });
-    }
-}
-
-pub(crate) fn retouch_tab(ui: &mut egui::Ui) {
-    placeholder_checkbox_section(ui, &t!("props.enhance"));
-}
-
-pub(crate) fn audio_placeholders(ui: &mut egui::Ui) {
-    placeholder_checkbox_section(ui, &t!("props.voice_changer"));
-}
-
-pub(crate) fn text_placeholders(ui: &mut egui::Ui) {
-    placeholder_section(ui, &t!("props.bubble_effects"), &[t!("props.strength")]);
-}
-
-pub(crate) fn adjust_placeholders(ui: &mut egui::Ui) {
-    placeholder_button_section(ui, &t!("props.lut"), &t!("props.lut_import"));
-    placeholder_section(
-        ui,
-        &t!("props.adj_basic"),
-        &[
-            t!("props.temp"),
-            t!("props.hue"),
-            t!("props.saturation"),
-            t!("props.brightness"),
-            t!("props.contrast"),
-            t!("props.highlight"),
-            t!("props.shadows"),
-            t!("props.sharpen"),
-            t!("props.vignette"),
-        ],
-    );
-    placeholder_section(
-        ui,
-        &t!("props.hsl"),
-        &[
-            t!("props.hue"),
-            t!("props.saturation"),
-            t!("props.brightness"),
-        ],
-    );
-    placeholder_section(ui, &t!("props.curves_rgb"), &[t!("props.contrast")]);
-}
-
-pub(crate) fn speed_curve_placeholder(ui: &mut egui::Ui) {
-    ui.add_space(crate::theme::SPACE_2);
-    ui.add_enabled_ui(false, |ui| {
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 120.0),
-            egui::Sense::hover(),
-        );
-        ui.painter()
-            .rect_filled(rect, theme::RADIUS_CONTROL, theme::BG_INSET);
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            t!("props.speed_curve_hint"),
-            egui::FontId::proportional(theme::FONT_SMALL),
-            theme::TEXT_DISABLED,
-        );
-        soon(response);
-    });
 }
 
 #[derive(Clone, Copy)]
@@ -731,7 +603,7 @@ impl VenturiApp {
             ],
         );
         if kind {
-            speed_curve_placeholder(ui);
+            self.show_speed_curve(ui, targets);
             return;
         }
         let Some(timeline_id) = self.timeline_id else {

@@ -442,6 +442,81 @@ action.extract_audio:
 action.group_clips:
   en: "Group clips"
   it: "Raggruppa clip"
+action.insert_edit:
+  en: "Insert edit"
+  it: "Inserisci (sposta il resto)"
+action.overwrite_edit:
+  en: "Overwrite edit"
+  it: "Sovrascrivi"
+action.append_edit:
+  en: "Append to the end"
+  it: "Aggiungi in fondo"
+action.nudge_left:
+  en: "Nudge left 1 frame"
+  it: "Sposta a sinistra di 1 frame"
+action.nudge_right:
+  en: "Nudge right 1 frame"
+  it: "Sposta a destra di 1 frame"
+action.nudge_left_10:
+  en: "Nudge left 10 frames"
+  it: "Sposta a sinistra di 10 frame"
+action.nudge_right_10:
+  en: "Nudge right 10 frames"
+  it: "Sposta a destra di 10 frame"
+action.match_frame:
+  en: "Match frame"
+  it: "Fotogramma corrispondente"
+action.close_gaps:
+  en: "Close all gaps"
+  it: "Chiudi tutti i buchi"
+action.replace_edit:
+  en: "Replace the selected clip"
+  it: "Sostituisci il clip selezionato"
+action.range_tool:
+  en: "Range tool"
+  it: "Strumento intervallo"
+action.lift_range:
+  en: "Delete In–Out, leave the gap"
+  it: "Cancella In–Out lasciando il buco"
+action.ripple_range:
+  en: "Delete In–Out and close the gap"
+  it: "Cancella In–Out e chiudi il buco"
+action.switch_angle_1:
+  en: "Switch to angle 1"
+  it: "Passa all'angolazione 1"
+action.switch_angle_2:
+  en: "Switch to angle 2"
+  it: "Passa all'angolazione 2"
+action.switch_angle_3:
+  en: "Switch to angle 3"
+  it: "Passa all'angolazione 3"
+action.switch_angle_4:
+  en: "Switch to angle 4"
+  it: "Passa all'angolazione 4"
+action.switch_angle_5:
+  en: "Switch to angle 5"
+  it: "Passa all'angolazione 5"
+action.switch_angle_6:
+  en: "Switch to angle 6"
+  it: "Passa all'angolazione 6"
+action.switch_angle_7:
+  en: "Switch to angle 7"
+  it: "Passa all'angolazione 7"
+action.switch_angle_8:
+  en: "Switch to angle 8"
+  it: "Passa all'angolazione 8"
+action.switch_angle_9:
+  en: "Switch to angle 9"
+  it: "Passa all'angolazione 9"
+action.toggle_loop:
+  en: "Loop playback"
+  it: "Riproduzione in loop"
+action.command_palette:
+  en: "Command palette"
+  it: "Palette comandi"
+action.ripple_tool:
+  en: "Ripple trim tool"
+  it: "Strumento ripple"
 settings.gemini_key:
   en: "Gemini API key (AI Clips)"
   it: "Chiave API Gemini (AI Clips)"

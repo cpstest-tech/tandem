@@ -12,12 +12,14 @@ pub mod edit;
 pub mod grade;
 pub mod id_map;
 mod legacy_slotmap;
+pub mod lut;
 pub mod mask;
 pub mod model;
 pub mod otio;
 pub mod persistence;
 pub mod pool;
 pub mod reframe;
+pub mod speed_curve;
 pub mod stabilize;
 mod stable_hash;
 pub mod style_pack;
@@ -25,6 +27,7 @@ pub mod text_anim;
 pub mod text_anim_presets;
 pub mod text_style;
 pub mod text_template;
+pub mod tracking;
 pub mod transcript_edit;
 pub mod workflow;
 
@@ -35,18 +38,20 @@ pub use command::{
     LiftDelete, LinkClips, MixerChannel, MixerParam, MoveAudioEffect, MoveClips, MoveKeyframes,
     RemoveAudioEffect, RemoveKeyframe, RemoveMedia, RemoveTrack, ResetTransformParams,
     RippleDeleteGap, SetAiSequence, SetAudioEffect, SetClipAttributes, SetClipColor, SetClipFade,
-    SetClipFreeze, SetClipSpeed, SetClipValue, SetClipsDisabled, SetClipsDisplayColor, SetCover,
-    SetCrossTransition, SetKeyframeInterpolation, SetMarker, SetMediaPath, SetMixerParam,
-    SetProcessingPrecision, SetTimelineFps, SetTimelineResolution, SetTrackFlag, SlipClip,
-    SpeedFit, SplitClip, TrackFlag, TrimClip, TrimEdge, UnlinkClip, UpsertKeyframe,
-    compound_clip_commands, cut_overlaps, insert_overwriting, make_room_for_ranges,
-    plan_compound_clip, reset_clip_gain, set_clip_assets, set_clip_blend_mode, set_clip_canvas,
-    set_clip_filters, set_clip_flip, set_clip_gain, set_clip_masks, set_clip_matte,
-    set_clip_remove_background, set_clip_title, set_clip_transform_param, set_clip_transition,
+    SetClipFreeze, SetClipSpeed, SetClipValue, SetClipsDisabled, SetClipsDisplayColor,
+    SetClipsReversed, SetClipsVoice, SetCover, SetCrossTransition, SetKeyframeInterpolation,
+    SetMarker, SetMediaPath, SetMediaTags, SetMixerParam, SetProcessingPrecision, SetTimelineFps,
+    SetTimelineResolution, SetTrackFlag, SlipClip, SpeedFit, SplitClip, TrackFlag, TrimClip,
+    TrimEdge, UnlinkClip, UpsertKeyframe, compound_clip_commands, cut_overlaps, insert_overwriting,
+    make_room_for_ranges, plan_compound_clip, reset_clip_gain, set_clip_assets,
+    set_clip_blend_mode, set_clip_canvas, set_clip_filters, set_clip_flip, set_clip_gain,
+    set_clip_masks, set_clip_matte, set_clip_remove_background, set_clip_title,
+    set_clip_transform_param, set_clip_transition,
 };
 pub use easing::Easing;
 pub use grade::*;
 pub use mask::*;
+pub use speed_curve::{CurvePreset, SetClipSpeedCurve, SpeedCurve};
 pub mod fx;
 pub use model::*;
 pub use otio::{

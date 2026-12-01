@@ -753,13 +753,65 @@ props.speed_media_only:
   en: "Speed applies to media clips only."
   it: "La velocità vale solo per le clip multimediali."
 
-props.speed_curve_hint:
-  en: "Speed ramping with a Bézier graph"
-  it: "Speed ramping con grafico di Bézier"
+props.curve_none:
+  en: "None"
+  it: "Nessuna"
+
+props.curve_ramp_up:
+  en: "Ramp up"
+  it: "Accelera"
+
+props.curve_ramp_down:
+  en: "Ramp down"
+  it: "Rallenta"
+
+props.curve_slow_middle:
+  en: "Slow middle"
+  it: "Lento al centro"
+
+props.curve_fast_middle:
+  en: "Fast middle"
+  it: "Veloce al centro"
+
+props.curve_flash_in:
+  en: "Flash in"
+  it: "Entrata rapida"
+
+props.curve_flash_out:
+  en: "Flash out"
+  it: "Uscita rapida"
+
+props.curve_pulse:
+  en: "Pulse"
+  it: "Pulsazione"
+
+props.curve_graph_hint:
+  en: "Drag the points to change the speed; double-click to add or remove one"
+  it: "Trascina i punti per cambiare la velocità; doppio clic per aggiungerne o toglierne uno"
+
+props.curve_silent:
+  en: "A clip with a speed curve plays no audio."
+  it: "Un clip con curva di velocità non riproduce l'audio."
 
 props.stabilize:
   en: "Stabilize"
   it: "Stabilizza"
+
+props.stabilize_on:
+  en: "Stabilize the shot"
+  it: "Stabilizza l'inquadratura"
+
+props.stabilize_analyzing:
+  en: "Measuring the motion…"
+  it: "Misuro il movimento…"
+
+props.stabilize_trimmed:
+  en: "The clip was trimmed after the analysis."
+  it: "Il clip è stato tagliato dopo l'analisi."
+
+props.stabilize_again:
+  en: "Analyze again"
+  it: "Analizza di nuovo"
 
 props.canvas:
   en: "Canvas"
@@ -869,6 +921,14 @@ props.enhance:
   en: "Enhance"
   it: "Migliora"
 
+props.enhance_hint:
+  en: "Measures the frame under the playhead and sets brightness, contrast, saturation and sharpen; fine-tune them on the Adjust tab."
+  it: "Misura il fotogramma sotto la testina e imposta luminosità, contrasto, saturazione e nitidezza; puoi rifinirli nella tab Regola."
+
+props.enhance_apply:
+  en: "Enhance"
+  it: "Migliora"
+
 props.noise_reduction:
   en: "Noise reduction"
   it: "Riduzione rumore"
@@ -876,6 +936,30 @@ props.noise_reduction:
 props.voice_changer:
   en: "Voice changer"
   it: "Cambia voce"
+
+props.voice_chipmunk:
+  en: "Chipmunk"
+  it: "Scoiattolo"
+
+props.voice_deep:
+  en: "Deep"
+  it: "Profonda"
+
+props.voice_robot:
+  en: "Robot"
+  it: "Robot"
+
+props.voice_echo:
+  en: "Echo"
+  it: "Eco"
+
+props.voice_telephone:
+  en: "Telephone"
+  it: "Telefono"
+
+props.voice_megaphone:
+  en: "Megaphone"
+  it: "Megafono"
 
 props.fade_in:
   en: "Fade in"
@@ -952,6 +1036,62 @@ props.vignette:
 props.hsl:
   en: "HSL"
   it: "HSL"
+
+props.tint:
+  en: "Tint"
+  it: "Tinta"
+
+props.hsl_red:
+  en: "Red"
+  it: "Rosso"
+
+props.hsl_orange:
+  en: "Orange"
+  it: "Arancione"
+
+props.hsl_yellow:
+  en: "Yellow"
+  it: "Giallo"
+
+props.hsl_green:
+  en: "Green"
+  it: "Verde"
+
+props.hsl_cyan:
+  en: "Cyan"
+  it: "Ciano"
+
+props.hsl_blue:
+  en: "Blue"
+  it: "Blu"
+
+props.hsl_purple:
+  en: "Purple"
+  it: "Viola"
+
+props.hsl_magenta:
+  en: "Magenta"
+  it: "Magenta"
+
+props.curve_master:
+  en: "Master"
+  it: "Generale"
+
+props.curves_hint:
+  en: "Drag a point up or down; double-click to reset the curve"
+  it: "Trascina un punto in su o in giù; doppio clic per azzerare la curva"
+
+props.lut_remove:
+  en: "Remove"
+  it: "Rimuovi"
+
+props.lut_amount:
+  en: "Strength"
+  it: "Intensità"
+
+props.lut_invalid:
+  en: "Not a usable LUT"
+  it: "LUT non utilizzabile"
 
 props.curves_rgb:
   en: "RGB curves"

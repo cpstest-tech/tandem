@@ -51,14 +51,25 @@ impl VenturiApp {
         let mut make_compound = false;
         let mut ungroup_compound = false;
         let mut exit_compound = false;
+        let palette_open = self.palette.open;
+        let injected = match self.palette.pending.take() {
+            Some(command_palette::Entry::Action(action)) => Some(action),
+            Some(other) => {
+                self.run_palette_entry(&ctx, other);
+                None
+            }
+            None => None,
+        };
         ui.input(|i| {
             arrow_input.1 = i.time;
             // Mouse "back" button, as in a web browser.
             exit_compound = i.pointer.button_pressed(egui::PointerButton::Extra1);
-            if typing || blocks_shortcuts || menu_open {
+            let blocked = typing || blocks_shortcuts || menu_open || palette_open;
+            if blocked && injected.is_none() {
                 return;
             }
-            let pressed = |action| keymap.pressed(action, i);
+            let pressed =
+                |action| injected == Some(action) || (!blocked && keymap.pressed(action, i));
             arrow_input.0 = match (
                 keymap.down(Action::StepBackward, i),
                 keymap.down(Action::StepForward, i),
@@ -105,6 +116,8 @@ impl VenturiApp {
                     timeline_ui::TimelineTool::SelectRight,
                 ),
                 (Action::SlipTool, timeline_ui::TimelineTool::Slip),
+                (Action::RippleTool, timeline_ui::TimelineTool::Ripple),
+                (Action::RangeTool, timeline_ui::TimelineTool::Range),
             ] {
                 if pressed(action) {
                     self.set_timeline_tool(tool);
@@ -126,6 +139,53 @@ impl VenturiApp {
                 if pressed(action) {
                     self.run_timeline_command(&ctx, command);
                 }
+            }
+            for (action, mode) in [
+                (Action::InsertEdit, vv_core::edit::EditMode::Insert),
+                (Action::OverwriteEdit, vv_core::edit::EditMode::Overwrite),
+                (Action::AppendEdit, vv_core::edit::EditMode::Append),
+            ] {
+                if pressed(action) {
+                    self.three_point_edit(mode);
+                }
+            }
+            for (action, delta) in [
+                (Action::NudgeLeft, -1),
+                (Action::NudgeRight, 1),
+                (Action::NudgeLeft10, -10),
+                (Action::NudgeRight10, 10),
+            ] {
+                if pressed(action) {
+                    self.nudge_selected(delta);
+                }
+            }
+            if pressed(Action::MatchFrame) {
+                self.match_frame();
+            }
+            if let Some(angle) = Action::ALL
+                .into_iter()
+                .filter_map(|a| a.angle().filter(|_| pressed(a)))
+                .next()
+            {
+                self.switch_angle(angle);
+            }
+            if pressed(Action::LiftRange) {
+                self.delete_marked_range(false);
+            }
+            if pressed(Action::RippleRange) {
+                self.delete_marked_range(true);
+            }
+            if pressed(Action::ReplaceEdit) {
+                self.replace_selected_clips();
+            }
+            if pressed(Action::CloseGaps) {
+                self.close_all_gaps();
+            }
+            if pressed(Action::CommandPalette) {
+                self.palette.open = true;
+            }
+            if pressed(Action::ToggleLoop) {
+                self.timeline_state.loop_playback = !self.timeline_state.loop_playback;
             }
             if pressed(Action::ToggleMagnet) {
                 self.timeline_state.magnet = !self.timeline_state.magnet;
@@ -1133,7 +1193,15 @@ fn command_label(label: vv_core::CommandLabel) -> std::borrow::Cow<'static, str>
         L::PasteAttributes => t!("history.paste_attributes"),
         L::ApplyPreset => t!("history.apply_preset"),
         L::ClipSpeed => t!("history.clip_speed"),
+        L::SpeedCurve => t!("history.speed_curve"),
+        L::Stabilize => t!("history.stabilize"),
         L::FreezeFrame => t!("history.freeze_frame"),
+        L::ReverseClips => t!("history.reverse_clips"),
+        L::VoiceEffect => t!("props.voice_changer"),
+        L::ReplaceClip => t!("action.replace_edit"),
+        L::SwitchAngle => t!("history.switch_angle"),
+        L::TrackMotion => t!("tracking.title"),
+        L::MediaTags => t!("pool.tags"),
         L::RemoveSilences => t!("history.remove_silences"),
         L::AutoCut => t!("auto_cut.title"),
         L::TextCut => t!("transcript.history_cut"),
@@ -1143,8 +1211,6 @@ fn command_label(label: vv_core::CommandLabel) -> std::borrow::Cow<'static, str>
         L::RemoveAutoZoom => t!("auto_zoom.remove"),
         L::Reframe => t!("reframe.title"),
         L::RemoveReframe => t!("reframe.remove"),
-        L::Stabilize => t!("stabilize.title"),
-        L::RemoveStabilize => t!("stabilize.remove"),
         L::Dub => t!("dub.history"),
         L::DubLanguage => t!("dub.history_language"),
         L::BeatMarkers => t!("beat.markers_step"),

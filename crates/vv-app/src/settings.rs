@@ -78,10 +78,35 @@ pub enum Action {
     ExtractAudio,
     GroupClips,
     ToggleLinkage,
+    InsertEdit,
+    OverwriteEdit,
+    AppendEdit,
+    NudgeLeft,
+    NudgeRight,
+    NudgeLeft10,
+    NudgeRight10,
+    MatchFrame,
+    CloseGaps,
+    RippleTool,
+    ReplaceEdit,
+    RangeTool,
+    LiftRange,
+    RippleRange,
+    SwitchAngle1,
+    SwitchAngle2,
+    SwitchAngle3,
+    SwitchAngle4,
+    SwitchAngle5,
+    SwitchAngle6,
+    SwitchAngle7,
+    SwitchAngle8,
+    SwitchAngle9,
+    ToggleLoop,
+    CommandPalette,
 }
 
 impl Action {
-    pub const ALL: [Action; 64] = [
+    pub const ALL: [Action; 89] = [
         Action::TogglePlayback,
         Action::FastPlayback,
         Action::StepBackward,
@@ -146,6 +171,31 @@ impl Action {
         Action::ExtractAudio,
         Action::GroupClips,
         Action::ToggleLinkage,
+        Action::InsertEdit,
+        Action::OverwriteEdit,
+        Action::AppendEdit,
+        Action::NudgeLeft,
+        Action::NudgeRight,
+        Action::NudgeLeft10,
+        Action::NudgeRight10,
+        Action::MatchFrame,
+        Action::CloseGaps,
+        Action::RippleTool,
+        Action::ReplaceEdit,
+        Action::RangeTool,
+        Action::LiftRange,
+        Action::RippleRange,
+        Action::SwitchAngle1,
+        Action::SwitchAngle2,
+        Action::SwitchAngle3,
+        Action::SwitchAngle4,
+        Action::SwitchAngle5,
+        Action::SwitchAngle6,
+        Action::SwitchAngle7,
+        Action::SwitchAngle8,
+        Action::SwitchAngle9,
+        Action::ToggleLoop,
+        Action::CommandPalette,
     ];
 
     /// Key in the settings file: must never be changed.
@@ -215,6 +265,31 @@ impl Action {
             Action::ExtractAudio => "extract_audio",
             Action::GroupClips => "group_clips",
             Action::ToggleLinkage => "toggle_linkage",
+            Action::InsertEdit => "insert_edit",
+            Action::OverwriteEdit => "overwrite_edit",
+            Action::AppendEdit => "append_edit",
+            Action::NudgeLeft => "nudge_left",
+            Action::NudgeRight => "nudge_right",
+            Action::NudgeLeft10 => "nudge_left_10",
+            Action::NudgeRight10 => "nudge_right_10",
+            Action::MatchFrame => "match_frame",
+            Action::CloseGaps => "close_gaps",
+            Action::RippleTool => "ripple_tool",
+            Action::ReplaceEdit => "replace_edit",
+            Action::RangeTool => "range_tool",
+            Action::LiftRange => "lift_range",
+            Action::RippleRange => "ripple_range",
+            Action::SwitchAngle1 => "switch_angle_1",
+            Action::SwitchAngle2 => "switch_angle_2",
+            Action::SwitchAngle3 => "switch_angle_3",
+            Action::SwitchAngle4 => "switch_angle_4",
+            Action::SwitchAngle5 => "switch_angle_5",
+            Action::SwitchAngle6 => "switch_angle_6",
+            Action::SwitchAngle7 => "switch_angle_7",
+            Action::SwitchAngle8 => "switch_angle_8",
+            Action::SwitchAngle9 => "switch_angle_9",
+            Action::ToggleLoop => "toggle_loop",
+            Action::CommandPalette => "command_palette",
         }
     }
 
@@ -247,7 +322,8 @@ impl Action {
             | Action::StepForward10
             | Action::ShuttleBack
             | Action::ShuttlePause
-            | Action::ShuttleForward => t!("action_category.playback"),
+            | Action::ShuttleForward
+            | Action::ToggleLoop => t!("action_category.playback"),
             Action::Undo
             | Action::Redo
             | Action::Copy
@@ -262,18 +338,30 @@ impl Action {
             | Action::SelectAll
             | Action::SelectFromPlayhead
             | Action::Rename
+            | Action::ReplaceEdit
+            | Action::LiftRange
+            | Action::RippleRange
             | Action::DeleteLeft
             | Action::DeleteRight
             | Action::Duplicate
             | Action::ExtractAudio
-            | Action::GroupClips => t!("action_category.edit"),
+            | Action::GroupClips
+            | Action::InsertEdit
+            | Action::OverwriteEdit
+            | Action::AppendEdit
+            | Action::NudgeLeft
+            | Action::NudgeRight
+            | Action::NudgeLeft10
+            | Action::NudgeRight10
+            | Action::CloseGaps => t!("action_category.edit"),
             Action::NewProject
             | Action::OpenProject
             | Action::SaveProject
             | Action::SaveProjectAs
             | Action::ImportMedia
             | Action::Export
-            | Action::OpenSettings => t!("action_category.file"),
+            | Action::OpenSettings
+            | Action::CommandPalette => t!("action_category.file"),
             Action::ZoomIn
             | Action::ZoomOut
             | Action::AddMarker
@@ -288,6 +376,18 @@ impl Action {
             | Action::ToggleSnapping
             | Action::TogglePreviewAxis
             | Action::ToggleLinkage
+            | Action::MatchFrame
+            | Action::RippleTool
+            | Action::RangeTool
+            | Action::SwitchAngle1
+            | Action::SwitchAngle2
+            | Action::SwitchAngle3
+            | Action::SwitchAngle4
+            | Action::SwitchAngle5
+            | Action::SwitchAngle6
+            | Action::SwitchAngle7
+            | Action::SwitchAngle8
+            | Action::SwitchAngle9
             | Action::FitTimeline
             | Action::MakeCompound
             | Action::UngroupCompound => {
@@ -417,7 +517,57 @@ impl Action {
             Action::ShuttleForward => vec![plain(Key::L)],
             Action::ExtractAudio => vec![ctrl_shift(Key::S)],
             Action::GroupClips => vec![ctrl(Key::G)],
+            Action::InsertEdit => vec![plain(Key::Comma)],
+            Action::OverwriteEdit => vec![plain(Key::Period)],
+            Action::AppendEdit => vec![plain(Key::E)],
+            Action::NudgeLeft => vec![ctrl(Key::ArrowLeft)],
+            Action::NudgeRight => vec![ctrl(Key::ArrowRight)],
+            Action::NudgeLeft10 => vec![ctrl_shift(Key::ArrowLeft)],
+            Action::NudgeRight10 => vec![ctrl_shift(Key::ArrowRight)],
+            Action::MatchFrame => vec![plain(Key::F)],
+            Action::RippleTool => vec![plain(Key::R)],
+            Action::RangeTool => vec![plain(Key::G)],
+            Action::LiftRange => vec![Shortcut {
+                shift: true,
+                ..plain(Key::Delete)
+            }],
+            Action::RippleRange => vec![ctrl(Key::Delete)],
+            Action::SwitchAngle1 => vec![plain(Key::Num1)],
+            Action::SwitchAngle2 => vec![plain(Key::Num2)],
+            Action::SwitchAngle3 => vec![plain(Key::Num3)],
+            Action::SwitchAngle4 => vec![plain(Key::Num4)],
+            Action::SwitchAngle5 => vec![plain(Key::Num5)],
+            Action::SwitchAngle6 => vec![plain(Key::Num6)],
+            Action::SwitchAngle7 => vec![plain(Key::Num7)],
+            Action::SwitchAngle8 => vec![plain(Key::Num8)],
+            Action::SwitchAngle9 => vec![plain(Key::Num9)],
+            Action::ToggleLoop => vec![ctrl(Key::L)],
+            Action::CommandPalette => vec![ctrl(Key::K)],
+            Action::ReplaceEdit => vec![Shortcut {
+                shift: true,
+                ..plain(Key::R)
+            }],
+            Action::CloseGaps => vec![Shortcut {
+                alt: true,
+                ..plain(Key::Backspace)
+            }],
         }
+    }
+
+    /// The angle (0-based) of a `SwitchAngle` action.
+    pub fn angle(self) -> Option<usize> {
+        const ANGLES: [Action; 9] = [
+            Action::SwitchAngle1,
+            Action::SwitchAngle2,
+            Action::SwitchAngle3,
+            Action::SwitchAngle4,
+            Action::SwitchAngle5,
+            Action::SwitchAngle6,
+            Action::SwitchAngle7,
+            Action::SwitchAngle8,
+            Action::SwitchAngle9,
+        ];
+        ANGLES.iter().position(|a| *a == self)
     }
 
     fn from_id(id: &str) -> Option<Action> {

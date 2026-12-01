@@ -1287,6 +1287,52 @@ impl Lerp for BlurDirection {
     }
 }
 
+/// The voice changer of an audio clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VoiceEffect {
+    Chipmunk,
+    Deep,
+    Robot,
+    Echo,
+    Telephone,
+    Megaphone,
+}
+
+impl VoiceEffect {
+    pub const ALL: [Self; 6] = [
+        Self::Chipmunk,
+        Self::Deep,
+        Self::Robot,
+        Self::Echo,
+        Self::Telephone,
+        Self::Megaphone,
+    ];
+
+    /// Pitch ratio, for the presets that change it.
+    pub fn pitch(self) -> Option<f64> {
+        match self {
+            Self::Chipmunk => Some(1.6),
+            Self::Deep => Some(0.7),
+            _ => None,
+        }
+    }
+
+    /// The libavfilter chain after the pitch shift, if any.
+    pub fn filters(self) -> &'static str {
+        match self {
+            Self::Chipmunk | Self::Deep => "",
+            Self::Robot => {
+                "afftfilt=real='hypot(re,im)*cos(0)':imag='hypot(re,im)*sin(0)':win_size=512:overlap=0.75"
+            }
+            Self::Echo => "aecho=0.8:0.85:120|240:0.45|0.3",
+            Self::Telephone => "highpass=f=300,lowpass=f=3400,volume=1.6",
+            Self::Megaphone => {
+                "highpass=f=600,lowpass=f=3000,acrusher=bits=10:mode=log:aa=1,volume=1.8"
+            }
+        }
+    }
+}
+
 /// A filter applied to a clip. The order in the `Vec` of
 /// `EffectStack::filters` is the order of application, configurable
 /// by the user (several filters on the same clip, in a sequence they choose);
@@ -1311,6 +1357,9 @@ pub struct ClipFilter {
     pub grow: Keyframed<f32>,
     /// Drop shadow only.
     pub color: Rgba,
+    /// Color correction only: a `.cube` file, mixed in by `GradeParam::LutAmount`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lut: Option<std::path::PathBuf>,
 }
 
 /// `ClipFilter` as saved, older files included.
@@ -1332,6 +1381,8 @@ struct StoredClipFilter {
     grow: Keyframed<f32>,
     #[serde(default = "default_shadow_color")]
     color: Rgba,
+    #[serde(default)]
+    lut: Option<std::path::PathBuf>,
 }
 
 fn default_shadow_offset() -> [Keyframed<f32>; 2] {
@@ -1385,6 +1436,7 @@ impl From<StoredClipFilter> for ClipFilter {
             offset: stored.offset,
             grow: stored.grow,
             color: stored.color,
+            lut: stored.lut,
         }
     }
 }
@@ -1404,6 +1456,8 @@ pub struct FilterValue {
     pub offset: [f32; 2],
     pub grow: f32,
     pub color: Rgba,
+    /// `crate::lut::lut_id` of the clip's LUT.
+    pub lut: Option<u64>,
 }
 
 impl FilterValue {
@@ -1417,6 +1471,7 @@ impl FilterValue {
             offset: DEFAULT_SHADOW_OFFSET,
             grow: 0.0,
             color: default_filter_color(kind),
+            lut: None,
         }
     }
 }
@@ -1476,6 +1531,7 @@ impl ClipFilter {
                 default_shadow_grow()
             },
             color: default_filter_color(kind),
+            lut: None,
         }
     }
 
@@ -1492,6 +1548,7 @@ impl ClipFilter {
             ],
             grow: self.grow.value_at(frame),
             color: self.color,
+            lut: self.lut.as_deref().map(crate::lut::lut_id),
         }
     }
 }
@@ -1758,6 +1815,8 @@ pub struct EffectStack {
     pub remove_background: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<Canvas>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stabilize: Option<crate::stabilize::Stabilization>,
 }
 
 /// What fills the frame behind a clip where the clip does not cover it.
@@ -1805,6 +1864,8 @@ struct StoredEffectStack {
     remove_background: bool,
     #[serde(default)]
     canvas: Option<Canvas>,
+    #[serde(default)]
+    stabilize: Option<crate::stabilize::Stabilization>,
 }
 
 impl From<StoredEffectStack> for EffectStack {
@@ -1831,6 +1892,7 @@ impl From<StoredEffectStack> for EffectStack {
             assets: stored.assets,
             remove_background: stored.remove_background,
             canvas: stored.canvas,
+            stabilize: stored.stabilize,
         }
     }
 }
@@ -1852,6 +1914,7 @@ impl Default for EffectStack {
             assets: Vec::new(),
             remove_background: false,
             canvas: None,
+            stabilize: None,
         }
     }
 }
@@ -2112,6 +2175,16 @@ pub struct Clip {
     /// silent. Keyframes keep the mapping of `rate`, so they still animate.
     #[serde(default)]
     pub freeze: Option<FrameIdx>,
+    /// Plays the trimmed source range backwards, picture and sound.
+    /// Keyframes keep running forward in timeline time.
+    #[serde(default)]
+    pub reversed: bool,
+    /// Voice changer, rendered with the clip's audio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceEffect>,
+    /// Speed ramp over the clip's length; see `crate::speed_curve`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_curve: Option<crate::speed_curve::SpeedCurve>,
     /// Excluded from compositing and mixing, but stays on the timeline.
     #[serde(default)]
     pub disabled: bool,
@@ -2166,6 +2239,9 @@ impl Clip {
             speed: Rational::one(),
             pitch_correction: pitch_correction_default(),
             freeze: None,
+            reversed: false,
+            voice: None,
+            speed_curve: None,
             disabled: false,
             fade_in: 0,
             fade_out: 0,
@@ -2346,8 +2422,36 @@ impl Clip {
     /// Source frame whose picture is shown at `timeline_frame`: the one of
     /// `source_frame_at`, or the frozen one.
     pub fn picture_frame_at(&self, timeline_frame: FrameIdx) -> FrameIdx {
-        self.freeze
-            .unwrap_or_else(|| self.source_frame_at(timeline_frame))
+        if let Some(frozen) = self.freeze {
+            return frozen;
+        }
+        let mut forward = self.source_frame_at(timeline_frame);
+        if let Some(curve) = self.active_curve() {
+            // Sampled at the middle of the timeline frame.
+            let x = ((timeline_frame - self.timeline_start) as f64 + 0.5)
+                / self.timeline_len.max(1) as f64;
+            let p = crate::speed_curve::progress(&curve.points, x);
+            let (start, end) = (self.source_in(), self.source_out());
+            forward =
+                (start + (p * (end - start) as f64).floor() as FrameIdx).clamp(start, end - 1);
+        }
+        if self.reversed {
+            self.source_in() + self.source_out() - 1 - forward
+        } else {
+            forward
+        }
+    }
+
+    /// The speed curve, while the clip still shows the range it was laid on.
+    pub fn active_curve(&self) -> Option<&crate::speed_curve::SpeedCurve> {
+        self.speed_curve
+            .as_ref()
+            .filter(|c| c.range == (self.source_in(), self.source_out()))
+    }
+
+    /// Frozen or speed-ramped: the mixer plays nothing for it.
+    pub fn is_silent(&self) -> bool {
+        self.freeze.is_some() || self.active_curve().is_some()
     }
 
     /// Clears the freeze and shortens the clip back within a media of
@@ -3540,6 +3644,9 @@ pub struct Project {
     /// Words of the transcripts corrected by hand, per source.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transcript_edits: Vec<crate::transcript_edit::TranscriptEdit>,
+    /// The user's tags of the pool's media, for the pool search.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub media_tags: std::collections::BTreeMap<MediaId, Vec<String>>,
 }
 
 /// Where the user left the project, to resume from there when it is reopened.

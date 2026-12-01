@@ -83,7 +83,15 @@ pub enum CommandLabel {
     PasteAttributes,
     ApplyPreset,
     ClipSpeed,
+    SpeedCurve,
+    Stabilize,
     FreezeFrame,
+    ReverseClips,
+    VoiceEffect,
+    ReplaceClip,
+    SwitchAngle,
+    TrackMotion,
+    MediaTags,
     RemoveSilences,
     AutoCut,
     TextCut,
@@ -93,8 +101,6 @@ pub enum CommandLabel {
     RemoveAutoZoom,
     Reframe,
     RemoveReframe,
-    Stabilize,
-    RemoveStabilize,
     Dub,
     DubLanguage,
     BeatMarkers,
@@ -780,6 +786,190 @@ impl Command for SetClipsDisabled {
     }
 }
 
+/// Swaps a clip for another with the same id (a replace edit).
+#[derive(Debug)]
+pub struct ReplaceClip {
+    pub timeline: TimelineId,
+    pub track_index: usize,
+    old: Clip,
+    new: Clip,
+}
+
+impl ReplaceClip {
+    pub fn new(timeline: TimelineId, track_index: usize, old: Clip, new: Clip) -> Self {
+        Self {
+            timeline,
+            track_index,
+            old,
+            new,
+        }
+    }
+
+    fn put(project: &mut Project, timeline: TimelineId, track: usize, clip: &Clip) {
+        let track = &mut project.timelines[timeline].tracks[track];
+        track.clips.retain(|c| c.id != clip.id);
+        track.insert_sorted(clip.clone());
+    }
+}
+
+impl Command for ReplaceClip {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::ReplaceClip
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        Self::put(project, self.timeline, self.track_index, &self.new);
+    }
+
+    fn undo(&self, project: &mut Project) {
+        Self::put(project, self.timeline, self.track_index, &self.old);
+    }
+}
+
+/// Replaces the tags of some media of the pool.
+#[derive(Debug)]
+pub struct SetMediaTags {
+    pub media: Vec<MediaId>,
+    pub tags: Vec<String>,
+    old: Vec<(MediaId, Option<Vec<String>>)>,
+}
+
+impl SetMediaTags {
+    pub fn new(media: Vec<MediaId>, tags: Vec<String>) -> Self {
+        Self {
+            media,
+            tags,
+            old: Vec::new(),
+        }
+    }
+}
+
+impl Command for SetMediaTags {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::MediaTags
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        self.old = self
+            .media
+            .iter()
+            .map(|id| {
+                let old = if self.tags.is_empty() {
+                    project.media_tags.remove(id)
+                } else {
+                    project.media_tags.insert(*id, self.tags.clone())
+                };
+                (*id, old)
+            })
+            .collect();
+    }
+
+    fn undo(&self, project: &mut Project) {
+        for (id, old) in &self.old {
+            match old {
+                Some(tags) => project.media_tags.insert(*id, tags.clone()),
+                None => project.media_tags.remove(id),
+            };
+        }
+    }
+}
+
+/// Sets (or clears) the voice changer of a set of clips.
+#[derive(Debug)]
+pub struct SetClipsVoice {
+    pub timeline: TimelineId,
+    pub clips: Vec<(usize, ClipId)>,
+    pub voice: Option<crate::model::VoiceEffect>,
+    old: Vec<(usize, ClipId, Option<crate::model::VoiceEffect>)>,
+}
+
+impl SetClipsVoice {
+    pub fn new(
+        timeline: TimelineId,
+        clips: Vec<(usize, ClipId)>,
+        voice: Option<crate::model::VoiceEffect>,
+    ) -> Self {
+        Self {
+            timeline,
+            clips,
+            voice,
+            old: Vec::new(),
+        }
+    }
+}
+
+impl Command for SetClipsVoice {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::VoiceEffect
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        let tl = &mut project.timelines[self.timeline];
+        self.old.clear();
+        for &(track_index, clip_id) in &self.clips {
+            if let Some(clip) = tl.clip_mut(track_index, clip_id) {
+                self.old.push((track_index, clip_id, clip.voice));
+                clip.voice = self.voice;
+            }
+        }
+    }
+
+    fn undo(&self, project: &mut Project) {
+        let tl = &mut project.timelines[self.timeline];
+        for &(track_index, clip_id, old) in &self.old {
+            if let Some(clip) = tl.clip_mut(track_index, clip_id) {
+                clip.voice = old;
+            }
+        }
+    }
+}
+
+/// Plays a set of clips backwards, or forwards again.
+#[derive(Debug)]
+pub struct SetClipsReversed {
+    pub timeline: TimelineId,
+    pub clips: Vec<(usize, ClipId)>,
+    pub reversed: bool,
+    old: Vec<(usize, ClipId, bool)>,
+}
+
+impl SetClipsReversed {
+    pub fn new(timeline: TimelineId, clips: Vec<(usize, ClipId)>, reversed: bool) -> Self {
+        Self {
+            timeline,
+            clips,
+            reversed,
+            old: Vec::new(),
+        }
+    }
+}
+
+impl Command for SetClipsReversed {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::ReverseClips
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        let tl = &mut project.timelines[self.timeline];
+        self.old.clear();
+        for &(track_index, clip_id) in &self.clips {
+            if let Some(clip) = tl.clip_mut(track_index, clip_id) {
+                self.old.push((track_index, clip_id, clip.reversed));
+                clip.reversed = self.reversed;
+            }
+        }
+    }
+
+    fn undo(&self, project: &mut Project) {
+        let tl = &mut project.timelines[self.timeline];
+        for &(track_index, clip_id, old) in &self.old {
+            if let Some(clip) = tl.clip_mut(track_index, clip_id) {
+                clip.reversed = old;
+            }
+        }
+    }
+}
+
 /// Timeline color of several clips at once; `None` goes back to the
 /// color derived from the source kind.
 #[derive(Debug)]
@@ -1140,6 +1330,7 @@ impl Command for SetClipSpeed {
                 };
                 let (old_len, old_end) = (clip.timeline_len, clip.timeline_end());
                 clip.pitch_correction = self.pitch_correction;
+                clip.speed_curve = None;
                 clip.unfreeze(media.meta.duration_frames);
                 clip.set_speed(self.speed, Rational::conform_rate(tl.fps, media.meta.fps));
                 let wanted_len = match self.fit {

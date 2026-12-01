@@ -1956,7 +1956,7 @@ impl VenturiApp {
                                                 self.save_text_template(before.clone());
                                             }
                                             ui.add_space(crate::theme::SPACE_2);
-                                            properties_tabs::text_placeholders(ui);
+                                            self.show_bubble_section(ui, targets, &mut pending_effects);
                                     }
                                     match self.properties_tab {
                                         PropertiesTab::Video
@@ -2319,6 +2319,7 @@ impl VenturiApp {
                                                 }
                                             }
                                             self.show_stabilize_section(ui, targets);
+                                            self.show_tracking_section(ui, targets);
                                             self.show_canvas_section(ui, targets, &mut pending_effects);
                                             }
 
@@ -2803,12 +2804,12 @@ impl VenturiApp {
                                                 self.show_asset_effects_section(ui, &primary, &mut pending_effects);
                                             }
                                             match (tab, sub) {
-                                                (properties_tabs::ClipTab::Adjust, _) => properties_tabs::adjust_placeholders(ui),
-                                                (_, properties_tabs::VideoSubTab::Mask) => properties_tabs::mask_shapes_placeholder(ui),
+                                                (properties_tabs::ClipTab::Adjust, _) => self.show_adjust_tab(ui, targets, &mut pending_effects),
+                                                (_, properties_tabs::VideoSubTab::Mask) => {}
                                                 (_, properties_tabs::VideoSubTab::RemoveBackground) => {
                                                     self.show_remove_background_tab(ui, targets, &info.filters, &mut pending_effects)
                                                 }
-                                                (_, properties_tabs::VideoSubTab::Retouch) => properties_tabs::retouch_tab(ui),
+                                                (_, properties_tabs::VideoSubTab::Retouch) => self.show_retouch_tab(ui, targets, &mut pending_effects),
                                                 (_, properties_tabs::VideoSubTab::AutoZoom) => self.show_auto_zoom_tab(ui, &primary),
                                                 (_, properties_tabs::VideoSubTab::Reframe) => self.show_reframe_tab(ui, &primary),
                                                 _ => {}
@@ -2873,7 +2874,7 @@ impl VenturiApp {
                                             }
                                             self.show_fade_rows(ui, targets, &mut pending_effects);
                                             self.show_audio_cleanup(ui, targets, &mut pending_effects);
-                                            properties_tabs::audio_placeholders(ui);
+                                            self.show_voice_section(ui, targets, &mut pending_effects);
                                         }
                                     }
                                 }

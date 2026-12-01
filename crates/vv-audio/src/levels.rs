@@ -152,11 +152,7 @@ fn input_clips_at(
     let fps = timeline.fps.as_f64().max(1e-9);
     let mut clips = Vec::new();
     for (track_index, track) in timeline.audible_tracks() {
-        for clip in track
-            .clips
-            .iter()
-            .filter(|c| !c.disabled && c.freeze.is_none())
-        {
+        for clip in track.clips.iter().filter(|c| !c.disabled && !c.is_silent()) {
             let ClipSource::Media(media_id) = &clip.source else {
                 continue;
             };
@@ -169,13 +165,20 @@ fn input_clips_at(
                 Some(nested) => timeline_key(project, nested, sample_rate, depth + 1, available),
                 None => stable_hash((item.content_hash, clip.audio_stream_index)),
             };
-            let body = stable_hash((
+            let mut body = stable_hash((
                 (span.len, span.source_offset, span.step.to_bits()),
                 (span.fade_in, span.fade_out, clip.pitch_correction),
                 format!("{:?}", clip.effects.gain_db),
                 item.meta.fps.as_f64().to_bits(),
                 source,
             ));
+            // Only when set: the keys of every other clip stay the ones on disk.
+            if clip.reversed {
+                body = stable_hash((body, "reversed"));
+            }
+            if let Some(voice) = clip.voice {
+                body = stable_hash((body, voice));
+            }
             clips.push(InputClip {
                 track: track_index,
                 id: clip.id,
