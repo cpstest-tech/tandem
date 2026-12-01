@@ -101,6 +101,7 @@ fn section_label(section: Section) -> std::borrow::Cow<'static, str> {
         Section::Generate => t!("subtitles.section_generate"),
         Section::Templates => t!("subtitles.section_templates"),
         Section::Edit => t!("subtitles.section_edit"),
+        Section::Lyrics => t!("lyrics.section"),
     }
 }
 
@@ -183,7 +184,12 @@ impl VenturiApp {
         let side_rect = area.with_max_x(area.left() + SIDEBAR.min(area.width() * 0.4));
         let content_rect = area.with_min_x(side_rect.right() + theme::SPACE_2);
         let mut side_ui = ui.new_child(egui::UiBuilder::new().max_rect(side_rect));
-        for section in [Section::Generate, Section::Templates, Section::Edit] {
+        for section in [
+            Section::Generate,
+            Section::Templates,
+            Section::Edit,
+            Section::Lyrics,
+        ] {
             let selected = self.subtitles.section == section;
             let text = egui::RichText::new(section_label(section)).color(if selected {
                 theme::ACCENT
@@ -203,6 +209,7 @@ impl VenturiApp {
             Section::Generate => self.show_generate_section(&mut content),
             Section::Templates => self.show_templates_section(&mut content),
             Section::Edit => self.show_subtitle_lines(&mut content, None, true),
+            Section::Lyrics => self.show_lyrics_section(&mut content),
         }
         ui.allocate_rect(area, egui::Sense::hover());
     }

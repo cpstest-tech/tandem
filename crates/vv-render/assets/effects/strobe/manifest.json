@@ -1,0 +1,40 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Strobe",
+    "it": "Strobo"
+  },
+  "category": "style",
+  "params": [
+    {
+      "id": "rate",
+      "name": {
+        "en": "Rate",
+        "it": "Frequenza"
+      },
+      "min": 1,
+      "max": 30,
+      "default": 8
+    },
+    {
+      "id": "intensity",
+      "name": {
+        "en": "Intensity",
+        "it": "Intensità"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    {
+      "id": "white",
+      "name": {
+        "en": "White",
+        "it": "Bianco"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0
+    }
+  ]
+}

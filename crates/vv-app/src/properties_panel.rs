@@ -1765,7 +1765,9 @@ impl VenturiApp {
                             if video_targets.len() > 1 {
                                 ui.small(t!("props.applies_to_first"));
                             }
-                            self.show_asset_effects_section(ui, element, &mut pending_effects);
+                            if let Some(frame) = self.show_asset_effects_section(ui, element, &mut pending_effects) {
+                                pending_playhead = Some(frame);
+                            }
                         } else if selected_count > 0 {
                             let subtitle_ms = video_targets.first().and_then(|t| self.subtitle_clip_ms(t));
                             // Opening a subtitle shows the list; leaving them falls back to Video.
@@ -1876,6 +1878,12 @@ impl VenturiApp {
                                             },
                                         },
                                         _ => {}
+                                    }
+                                    if tab == properties_tabs::ClipTab::Animation {
+                                        if let Some(frame) = self.show_motion_section(ui, targets, &mut pending_effects) {
+                                            pending_playhead = Some(frame);
+                                        }
+                                        self.show_beat_pulse_section(ui, targets, &mut pending_effects);
                                     }
 
                                     let is_text = show_base && info.title.is_some();
@@ -2800,8 +2808,10 @@ impl VenturiApp {
                                                     }
                                                 }
                                             }
-                                            if tab == properties_tabs::ClipTab::Adjust {
-                                                self.show_asset_effects_section(ui, &primary, &mut pending_effects);
+                                            if tab == properties_tabs::ClipTab::Adjust
+                                                && let Some(frame) = self.show_asset_effects_section(ui, &primary, &mut pending_effects)
+                                            {
+                                                pending_playhead = Some(frame);
                                             }
                                             match (tab, sub) {
                                                 (properties_tabs::ClipTab::Adjust, _) => self.show_adjust_tab(ui, targets, &mut pending_effects),

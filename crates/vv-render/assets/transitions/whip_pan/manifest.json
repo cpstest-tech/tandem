@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Whip pan",
+    "it": "Panoramica a frusta"
+  },
+  "category": "motion",
+  "params": [
+    {
+      "id": "direction",
+      "name": {
+        "en": "Direction",
+        "it": "Direzione"
+      },
+      "min": 0,
+      "max": 3,
+      "default": 0
+    }
+  ],
+  "default_secs": 0.4
+}

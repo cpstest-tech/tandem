@@ -1229,6 +1229,8 @@ fn command_label(label: vv_core::CommandLabel) -> std::borrow::Cow<'static, str>
         L::MoveToFolder => t!("history.move_to_folder"),
         L::DeleteFolder => t!("history.delete_folder"),
         L::ProcessingPrecision => t!("history.processing_precision"),
+        L::ClipMotion => t!("motion.history"),
+        L::MusicKeyframes => t!("music_fx.history"),
     }
 }
 

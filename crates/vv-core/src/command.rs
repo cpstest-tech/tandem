@@ -119,6 +119,8 @@ pub enum CommandLabel {
     MoveToFolder,
     DeleteFolder,
     ProcessingPrecision,
+    ClipMotion,
+    MusicKeyframes,
 }
 
 /// Several commands in a single history step.

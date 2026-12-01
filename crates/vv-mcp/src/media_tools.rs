@@ -1,14 +1,19 @@
 //! Tools that decode or encode media: they run on a worker thread over a
 //! snapshot of the project, so the host keeps answering meanwhile.
 
+use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::{OnceLock, RwLock, mpsc};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock, RwLock, mpsc};
 
-use serde_json::json;
-use vv_core::{FrameIdx, ProcessingPrecision, Project, TimelineId};
+use serde_json::{Value, json};
+use vv_core::{FrameIdx, MediaItem, ProcessingPrecision, Project, Rational, TimelineId};
 use vv_session::Session;
 use vv_session::analysis::{FLOOR_DB, Level};
 use vv_session::export::{ExportError, ExportSettings};
+use vv_session::reference::{self, Reference, Still};
+use vv_session::transcript::{self, Transcript};
 
 use crate::dispatch::{Dispatch, Pending};
 use crate::ids;
@@ -16,6 +21,18 @@ use crate::tools::*;
 
 const MAX_WINDOWS: i64 = 20_000;
 const DEFAULT_RENDER_WIDTH: u32 = 960;
+const DEFAULT_STILLS: usize = 16;
+const MAX_STILLS: usize = 36;
+const SHEET_GAP: u32 = 4;
+const CACHED_TRANSCRIPTS: usize = 32;
+
+static MODELS_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Where the speech model is kept, downloaded there on first use; set by
+/// the host from the editor's settings.
+pub fn set_models_dir(dir: Option<PathBuf>) {
+    *MODELS_DIR.write().unwrap_or_else(|e| e.into_inner()) = dir;
+}
 
 fn fail(message: impl Into<String>) -> Dispatch {
     Dispatch::Handled(Err(ToolError(message.into())))
@@ -159,15 +176,10 @@ pub(crate) fn audio_levels(session: &Session, args: AudioLevelsArgs) -> Dispatch
             if item.compound.is_some() {
                 return fail("that media is a timeline: pass it as `timeline_id`");
             }
-            let stream = args.stream.unwrap_or(0);
-            let streams = if item.meta.has_audio {
-                item.meta.audio_stream_count()
-            } else {
-                0
+            let stream = match audio_stream(item, args.stream) {
+                Ok(stream) => stream,
+                Err(e) => return Dispatch::Handled(Err(e)),
             };
-            if stream >= streams {
-                return fail(format!("the media has {streams} audio streams"));
-            }
             let (path, fps) = (item.path.clone(), item.meta.fps);
             on_worker(session, move || {
                 vv_session::analysis::media_audio_levels(&path, stream, fps, start..end, window)
@@ -193,6 +205,298 @@ pub(crate) fn audio_levels(session: &Session, args: AudioLevelsArgs) -> Dispatch
         }
         _ => fail("pass either `media_id` or `timeline_id`"),
     }
+}
+
+/// The media and its frames `range` (default all of it), for a tool that
+/// reads the file.
+fn media_range<'a>(
+    project: &'a Project,
+    media: &str,
+    range: Option<[i64; 2]>,
+    max_secs: f64,
+) -> Result<(&'a MediaItem, Range<FrameIdx>), ToolError> {
+    let item = &project.media_pool[ids::media_id(project, media)?];
+    if item.compound.is_some() {
+        return Err(ToolError(
+            "that media is a timeline: export it and import the file".into(),
+        ));
+    }
+    if !item.path.exists() {
+        return Err(ToolError(format!(
+            "the media is offline: {}",
+            item.path.display()
+        )));
+    }
+    let length = item.meta.duration_frames;
+    let [start, end] = range.unwrap_or([0, length]);
+    if start < 0 || end <= start || end > length {
+        return Err(ToolError(format!(
+            "range [{start}, {end}) is not inside the media, [0, {length})"
+        )));
+    }
+    let secs = (end - start) as f64 / item.meta.fps.as_f64().max(1e-9);
+    if secs > max_secs {
+        return Err(ToolError(format!(
+            "the range lasts {secs:.0} s, at most {max_secs:.0} s per call: split it"
+        )));
+    }
+    Ok((item, start..end))
+}
+
+fn audio_stream(item: &MediaItem, stream: Option<usize>) -> Result<usize, ToolError> {
+    let streams = if item.meta.has_audio {
+        item.meta.audio_stream_count()
+    } else {
+        0
+    };
+    let stream = stream.unwrap_or(0);
+    if stream >= streams {
+        return Err(ToolError(format!("the media has {streams} audio streams")));
+    }
+    Ok(stream)
+}
+
+type TranscriptKey = (PathBuf, usize, Range<FrameIdx>, Option<String>);
+
+/// Transcripts already made, so an agent can ask again after editing
+/// without waiting: the media's frames do not change with the timeline.
+fn transcripts() -> &'static Mutex<HashMap<TranscriptKey, Arc<Transcript>>> {
+    static CACHE: OnceLock<Mutex<HashMap<TranscriptKey, Arc<Transcript>>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+pub(crate) fn transcribe(session: &Session, args: TranscribeArgs) -> Dispatch {
+    let (item, range) = match media_range(
+        &session.project,
+        &args.media_id,
+        args.range,
+        transcript::MAX_SECS,
+    ) {
+        Ok(found) => found,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let stream = match audio_stream(item, args.stream) {
+        Ok(stream) => stream,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let language = args
+        .language
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty());
+    if let Some(code) = language
+        && !transcript::LANGUAGES.contains(&code)
+    {
+        return fail(format!(
+            "unknown language \"{code}\", one of {}; omit it to detect",
+            transcript::LANGUAGES.join(", ")
+        ));
+    }
+    let language = language.map(str::to_owned);
+    let Some(models_dir) = MODELS_DIR.read().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return fail("no folder for the speech model: choose one in the editor's settings");
+    };
+    let (path, fps) = (item.path.clone(), item.meta.fps);
+    on_worker(session, move || {
+        let key = (path.clone(), stream, range.clone(), language.clone());
+        let cached = transcripts()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .cloned();
+        let found = match cached {
+            Some(found) => found,
+            None => {
+                let secs = |frame: FrameIdx| frame as f64 / fps.as_f64().max(1e-9);
+                let found = Arc::new(
+                    transcript::media_words(
+                        &path,
+                        stream,
+                        (secs(range.start), secs(range.end)),
+                        language.as_deref(),
+                        &models_dir,
+                        &Arc::new(AtomicBool::new(false)),
+                    )
+                    .map_err(ToolError)?,
+                );
+                let mut cache = transcripts().lock().unwrap_or_else(|e| e.into_inner());
+                if cache.len() >= CACHED_TRANSCRIPTS {
+                    cache.clear();
+                }
+                cache.insert(key, found.clone());
+                found
+            }
+        };
+        Ok(ToolOutput::json(transcript_json(&found, fps, range)))
+    })
+}
+
+pub(crate) fn transcript_json(found: &Transcript, fps: Rational, range: Range<FrameIdx>) -> Value {
+    let frame = |ms: u32| {
+        ((f64::from(ms) / 1000.0 * fps.as_f64()).round() as FrameIdx).clamp(range.start, range.end)
+    };
+    let span = |first: &transcript::Word, last: &transcript::Word| {
+        let start = frame(first.start_ms);
+        (start, frame(last.end_ms).max(start))
+    };
+    let words: Vec<Value> = found
+        .words
+        .iter()
+        .map(|w| {
+            let (start, end) = span(w, w);
+            json!({ "text": w.text, "start": start, "end": end })
+        })
+        .collect();
+    let separator = if matches!(found.language.as_str(), "ja" | "zh") {
+        ""
+    } else {
+        " "
+    };
+    let lines: Vec<Value> = transcript::lines(&found.words)
+        .into_iter()
+        .map(|line| {
+            let words = &found.words[line.clone()];
+            let (start, end) = span(&words[0], &words[words.len() - 1]);
+            let text: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+            json!({
+                "text": text.join(separator),
+                "start": start,
+                "end": end,
+                "words": [line.start, line.end],
+            })
+        })
+        .collect();
+    json!({
+        "language": found.language,
+        "fps": crate::json::fps_json(fps),
+        "range": [range.start, range.end],
+        "words": words,
+        "lines": lines,
+    })
+}
+
+pub(crate) fn analyze_reference(session: &Session, args: AnalyzeReferenceArgs) -> Dispatch {
+    let (item, range) = match media_range(
+        &session.project,
+        &args.media_id,
+        args.range,
+        reference::MAX_SECS,
+    ) {
+        Ok(found) => found,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    if item.meta.is_image() {
+        return fail("that media is a still image, not an edit");
+    }
+    let stills = args.stills.unwrap_or(DEFAULT_STILLS);
+    if stills > MAX_STILLS {
+        return fail(format!("at most {MAX_STILLS} stills"));
+    }
+    let stream = if item.meta.has_audio || args.stream.is_some() {
+        match audio_stream(item, args.stream) {
+            Ok(stream) => Some(stream),
+            Err(e) => return Dispatch::Handled(Err(e)),
+        }
+    } else {
+        None
+    };
+    let (path, fps, has_video) = (item.path.clone(), item.meta.fps, item.meta.has_video);
+    on_worker(session, move || {
+        let source = reference::Source {
+            path: &path,
+            fps: fps.as_f64(),
+            has_video,
+            audio_stream: stream,
+        };
+        let found = reference::analyze(&source, range.clone(), stills, &AtomicBool::new(false))
+            .map_err(ToolError)?;
+        let columns = sheet_columns(found.stills.len());
+        let mut output = ToolOutput::json(reference_json(&found, fps, range, columns));
+        if !found.stills.is_empty() {
+            let (rgba, size) = contact_sheet(&found.stills, columns);
+            output.image_png = Some(encode_png(&rgba, size)?);
+        }
+        Ok(output)
+    })
+}
+
+fn round2(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+pub(crate) fn reference_json(
+    found: &Reference,
+    fps: Rational,
+    range: Range<FrameIdx>,
+    columns: usize,
+) -> Value {
+    let rate = fps.as_f64().max(1e-9);
+    let beats = found.tempo.as_ref().map_or(&[][..], |t| t.beats.as_slice());
+    let pacing = reference::pacing(range.clone(), &found.cuts, rate, beats);
+    let shots: Vec<Value> = reference::shots(range.clone(), &found.cuts)
+        .iter()
+        .map(|s| json!({ "start": s.start, "end": s.end, "secs": round2((s.end - s.start) as f64 / rate) }))
+        .collect();
+    let tempo = match &found.tempo {
+        Ok(t) => json!({
+            "bpm": (t.bpm * 10.0).round() / 10.0,
+            "clarity": round2(f64::from(t.clarity)),
+            "stable": t.stable,
+            "beats": t.beats.iter().map(|b| (b * rate).round() as FrameIdx).collect::<Vec<_>>(),
+        }),
+        Err(reason) => json!({ "unavailable": reason }),
+    };
+    json!({
+        "fps": crate::json::fps_json(fps),
+        "range": [range.start, range.end],
+        "duration_secs": round2((range.end - range.start) as f64 / rate),
+        "pacing": {
+            "shots": pacing.shots,
+            "cuts_per_minute": round2(pacing.cuts_per_minute),
+            "mean_shot_secs": round2(pacing.mean_secs),
+            "median_shot_secs": round2(pacing.median_secs),
+            "shortest_shot_secs": round2(pacing.min_secs),
+            "longest_shot_secs": round2(pacing.max_secs),
+            "cuts_on_beat": pacing.on_beat.map(round2),
+            "beats_per_shot": pacing.beats_per_shot.map(round2),
+        },
+        "shots": shots,
+        "tempo": tempo,
+        "loudness": {
+            "windows_per_sec": reference::LOUDNESS_PER_SEC,
+            "rms_db": found.loudness_db.iter().map(|&d| round_db(d)).collect::<Vec<_>>(),
+        },
+        "contact_sheet": {
+            "columns": columns,
+            "frames": found.stills.iter().map(|s| s.frame).collect::<Vec<_>>(),
+        },
+    })
+}
+
+pub(crate) fn sheet_columns(stills: usize) -> usize {
+    ((stills as f64).sqrt().ceil() as usize).clamp(1, 6)
+}
+
+/// The stills in rows of `columns`, left to right, on black.
+pub(crate) fn contact_sheet(stills: &[Still], columns: usize) -> (Vec<u8>, (u32, u32)) {
+    let tile_w = stills.iter().map(|s| s.width).max().unwrap_or(1);
+    let tile_h = stills.iter().map(|s| s.height).max().unwrap_or(1);
+    let columns = columns.clamp(1, stills.len().max(1));
+    let rows = stills.len().div_ceil(columns).max(1);
+    let width = columns as u32 * (tile_w + SHEET_GAP) - SHEET_GAP;
+    let height = rows as u32 * (tile_h + SHEET_GAP) - SHEET_GAP;
+    let mut rgba = [0, 0, 0, 255].repeat(width as usize * height as usize);
+    for (i, still) in stills.iter().enumerate() {
+        let x0 = (i % columns) as u32 * (tile_w + SHEET_GAP);
+        let y0 = (i / columns) as u32 * (tile_h + SHEET_GAP);
+        let row = still.width as usize * 4;
+        for y in 0..still.height {
+            let from = y as usize * row;
+            let to = ((y0 + y) as usize * width as usize + x0 as usize) * 4;
+            rgba[to..to + row].copy_from_slice(&still.rgba[from..from + row]);
+        }
+    }
+    (rgba, (width, height))
 }
 
 fn export_range(

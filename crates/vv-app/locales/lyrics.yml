@@ -1,0 +1,32 @@
+_version: 2
+
+lyrics.section:
+  en: "Lyrics"
+  it: "Testi"
+lyrics.hint:
+  en: "Song lyrics as subtitles: the templates style and animate them like any subtitle."
+  it: "I testi di una canzone come sottotitoli: i template li stilizzano e animano come ogni sottotitolo."
+lyrics.import:
+  en: "Import .lrc…"
+  it: "Importa .lrc…"
+lyrics.paste_hint:
+  en: "Paste the lyrics, one line per row"
+  it: "Incolla il testo, una riga per verso"
+lyrics.align:
+  en: "Align to the transcription"
+  it: "Allinea alla trascrizione"
+lyrics.align_needs:
+  en: "Generate the subtitles of the song first: their timing is used."
+  it: "Genera prima i sottotitoli della canzone: se ne usano i tempi."
+lyrics.on_beats:
+  en: "One line every N beats"
+  it: "Una riga ogni N beat"
+lyrics.on_beats_needs:
+  en: "Detect the beats first."
+  it: "Rileva prima i beat."
+lyrics.nothing:
+  en: "No lyrics to place."
+  it: "Nessun testo da posizionare."
+lyrics.done:
+  en: "%{count} words placed."
+  it: "%{count} parole posizionate."

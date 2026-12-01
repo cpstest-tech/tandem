@@ -887,26 +887,28 @@ impl VenturiApp {
     }
 
     /// Rows of the asset effects and filters of the first target clip: switch,
-    /// parameters (double click resets), remove. One slider drag is one undo
-    /// step: the app merges the commands while the pointer is down.
+    /// parameters with keyframes (double click resets), remove. One slider
+    /// drag is one undo step: the app merges the commands while the pointer
+    /// is down. Returns the timeline frame a keyframe arrow asks for.
     pub(crate) fn show_asset_effects_section(
         &mut self,
         ui: &mut egui::Ui,
         target: &PanelTarget,
         pending: &mut Vec<crate::properties_panel::BoxedCommand>,
-    ) {
-        let Some(timeline_id) = self.timeline_id else {
-            return;
-        };
-        let Some(before) = self.session.project.timelines[timeline_id]
-            .clip(target.track_index, target.clip_id)
-            .map(|c| c.effects.assets.clone())
-        else {
-            return;
-        };
+    ) -> Option<vv_core::FrameIdx> {
+        use crate::properties_panel::{RowKeyframe, param_row, slider_field};
+        let timeline_id = self.timeline_id?;
+        let clip =
+            self.session.project.timelines[timeline_id].clip(target.track_index, target.clip_id)?;
+        let before = clip.effects.assets.clone();
+        let (clip_start, clip_end) = (clip.timeline_start, clip.timeline_end());
+        let reachable =
+            |f: &vv_core::FrameIdx| (clip_start..clip_end).contains(&clip.timeline_frame_at(*f));
         if before.is_empty() {
-            return;
+            return None;
         }
+        let frame = target.source_frame;
+        let mut goto = None;
         ui.add_space(crate::theme::SPACE_2);
         let (open, reset_all) =
             crate::properties_panel::section_header(ui, &t!("fx.props_title"), true);
@@ -917,6 +919,7 @@ impl VenturiApp {
             for fx in &mut after {
                 if let Some(asset) = library.get(&fx.id) {
                     fx.params = asset.default_params();
+                    fx.keys.clear();
                 }
             }
         }
@@ -942,17 +945,51 @@ impl VenturiApp {
             let Some(asset) = asset else {
                 continue;
             };
-            fx.params.resize(asset.params.len(), 0.0);
-            for (value, param) in fx.params.iter_mut().zip(&asset.params) {
-                ui.horizontal(|ui| {
-                    ui.label(param.name.get(&lang));
-                    let response =
-                        ui.add(egui::Slider::new(value, param.min..=param.max).max_decimals(3));
-                    let reset = crate::properties_panel::reset_icon_button(ui).clicked();
-                    if reset || response.double_clicked() {
-                        *value = param.default;
-                    }
+            for (i, param) in asset.params.iter().enumerate() {
+                let mut value = fx.values_at(frame).get(i).copied().unwrap_or(param.default);
+                let keyframe = match fx.track(i) {
+                    Some(track) => RowKeyframe::of(track, frame, reachable),
+                    None => RowKeyframe::NONE,
+                };
+                let span = (param.max - param.min).abs();
+                let decimals = if span <= 2.0 {
+                    3
+                } else if span <= 20.0 {
+                    2
+                } else {
+                    1
+                };
+                let row = param_row(ui, param.name.get(&lang), Some(keyframe), |ui| {
+                    slider_field(
+                        ui,
+                        &mut value,
+                        param.min..=param.max,
+                        (span / 200.0) as f64,
+                        decimals,
+                    )
                 });
+                if row.reset || row.toggled_keyframe || row.changed {
+                    for missing in asset.params.iter().skip(fx.params.len()) {
+                        fx.params.push(missing.default);
+                    }
+                }
+                if row.reset {
+                    if let Some(key) = fx.keys.get_mut(i) {
+                        *key = None;
+                    }
+                    fx.params[i] = param.default;
+                } else if row.toggled_keyframe {
+                    if keyframe.on_keyframe {
+                        fx.remove_key(i, frame);
+                    } else {
+                        fx.set_value(i, frame, value, true);
+                    }
+                } else if row.changed {
+                    fx.set_value(i, frame, value, false);
+                }
+                if let Some(source) = row.goto {
+                    goto = Some(clip.timeline_frame_at(source));
+                }
             }
             ui.add_space(crate::theme::SPACE_1);
         }
@@ -967,6 +1004,7 @@ impl VenturiApp {
                 after,
             )));
         }
+        goto
     }
 
     /// Parameters of the asset transition in `transition`, for the transition
