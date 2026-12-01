@@ -54,6 +54,8 @@ pub enum ToolCall {
     SetTransition(SetTransitionArgs),
     RenderFrame(RenderFrameArgs),
     GetAudioLevels(AudioLevelsArgs),
+    Transcribe(TranscribeArgs),
+    AnalyzeReference(AnalyzeReferenceArgs),
     Export(ExportArgs),
     ExportStatus(JobArgs),
     CancelExport(JobArgs),
@@ -123,6 +125,8 @@ impl ToolCall {
             ToolCall::SetTransition(_) => "set_transition",
             ToolCall::RenderFrame(_) => "render_frame",
             ToolCall::GetAudioLevels(_) => "get_audio_levels",
+            ToolCall::Transcribe(_) => "transcribe",
+            ToolCall::AnalyzeReference(_) => "analyze_reference",
             ToolCall::Export(_) => "export",
             ToolCall::ExportStatus(_) => "export_status",
             ToolCall::CancelExport(_) => "cancel_export",
@@ -153,6 +157,8 @@ impl ToolCall {
                 | ToolCall::GetMarkers(_)
                 | ToolCall::RenderFrame(_)
                 | ToolCall::GetAudioLevels(_)
+                | ToolCall::Transcribe(_)
+                | ToolCall::AnalyzeReference(_)
                 | ToolCall::ExportStatus(_)
                 | ToolCall::CancelExport(_)
                 | ToolCall::GetState
@@ -1030,6 +1036,38 @@ pub struct AudioLevelsArgs {
     /// call.
     #[serde(default)]
     pub window: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct TranscribeArgs {
+    pub media_id: String,
+    /// Which of its audio streams, default 0.
+    #[serde(default)]
+    pub stream: Option<usize>,
+    /// `[start, end)` media frames, at most 30 minutes; default the whole
+    /// media.
+    #[serde(default)]
+    pub range: Option<[i64; 2]>,
+    /// Spoken language: it, en, es, fr, de, pt, nl, ru, pl, tr, ja, zh.
+    /// Detected when omitted.
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct AnalyzeReferenceArgs {
+    pub media_id: String,
+    /// Audio stream measured for tempo and loudness, default 0.
+    #[serde(default)]
+    pub stream: Option<usize>,
+    /// `[start, end)` media frames, at most 15 minutes; default the whole
+    /// media.
+    #[serde(default)]
+    pub range: Option<[i64; 2]>,
+    /// Stills in the contact sheet, one per shot (spread over the shots
+    /// when there are more), default 16, at most 36.
+    #[serde(default)]
+    pub stills: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]

@@ -63,6 +63,7 @@ static MODELS_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(N
 /// The folder chosen in the settings for every downloaded model.
 pub(crate) fn set_models_dir(dir: Option<PathBuf>) {
     *MODELS_DIR.write().unwrap_or_else(|e| e.into_inner()) = dir;
+    vv_mcp::set_models_dir(models_dir());
 }
 
 pub(crate) fn models_dir() -> Option<PathBuf> {

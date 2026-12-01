@@ -163,6 +163,8 @@ Every call below is one undo step.
 |---|---|
 | `render_frame(timeline_id, frame, max_width?)` | A PNG of one frame (default 960 px wide). The frame is decoded exactly as the export decodes it, never taken from the preview cache |
 | `get_audio_levels(media_id + stream? \| timeline_id, start, end, window?)` | RMS and peak in dBFS per window of `window` frames (default 1). Digital silence reads -120. Measures one audio stream of a media, or everything the timeline plays mixed together. At most 20 000 windows per call |
+| `transcribe(media_id, stream?, range?, language?)` | Words and lines spoken or sung in one audio stream, start/end in media frames, by the editor's own whisper.cpp. At most 30 minutes per call; results are kept for the session. See [Transcribing](#transcribing) |
+| `analyze_reference(media_id, stream?, range?, stills?)` | Measures a finished edit to imitate it: shots, pacing, tempo and beats, cuts on the beat, loudness, and a contact sheet PNG with one still per shot. At most 15 minutes per call. See [Artistic edits](#artistic-edits-references-music-and-lyrics) |
 
 ### Export
 
@@ -217,74 +219,137 @@ second from `talk.mp4` (25 fps):
 7. `export({"timeline_id": "<id>", "path": "/home/me/talk_cut.mp4"})`, then
    `export_status` until the state is `done`.
 
-When the pauses depend on the words, e.g. repeated takes, the agent
-transcribes the audio and cuts by timestamps the same way (see below).
+When the pauses depend on the words, e.g. a script, the agent calls
+`transcribe` and cuts by its frames the same way (see below).
 
 ## Transcribing
 
-Venturi does not transcribe yet, so an agent that needs the words (repeated
-takes, cutting by script) runs a speech-to-text tool of its own, such as
-whisper.cpp or faster-whisper. To keep that fast and cheap:
+`transcribe` runs the speech recognition the editor uses for Subtitles,
+Auto Cut and AI Clips (whisper.cpp through `vv-transcribe`; the
+large-v3-turbo model where Vulkan or Metal finds a GPU, the small one
+otherwise). The model is downloaded on first use into the models folder of
+**Settings**, the same one the editor uses: the first call can take minutes
+(190 MB or 874 MB), so a client with a short tool timeout should raise it.
 
-- **Install it once**, not in a throwaway environment for every session.
-  The repository has one ready in `container/whisper/` (faster-whisper,
-  word timestamps), built once and reused:
+```json
+{ "language": "it", "range": [0, 4500],
+  "words": [{ "text": "Ciao", "start": 25, "end": 35 }, …],
+  "lines": [{ "text": "Ciao a tutti.", "start": 25, "end": 50, "words": [0, 3] }, …] }
+```
 
-  ```sh
-  mkdir -p ~/.cache/whisper-models   # model cache, downloaded on first use
-  cd container/whisper
-  MEDIA_DIR=/path/to/media podman compose run --rm whisper piece.wav --language it
-  ```
+`lines` group the words at pauses of 0.6 s or more, at the end of a
+sentence and every 12 words: subtitle or lyric lines. `words: [a, b]` are
+the indices of the line's words.
 
-  With an NVIDIA GPU and the NVIDIA Container Toolkit (CDI), run the
-  `whisper-gpu` service instead of `whisper`: same arguments, much
-  faster (under a minute for 3 minutes of audio with `crisper`).
-
-  The file path is relative to `MEDIA_DIR`; `--stream N` picks an audio
-  stream of a video, `--model` the model (default `crisper`, below). It
-  writes `piece.wav.transcript.json` next to the input:
-  `segments` with `start`/`end`/`text` in seconds and `words` as
-  `{s, e, w}`, plus `pauses` (`{s, e}`, stretches quieter than `--pause-db`,
-  default −45 dBFS, lasting at least `--min-pause`, default 0.3 s). The
-  audio is transcribed in independent pieces of about `--chunk` seconds
-  (default 10), split at those pauses: decoding long windows, each
-  conditioned on the text before, merges retakes into one sentence, loops
-  on a word or drops whole passages. A whisper.cpp or
-  `pipx install faster-whisper` already on the system works as well, with
-  those problems.
-- **`crisper` finds repeated takes.**
-  [CrisperWhisper](https://huggingface.co/nyrahealth/faster_CrisperWhisper)
-  (about 3 GB) transcribes verbatim, keeping false starts and retakes; plain
-  Whisper writes clean text and merges them into one fluent sentence
-  (stretching a word over a second or more), so they vanish from the
-  transcript. Trained on English and German, `crisper` spells other
-  languages badly (glued words, `blocked_out_string…` tokens) and its word
-  times drift by a few tenths of a second: use it to find which takes
-  repeat, keep the last complete one, and put each cut edge inside one of
-  the `pauses` rather than on a word time. When readable text matters more
-  than every retake (cutting by a script in another language),
-  `--model medium` (about 1.5 GB) spells it properly.
-- **Don't analyse audio on the host**: its Python may lack numpy. The
-  transcript's `pauses` and `get_audio_levels` cover the cut edges; any
-  other script runs in the container, where numpy is installed and
-  `MEDIA_DIR` is `/work`:
-  `podman compose run --rm --entrypoint python whisper script.py`.
 - **Transcribe only what the timeline uses.** A timeline often takes a few
   seconds out of a long recording. `get_timeline` gives each clip's media
   and `source_in`/`source_out` (media frames): merge the ranges per media,
   widen each by about 2 seconds on both sides (clamped to the media) so the
-  words at the edges are not cut, and extract just those pieces into
-  `MEDIA_DIR`, e.g.
-  `ffmpeg -ss <start s> -to <end s> -i media.mp4 -map 0:a:<stream> -ac 1 -ar 16000 piece.wav`
-  (seconds = frame ÷ the media's fps, from `get_project`). Transcribe the
-  pieces, not the whole file.
-- **Keep the times in the media's frames**: add each piece's start back to
-  the word times, then frame = seconds × media fps. Cut with
-  `delete_ranges` and `media_id`, which takes exactly those frames and finds
-  them on the timeline, even after earlier cuts.
-- **Keep the transcript** of a media for the rest of the session instead of
-  transcribing it again after every edit: the media's frames do not change
-  when the timeline does.
+  words at the edges are not cut, and pass each as `range`.
+- **The times are the media's frames.** Cut with `delete_ranges` and
+  `media_id`, which takes exactly those frames and finds them on the
+  timeline, even after earlier cuts.
+- **Ask again freely.** A transcript is kept for the rest of the session,
+  keyed by media, stream, range and language: the media's frames do not
+  change when the timeline does.
+
+### Verbatim transcripts for repeated takes
+
+Whisper writes clean text: it merges false starts and retakes into one
+fluent sentence (stretching a word over a second or more), so they vanish
+from `transcribe`. To find which takes repeat, use
+[CrisperWhisper](https://huggingface.co/nyrahealth/faster_CrisperWhisper)
+(about 3 GB), which transcribes verbatim. The repository has it ready in
+`container/whisper/` (faster-whisper, word timestamps), built once and
+reused:
+
+```sh
+mkdir -p ~/.cache/whisper-models   # model cache, downloaded on first use
+cd container/whisper
+MEDIA_DIR=/path/to/media podman compose run --rm whisper piece.wav --language it
+```
+
+- With an NVIDIA GPU and the NVIDIA Container Toolkit (CDI), run the
+  `whisper-gpu` service instead of `whisper`: same arguments, much faster
+  (under a minute for 3 minutes of audio).
+- The file path is relative to `MEDIA_DIR`; `--stream N` picks an audio
+  stream of a video, `--model` the model (default `crisper`). It writes
+  `piece.wav.transcript.json` next to the input: `segments` with
+  `start`/`end`/`text` in seconds and `words` as `{s, e, w}`, plus `pauses`
+  (`{s, e}`, stretches quieter than `--pause-db`, default −45 dBFS, lasting
+  at least `--min-pause`, default 0.3 s). The audio is transcribed in
+  independent pieces of about `--chunk` seconds (default 10), split at those
+  pauses: decoding long windows merges retakes, loops on a word or drops
+  whole passages.
+- Extract only the pieces the timeline uses, e.g.
+  `ffmpeg -ss <start s> -to <end s> -i media.mp4 -map 0:a:<stream> -ac 1 -ar 16000 piece.wav`,
+  then add each piece's start back to the word times: frame = seconds ×
+  media fps.
+- Trained on English and German, `crisper` spells other languages badly
+  (glued words, `blocked_out_string…` tokens) and its word times drift by a
+  few tenths of a second: use it to find which takes repeat, keep the last
+  complete one, and put each cut edge inside one of the `pauses` rather
+  than on a word time.
+- Don't analyse audio on the host, whose Python may lack numpy: run any
+  script in the container, where `MEDIA_DIR` is `/work`:
+  `podman compose run --rm --entrypoint python whisper script.py`.
+
+## Artistic edits: references, music and lyrics
+
+For edits whose quality is a style rather than a script (music videos,
+lyric videos, fan edits of a series, trailers), the agent works from a
+**reference**: an existing edit the user likes. It imports it like any
+media and calls `analyze_reference`:
+
+```json
+{ "duration_secs": 31.2,
+  "pacing": { "shots": 42, "cuts_per_minute": 79.0, "median_shot_secs": 0.52,
+              "shortest_shot_secs": 0.2, "longest_shot_secs": 2.4,
+              "cuts_on_beat": 0.86, "beats_per_shot": 1.0 },
+  "shots": [{ "start": 0, "end": 13, "secs": 0.52 }, …],
+  "tempo": { "bpm": 115.0, "clarity": 0.41, "stable": true, "beats": [6, 19, 32, …] },
+  "loudness": { "windows_per_sec": 4, "rms_db": [-31.2, -18.4, …] },
+  "contact_sheet": { "columns": 4, "frames": [6, 31, …] } }
+```
+
+plus a PNG with the stills left to right, top to bottom, in the order of
+`contact_sheet.frames`.
+
+- **Pacing** says how it cuts: `beats_per_shot` 1 is a cut on every beat,
+  0.5 on every half beat, 4 once a bar; `cuts_on_beat` how strictly the
+  cuts follow the music. Shot lengths over time (`shots`) show where it
+  speeds up, usually where `loudness` rises (a drop, a chorus).
+- **The contact sheet** shows its look: colour grade, framing (close-ups or
+  wide), text on screen, letterboxing, black-and-white or flash frames.
+  The agent reproduces it with `set_clip_effects`, `set_transition`,
+  `add_title` and `list_assets`; `render_frame` checks the result against
+  the sheet.
+- **The music of the new edit** gets the same tool: `analyze_reference` on
+  a song gives its `beats` (media frames of the song) and `loudness`, and
+  no shots. Cut points are then beats chosen with the reference's
+  `beats_per_shot`, denser where the song is louder.
+- `stream` picks the audio stream measured; with no audio `tempo` reads
+  `{ "unavailable": "no_audio" }` (`too_short` under 5 s, `silent`,
+  `no_rhythm` when no steady pulse is found).
+
+A fan edit of a series, step by step:
+
+1. `import_media` the reference, the song and the episodes;
+   `analyze_reference` on the reference and on the song.
+2. `transcribe` the episodes where lines of dialogue should be heard, to
+   find them by their words.
+3. Choose the moments from the episodes (`render_frame` on a timeline
+   holding them, or the dialogue lines), one per shot of the plan.
+4. `create_timeline`, the song on A1, then each moment with `insert_clip`
+   at a beat frame, `source_in`/`source_out` long enough to reach the next
+   cut point. Video only (`audio: false`) unless the dialogue is wanted.
+5. The look of the contact sheet with `set_clip_effects` and
+   `set_transition`, then `render_frame` around the cuts and `export`.
+
+A lyric video: `transcribe` the song (sung words come out less exact than
+speech: check the text, and pass `language`), then one `add_title` per
+line of `lines` from its `start` to its `end`, styled with
+`set_clip_effects`, on a track above the footage.
 
 ## Screenshots of web pages
 
@@ -351,6 +416,9 @@ those frames, not the timeline's.
 - `get_audio_levels` on a timeline decodes the whole audio files involved,
   so it is slow with long media. On a media it decodes only up to the end of
   the range, so measure the media when you can.
+- `analyze_reference` decodes every frame of the range, so it is slow with
+  long media: pass the `range` you need. It finds hard cuts only; dissolves and fast motion
+  inside a shot are not cuts.
 - Dedicated tools for some keyframe parameters and curves, selected attribute
   pasting and ripple insertion are not available yet. The complete clip
   effects object is editable through `set_clip_effects`.

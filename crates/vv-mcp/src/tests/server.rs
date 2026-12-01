@@ -35,7 +35,8 @@ async fn tools_are_listed_with_schemas_and_errors_are_tool_errors() {
     let info = client.peer_info().unwrap();
     assert_eq!(info.server_info.as_ref().unwrap().name, "tandem");
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 64);
+    assert_eq!(tools.len(), 66);
+    assert!(tools.iter().any(|tool| tool.name == "analyze_reference"));
     assert!(tools.iter().any(|tool| tool.name == "set_clip_speed"));
     let delete_ranges = tools.iter().find(|t| t.name == "delete_ranges").unwrap();
     assert!(delete_ranges.input_schema.contains_key("properties"));

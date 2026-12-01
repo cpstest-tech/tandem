@@ -1,8 +1,9 @@
 use super::*;
-use crate::dispatch::tests::{create, error, import, ok, run_deferred, test_dir};
+use crate::dispatch::tests::{clip_file, create, error, import, ok, run_deferred, test_dir};
 use crate::{ToolCall, dispatch};
 use serde_json::Value;
 use std::path::Path;
+use vv_session::transcript::Word;
 
 /// 2 s at 25 fps, 64x48, whose luma is 5 x the frame number.
 fn numbered_frames(dir: &Path) -> std::path::PathBuf {
@@ -297,4 +298,121 @@ fn export_runs_in_the_background_and_reports_its_state() {
         dispatch(&mut session, ToolCall::GetProject),
         crate::Dispatch::Handled(Ok(_))
     ));
+}
+
+fn transcribe_args(media: &str) -> TranscribeArgs {
+    TranscribeArgs {
+        media_id: media.into(),
+        stream: None,
+        range: None,
+        language: None,
+    }
+}
+
+#[test]
+fn transcribe_refuses_what_it_cannot_hear() {
+    let dir = test_dir("transcribe-refusals");
+    let (video, audio) = (numbered_frames(&dir), silence_then_tone(&dir));
+    let mut session = Session::default();
+    let video = media_id(&import(&mut session, &[&video]));
+    let audio = media_id(&import(&mut session, &[&audio]));
+    let mut transcribe = |args| error(&mut session, ToolCall::Transcribe(args));
+
+    assert_eq!(
+        transcribe(transcribe_args(&video)),
+        "the media has 0 audio streams"
+    );
+    let mut args = transcribe_args(&audio);
+    args.language = Some("xx".into());
+    assert!(transcribe(args).starts_with("unknown language \"xx\""));
+    let mut args = transcribe_args(&audio);
+    args.range = Some([0, 10_000]);
+    assert!(transcribe(args).contains("is not inside the media"));
+    assert!(transcribe(transcribe_args(&audio)).starts_with("no folder for the speech model"));
+}
+
+#[test]
+fn a_transcript_is_given_in_media_frames_with_its_lines() {
+    let word = |text: &str, start_ms, end_ms| Word {
+        text: text.into(),
+        start_ms,
+        end_ms,
+    };
+    let found = Transcript {
+        language: "it".into(),
+        words: vec![
+            word("Ciao", 1000, 1400),
+            word("a", 1440, 1500),
+            word("tutti.", 1500, 2000),
+            word("Oggi", 4000, 4400),
+        ],
+    };
+    let value = transcript_json(&found, Rational::new(25, 1), 0..100);
+
+    assert_eq!(value["language"], "it");
+    assert_eq!(
+        value["words"][0],
+        serde_json::json!({ "text": "Ciao", "start": 25, "end": 35 })
+    );
+    // Clamped to the end of the range.
+    assert_eq!(value["words"][3]["end"], 100);
+    assert_eq!(
+        value["lines"],
+        serde_json::json!([
+            { "text": "Ciao a tutti.", "start": 25, "end": 50, "words": [0, 3] },
+            { "text": "Oggi", "start": 100, "end": 100, "words": [3, 4] },
+        ])
+    );
+}
+
+#[test]
+fn analyze_reference_returns_pacing_and_a_contact_sheet() {
+    let dir = test_dir("analyze-reference");
+    let path = clip_file(&dir, "edit.mp4");
+    let mut session = Session::default();
+    let media = media_id(&import(&mut session, &[&path]));
+    let args = |stills| AnalyzeReferenceArgs {
+        media_id: media.clone(),
+        stream: None,
+        range: None,
+        stills: Some(stills),
+    };
+
+    assert_eq!(
+        error(&mut session, ToolCall::AnalyzeReference(args(37))),
+        "at most 36 stills"
+    );
+    let output = run_deferred(&mut session, ToolCall::AnalyzeReference(args(4))).unwrap();
+    let value = &output.value;
+    let shots = value["shots"].as_array().unwrap().len();
+    assert_eq!(value["pacing"]["shots"], shots);
+    assert_eq!(value["tempo"]["unavailable"], "too_short");
+    assert!(!value["loudness"]["rms_db"].as_array().unwrap().is_empty());
+    let stills = value["contact_sheet"]["frames"].as_array().unwrap().len();
+    assert_eq!(stills, shots.min(4));
+    let (width, _, _) = decode_png(&output.image_png.unwrap());
+    let columns = sheet_columns(stills) as u32;
+    assert_eq!(width, columns * 64 + (columns - 1) * SHEET_GAP);
+}
+
+#[test]
+fn a_contact_sheet_puts_the_stills_in_rows() {
+    let still = |frame, value: u8| Still {
+        frame,
+        width: 2,
+        height: 1,
+        rgba: [value, value, value, 255].repeat(2),
+    };
+    let (rgba, size) = contact_sheet(&[still(0, 10), still(1, 20), still(2, 30)], 2);
+
+    assert_eq!(size, (8, 6));
+    let at = |x: usize, y: usize| rgba[(y * 8 + x) * 4];
+    assert_eq!(at(0, 0), 10);
+    assert_eq!(at(7, 0), 20);
+    assert_eq!(at(1, 5), 30);
+    assert_eq!(at(3, 0), 0);
+    assert_eq!(at(6, 5), 0);
+    assert_eq!(sheet_columns(0), 1);
+    assert_eq!(sheet_columns(16), 4);
+    assert_eq!(sheet_columns(36), 6);
 }

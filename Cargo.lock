@@ -5137,7 +5137,9 @@ dependencies = [
  "vv-core",
  "vv-media",
  "vv-plugin",
+ "vv-reframe",
  "vv-render",
+ "vv-transcribe",
  "vv-vad",
 ]
 

@@ -3851,7 +3851,14 @@ fn run_mcp_server(project: Option<PathBuf>) -> ! {
             std::process::exit(1);
         }
     };
-    seed_installed_from_settings(settings::Settings::default_path().as_deref());
+    let settings_path = settings::Settings::default_path();
+    seed_installed_from_settings(settings_path.as_deref());
+    subtitles::set_models_dir(
+        settings_path
+            .as_deref()
+            .map(settings::Settings::load)
+            .and_then(|s| s.models_dir),
+    );
     let mut session = vv_session::Session::default();
     if let Some(path) = project
         && let Err(e) = session.open(&path)
