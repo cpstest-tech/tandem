@@ -148,7 +148,7 @@ impl VenturiApp {
                 );
 
                 let mut amount = wiggle.amount.value_at(frame) * 100.0;
-                let keyframe = RowKeyframe::of(&wiggle.amount, frame, &reachable);
+                let keyframe = RowKeyframe::of(&wiggle.amount, frame, reachable);
                 let row = param_row(ui, &t!("motion.amount"), Some(keyframe), |ui| {
                     slider_field(ui, &mut amount, 0.0..=200.0, 0.5, 0)
                 });
