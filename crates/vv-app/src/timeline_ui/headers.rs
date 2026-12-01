@@ -39,7 +39,7 @@ pub(super) fn draw_track_headers(
         ),
         egui::Align2::CENTER_CENTER,
         format_timecode(playhead_secs, fps),
-        egui::FontId::monospace(14.0),
+        egui::FontId::monospace(crate::theme::FONT_BODY),
         egui::Color32::WHITE,
     );
 
@@ -131,7 +131,7 @@ pub(super) fn draw_track_headers(
             row_rect.left_top() + egui::vec2(28.0, 11.0),
             egui::Align2::LEFT_CENTER,
             label,
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::FONT_SMALL),
             text_color,
         );
 

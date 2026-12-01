@@ -54,7 +54,7 @@ pub(super) fn draw_ruler_ticks(
             egui::pos2(x + 3.0, origin.y + 2.0),
             egui::Align2::LEFT_TOP,
             format_timecode(secs, fps),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(crate::theme::FONT_SMALL),
             label_color,
         );
     }

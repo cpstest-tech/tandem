@@ -361,7 +361,7 @@ pub(super) fn paint_ai_placeholder(
         rect.left_center() + egui::vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         text,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::FONT_BODY),
         egui::Color32::WHITE,
     );
 }

@@ -176,7 +176,7 @@ impl VenturiApp {
             .filter_map(|t| Some((*t, media_of(t)?)))
             .collect();
 
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::SPACE_2);
         let (open, _) = section_header(ui, &t!("props.auto_cutout"), false);
         if open {
             match media.first() {
@@ -207,7 +207,7 @@ impl VenturiApp {
             }
         }
 
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::SPACE_2);
         let chroma = filters
             .iter()
             .find(|f| f.kind == vv_core::FilterKind::ChromaKey);
@@ -634,7 +634,7 @@ impl VenturiApp {
         let key = egui::Id::new("speed_tab_value");
         let mut value: f64 = ui.data(|d| d.get_temp(key)).unwrap_or(current);
         let (mut commit, mut reset) = (false, false);
-        ui.add_space(6.0);
+        ui.add_space(crate::theme::SPACE_2);
         ui.horizontal(|ui| {
             ui.add_sized(
                 [PLACEHOLDER_LABEL_WIDTH, 18.0],

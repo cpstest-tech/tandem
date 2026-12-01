@@ -313,7 +313,7 @@ pub(super) fn paint_retime_cursor(painter: &egui::Painter, pos: egui::Pos2) {
             label + offset,
             egui::Align2::CENTER_BOTTOM,
             "%",
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::FONT_SMALL),
             egui::Color32::BLACK,
         );
     }
@@ -321,7 +321,7 @@ pub(super) fn paint_retime_cursor(painter: &egui::Painter, pos: egui::Pos2) {
         label,
         egui::Align2::CENTER_BOTTOM,
         "%",
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(crate::theme::FONT_SMALL),
         egui::Color32::WHITE,
     );
 }
@@ -339,7 +339,7 @@ pub(super) fn retime_bar(
     let height = retime_bar_height(clip_rect);
     let bar = egui::Rect::from_min_size(clip_rect.min, egui::vec2(clip_rect.width(), height));
     painter.rect_filled(bar, 2.0, crate::theme::ACCENT_FILL);
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(crate::theme::FONT_SMALL);
     let galley = painter.layout_no_wrap(
         format!("{} ⏷", format_speed(speed)),
         font.clone(),
