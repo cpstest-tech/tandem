@@ -91,7 +91,7 @@ fn shake_creates_a_wiggle_quiet_between_beats() {
 #[test]
 fn levels_follow_the_music() {
     let c = clip(0, 50);
-    let values: Vec<f32> = (0..50).map(|i| (i as f32 / 49.0)).collect();
+    let values: Vec<f32> = (0..50).map(|i| i as f32 / 49.0).collect();
     let env = level_envelope(0, &values, 0.01);
     assert_eq!(env.len(), 2);
     let effects = apply(&c, &env, Target::Opacity, 1.0, false).unwrap();
