@@ -111,7 +111,7 @@ fn cuts_error(error: CutsError) -> std::borrow::Cow<'static, str> {
 
 impl VenturiApp {
     /// The selected clip to analyse: an audio-track clip first.
-    fn beat_target(&self, timeline: TimelineId) -> Option<(usize, ClipId)> {
+    pub(crate) fn beat_target(&self, timeline: TimelineId) -> Option<(usize, ClipId)> {
         let tl = &self.session.project.timelines[timeline];
         self.timeline_state
             .selected
@@ -181,6 +181,7 @@ impl VenturiApp {
     pub(crate) fn show_beat_window(&mut self, ctx: &egui::Context) {
         self.timeline_state.beat_snap = self.settings.shorts.beat_snap;
         self.poll_beat_job(ctx);
+        self.poll_music_fx_job(ctx);
         if self
             .beat
             .preview
@@ -196,12 +197,18 @@ impl VenturiApp {
             .open(&mut open)
             .resizable(false)
             .default_width(300.0)
-            .show(ctx, |ui| self.beat_window_contents(ui));
+            .show(ctx, |ui| {
+                self.beat_window_contents(ui);
+                if let Some(timeline) = self.timeline_id {
+                    self.music_fx_contents(ui, timeline);
+                }
+            });
         if !open {
             self.beat.open = false;
             if let Some(job) = self.beat.job.take() {
                 job.cancel.store(true, Ordering::Relaxed);
             }
+            self.cancel_music_fx_job();
         }
     }
 

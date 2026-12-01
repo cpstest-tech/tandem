@@ -178,6 +178,7 @@ fn asset_passes(clip: &Clip, frame: FrameIdx, fps: f64, amount: f32) -> Vec<Asse
     let library = vv_render::assets::library();
     let local = (frame - clip.timeline_start) as f32;
     let progress = (local / clip.timeline_len.max(1) as f32).clamp(0.0, 1.0);
+    let source_frame = clip.source_frame_at(frame);
     let mut passes: Vec<_> = clip
         .effects
         .assets
@@ -187,7 +188,7 @@ fn asset_passes(clip: &Clip, frame: FrameIdx, fps: f64, amount: f32) -> Vec<Asse
             let asset = library.get(&fx.id)?;
             Some(AssetPass {
                 id: fx.id.clone(),
-                params: asset.shader_params(&fx.params),
+                params: asset.shader_params(&fx.values_at(source_frame)),
                 progress,
                 time: local / fps.max(1.0) as f32,
                 amount,
@@ -676,6 +677,92 @@ fn stabilize(
     stab.apply(transform, clip.picture_frame_at(frame), fit);
 }
 
+/// The transform of `clip` at timeline `frame` plus `dt` frames (sub-frame
+/// samples of the motion blur), with everything that moves it.
+fn clip_transform(
+    project: &Project,
+    clip: &Clip,
+    frame: FrameIdx,
+    dt: f64,
+    timeline_size: (u32, u32),
+    fps: f64,
+) -> Transform {
+    let size = (timeline_size.0 as f32, timeline_size.1 as f32);
+    let (mut transform, source) = if dt == 0.0 {
+        let source = clip.source_frame_at(frame);
+        (clip.effects.transform.value_at(source), source as f64)
+    } else {
+        let source = clip.source_frame_at_f(frame as f64 + dt);
+        (clip.effects.transform.value_at_f(source), source)
+    };
+    stabilize(project, clip, frame, timeline_size, &mut transform);
+    let secs = ((frame - clip.timeline_start) as f64 + dt) / fps.max(1.0);
+    clip.effects.animations.apply(
+        &mut transform,
+        secs,
+        clip.timeline_len as f64 / fps.max(1.0),
+        size.0,
+    );
+    if let Some(wiggle) = &clip.effects.motion.wiggle {
+        wiggle.apply(&mut transform, secs, source, size);
+    }
+    transform
+}
+
+/// The hidden `effects/motion_blur` pass for the clip's own movement over
+/// its shutter, if it moves by more than a fraction of a pixel.
+fn motion_blur_pass(
+    project: &Project,
+    clip: &Clip,
+    frame: FrameIdx,
+    timeline_size: (u32, u32),
+    fps: f64,
+) -> Option<AssetPass> {
+    let blur = clip.effects.motion.motion_blur?;
+    let half = (blur.shutter.clamp(0.0, 2.0) / 2.0) as f64;
+    if half <= 0.0 {
+        return None;
+    }
+    let before = clip_transform(project, clip, frame, -half, timeline_size, fps);
+    let after = clip_transform(project, clip, frame, half, timeline_size, fps);
+    let (w, h) = (timeline_size.0 as f32, timeline_size.1 as f32);
+    let pivot = |t: &Transform| {
+        [
+            0.5 + (t.position[0] + t.anchor[0]) / w,
+            0.5 - (t.position[1] + t.anchor[1]) / h,
+        ]
+    };
+    let (from, to) = (pivot(&before), pivot(&after));
+    let turn = (after.rotation - before.rotation).to_radians();
+    let scale = |t: &Transform| ((t.zoom[0].abs() + t.zoom[1].abs()) * 0.5).max(1e-4);
+    let log_zoom = (scale(&after) / scale(&before)).ln();
+    let reach = ((to[0] - from[0]) * w).hypot((to[1] - from[1]) * h)
+        + (turn.abs() + log_zoom.abs()) * w.hypot(h) * 0.5;
+    if !reach.is_finite() || reach < 0.75 {
+        return None;
+    }
+    let library = vv_render::assets::library();
+    let asset = library.get(MOTION_BLUR)?;
+    Some(AssetPass {
+        id: MOTION_BLUR.to_owned(),
+        params: asset.shader_params(&[
+            from[0],
+            from[1],
+            to[0] - from[0],
+            to[1] - from[1],
+            turn,
+            log_zoom,
+            w / h.max(1.0),
+            blur.samples as f32,
+        ]),
+        progress: 0.0,
+        time: 0.0,
+        amount: 1.0,
+    })
+}
+
+const MOTION_BLUR: &str = "effects/motion_blur";
+
 /// The layer of `clip` at timeline frame `frame`, shared by preview
 /// and export. `Ok(None)`: media frame not available.
 pub fn clip_layer(
@@ -686,15 +773,52 @@ pub fn clip_layer(
     fps: f64,
     provider: &mut dyn FrameProvider,
 ) -> Result<Option<OwnedLayer>, ExportError> {
+    let motion = &clip.effects.motion;
+    let frame = motion.posterized(frame, clip.timeline_start, fps);
+    let echo = motion
+        .echo
+        .filter(|e| e.count > 0 && !matches!(clip.source, ClipSource::Adjustment));
+    let Some(echo) = echo else {
+        return single_clip_layer(project, clip, frame, timeline_size, fps, provider);
+    };
+    let Some(mut main) = single_clip_layer(project, clip, frame, timeline_size, fps, provider)?
+    else {
+        return Ok(None);
+    };
+    let mut layers = Vec::new();
+    for (at, opacity) in echo.copies(frame, clip.timeline_start) {
+        if let Some(mut copy) = single_clip_layer(project, clip, at, timeline_size, fps, provider)?
+        {
+            copy.opacity *= opacity;
+            copy.blend = vv_core::BlendMode::Normal;
+            layers.push(copy);
+        }
+    }
+    if layers.is_empty() {
+        return Ok(Some(main));
+    }
+    let blend = std::mem::take(&mut main.blend);
+    layers.push(main);
+    match provider.asset_texture(&[], &layers, &[], timeline_size) {
+        Some(texture) => Ok(Some(texture_layer(texture, timeline_size, 1.0, blend))),
+        None => {
+            let mut main = layers.pop().expect("pushed above");
+            main.blend = blend;
+            Ok(Some(main))
+        }
+    }
+}
+
+fn single_clip_layer(
+    project: &Project,
+    clip: &Clip,
+    frame: FrameIdx,
+    timeline_size: (u32, u32),
+    fps: f64,
+    provider: &mut dyn FrameProvider,
+) -> Result<Option<OwnedLayer>, ExportError> {
     let source_frame = clip.source_frame_at(frame);
-    let mut transform = clip.effects.transform.value_at(source_frame);
-    stabilize(project, clip, frame, timeline_size, &mut transform);
-    clip.effects.animations.apply(
-        &mut transform,
-        (frame - clip.timeline_start) as f64 / fps.max(1.0),
-        clip.timeline_len as f64 / fps.max(1.0),
-        timeline_size.0 as f32,
-    );
+    let mut transform = clip_transform(project, clip, frame, 0.0, timeline_size, fps);
     let push = clip.transition_offset_at(
         frame,
         (timeline_size.0 as f32, timeline_size.1 as f32),
@@ -718,7 +842,10 @@ pub fn clip_layer(
     let amount = clip.fade_multiplier_at(frame)
         * (clip.effects.transform.value_at(source_frame).opacity / 100.0).clamp(0.0, 1.0);
     Ok(layer.map(|layer| {
-        let passes = asset_passes(clip, frame, fps, amount);
+        let mut passes: Vec<AssetPass> = motion_blur_pass(project, clip, frame, timeline_size, fps)
+            .into_iter()
+            .collect();
+        passes.extend(asset_passes(clip, frame, fps, amount));
         with_assets(layer, passes, provider, timeline_size)
     }))
 }
@@ -882,14 +1009,7 @@ fn crossing_side_layer(
     extra_opacity: f32,
 ) -> Result<Option<OwnedLayer>, ExportError> {
     let source_frame = clip.source_frame_at(frame);
-    let mut transform = clip.effects.transform.value_at(source_frame);
-    stabilize(project, clip, frame, timeline_size, &mut transform);
-    clip.effects.animations.apply(
-        &mut transform,
-        (frame - clip.timeline_start) as f64 / fps.max(1.0),
-        clip.timeline_len as f64 / fps.max(1.0),
-        timeline_size.0 as f32,
-    );
+    let mut transform = clip_transform(project, clip, frame, 0.0, timeline_size, fps);
     transform.position[0] += extra_offset[0];
     transform.position[1] += extra_offset[1];
     let opacity = clip.fade_multiplier_at(frame) * extra_opacity;

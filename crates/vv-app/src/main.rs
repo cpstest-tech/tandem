@@ -53,6 +53,7 @@ mod library;
 mod library_copy;
 mod library_ribbon;
 mod library_ui;
+mod lyrics_ui;
 mod mask_overlay;
 mod mask_panel;
 mod matte_worker;
@@ -63,6 +64,8 @@ mod media_pool_ui;
 mod menu_list;
 mod mix_buffers;
 mod mixer_panel;
+mod motion_ui;
+mod music_fx;
 mod new_timeline_dialog;
 mod paste_attributes;
 mod paste_image;
@@ -653,6 +656,8 @@ struct VenturiApp {
     beat: beat_sync::State,
     adjust: adjust_tab::AdjustState,
     stabilize: stabilize_ui::State,
+    motion: motion_ui::State,
+    music_fx: music_fx::State,
     audio_sync: audio_sync::State,
     tracking: tracking_ui::State,
     palette: command_palette::State,
@@ -820,6 +825,8 @@ impl Default for VenturiApp {
             beat: beat_sync::State::default(),
             adjust: Default::default(),
             stabilize: Default::default(),
+            motion: Default::default(),
+            music_fx: Default::default(),
             audio_sync: Default::default(),
             tracking: Default::default(),
             palette: Default::default(),

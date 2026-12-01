@@ -8,6 +8,7 @@ pub mod blocks;
 pub mod denoise;
 pub mod dynamics;
 pub mod effect;
+pub mod envelope;
 pub mod eq;
 mod filter;
 pub mod levels;

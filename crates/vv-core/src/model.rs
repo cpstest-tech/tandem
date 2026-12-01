@@ -550,6 +550,17 @@ impl<T: Lerp + Clone> Keyframed<T> {
         }
     }
 
+    /// `value_at` at a fractional frame, for sub-frame samples (motion blur).
+    pub fn value_at_f(&self, frame: f64) -> T {
+        let whole = frame.floor();
+        let t = (frame - whole) as f32;
+        let a = self.value_at(whole as FrameIdx);
+        if t <= 0.0 || self.keyframes.is_empty() {
+            return a;
+        }
+        T::lerp(&a, &self.value_at(whole as FrameIdx + 1), t)
+    }
+
     /// Discards the keyframes before `start` preserving the value from `start`
     /// on: a joining keyframe remains only if the animation depends on it.
     pub fn drop_before(&mut self, start: FrameIdx)
@@ -760,6 +771,26 @@ impl TransformTracks {
 
     pub fn value_at(&self, frame: FrameIdx) -> Transform {
         let v = |p: TransformParam| self.track(p).value_at(frame);
+        Transform {
+            crop: [
+                v(TransformParam::CropLeft),
+                v(TransformParam::CropTop),
+                v(TransformParam::CropRight),
+                v(TransformParam::CropBottom),
+            ],
+            crop_softness: v(TransformParam::CropSoftness),
+            opacity: v(TransformParam::Opacity),
+            zoom: [v(TransformParam::ZoomX), v(TransformParam::ZoomY)],
+            position: [v(TransformParam::PositionX), v(TransformParam::PositionY)],
+            rotation: v(TransformParam::Rotation),
+            anchor: [v(TransformParam::AnchorX), v(TransformParam::AnchorY)],
+            flip: self.flip,
+        }
+    }
+
+    /// `value_at` at a fractional source frame.
+    pub fn value_at_f(&self, frame: f64) -> Transform {
+        let v = |p: TransformParam| self.track(p).value_at_f(frame);
         Transform {
             crop: [
                 v(TransformParam::CropLeft),
@@ -1684,6 +1715,9 @@ pub struct AssetFx {
     pub enabled: bool,
     #[serde(default)]
     pub params: Vec<f32>,
+    /// Per parameter, its keyframes; `None` or missing: `params` holds it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<Option<Keyframed<f32>>>,
 }
 
 fn default_true() -> bool {
@@ -1696,7 +1730,69 @@ impl AssetFx {
             id: id.into(),
             enabled: true,
             params,
+            keys: Vec::new(),
         }
+    }
+
+    /// The animated track of parameter `index`, if it has keyframes.
+    pub fn track(&self, index: usize) -> Option<&Keyframed<f32>> {
+        self.keys
+            .get(index)
+            .and_then(Option::as_ref)
+            .filter(|k| !k.is_constant())
+    }
+
+    /// `params` with the animated ones evaluated at `source_frame`.
+    pub fn values_at(&self, source_frame: FrameIdx) -> Vec<f32> {
+        let mut values = self.params.clone();
+        for (index, value) in values.iter_mut().enumerate() {
+            if let Some(track) = self.track(index) {
+                *value = track.value_at(source_frame);
+            }
+        }
+        values
+    }
+
+    /// Sets parameter `index` at `source_frame`: a keyframe if it is
+    /// animated (or `key` asks for one), the static value otherwise.
+    pub fn set_value(&mut self, index: usize, source_frame: FrameIdx, value: f32, key: bool) {
+        if self.params.len() <= index {
+            self.params.resize(index + 1, value);
+        }
+        if self.track(index).is_none() && !key {
+            self.params[index] = value;
+            return;
+        }
+        if self.keys.len() <= index {
+            self.keys.resize(index + 1, None);
+        }
+        let default = self.params[index];
+        self.keys[index]
+            .get_or_insert_with(|| Keyframed::constant(default))
+            .upsert(source_frame, value, Interpolation::Linear);
+    }
+
+    /// Removes the keyframe of parameter `index` at `source_frame`; the last
+    /// one gone, the parameter is static again at the value it had there.
+    pub fn remove_key(&mut self, index: usize, source_frame: FrameIdx) {
+        let Some(track) = self.keys.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let value = track.value_at(source_frame);
+        track.remove_at(source_frame);
+        if track.is_constant() {
+            self.keys[index] = None;
+            if let Some(param) = self.params.get_mut(index) {
+                *param = value;
+            }
+        }
+        while self.keys.last().is_some_and(Option::is_none) {
+            self.keys.pop();
+        }
+    }
+
+    pub fn tracks_mut(&mut self) -> impl Iterator<Item = &mut Keyframed<f32>> {
+        self.keys.iter_mut().flatten()
     }
 }
 
@@ -1817,6 +1913,8 @@ pub struct EffectStack {
     pub canvas: Option<Canvas>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stabilize: Option<crate::stabilize::Stabilization>,
+    #[serde(default, skip_serializing_if = "crate::motion::Motion::is_off")]
+    pub motion: crate::motion::Motion,
 }
 
 /// What fills the frame behind a clip where the clip does not cover it.
@@ -1866,6 +1964,8 @@ struct StoredEffectStack {
     canvas: Option<Canvas>,
     #[serde(default)]
     stabilize: Option<crate::stabilize::Stabilization>,
+    #[serde(default)]
+    motion: crate::motion::Motion,
 }
 
 impl From<StoredEffectStack> for EffectStack {
@@ -1893,6 +1993,7 @@ impl From<StoredEffectStack> for EffectStack {
             remove_background: stored.remove_background,
             canvas: stored.canvas,
             stabilize: stored.stabilize,
+            motion: stored.motion,
         }
     }
 }
@@ -1915,6 +2016,7 @@ impl Default for EffectStack {
             remove_background: false,
             canvas: None,
             stabilize: None,
+            motion: crate::motion::Motion::default(),
         }
     }
 }
@@ -2017,6 +2119,12 @@ impl EffectStack {
         }
         for mask in &mut self.masks {
             mask.tracks_mut().for_each(&mut f);
+        }
+        for fx in &mut self.assets {
+            fx.tracks_mut().for_each(&mut f);
+        }
+        if let Some(wiggle) = &mut self.motion.wiggle {
+            f(&mut wiggle.amount);
         }
     }
 
@@ -2472,6 +2580,12 @@ impl Clip {
     pub fn source_frame_at(&self, timeline_frame: FrameIdx) -> FrameIdx {
         self.rate
             .unscale_round(timeline_frame - self.timeline_start + self.source_offset)
+    }
+
+    /// `source_frame_at` without rounding, at a fractional timeline frame.
+    pub fn source_frame_at_f(&self, timeline_frame: f64) -> f64 {
+        (timeline_frame - self.timeline_start as f64 + self.source_offset as f64)
+            / self.rate.as_f64().max(1e-9)
     }
 
     /// Inverse of `source_frame_at`, even outside the trim (needed by the trim

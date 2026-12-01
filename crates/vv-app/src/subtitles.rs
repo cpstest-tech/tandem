@@ -18,6 +18,7 @@ pub(crate) enum Section {
     Generate,
     Templates,
     Edit,
+    Lyrics,
 }
 
 pub(crate) struct TranscribeJob {
@@ -49,6 +50,7 @@ pub(crate) struct SubtitleState {
     pub scrolled_to: Option<u32>,
     /// The properties panel showed a subtitle clip last frame.
     pub panel_on_subtitle: bool,
+    pub lyrics: crate::lyrics_ui::LyricsState,
 }
 
 pub(crate) enum Message {

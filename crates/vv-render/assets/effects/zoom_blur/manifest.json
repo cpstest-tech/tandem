@@ -1,0 +1,40 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Zoom blur",
+    "it": "Zoom blur"
+  },
+  "category": "motion",
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.25
+    },
+    {
+      "id": "center_x",
+      "name": {
+        "en": "Center X",
+        "it": "Centro X"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.5
+    },
+    {
+      "id": "center_y",
+      "name": {
+        "en": "Center Y",
+        "it": "Centro Y"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.5
+    }
+  ]
+}

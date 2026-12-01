@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Glitch",
+    "it": "Glitch"
+  },
+  "category": "style",
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.6
+    }
+  ],
+  "default_secs": 0.4
+}

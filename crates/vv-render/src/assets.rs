@@ -85,6 +85,9 @@ struct Manifest {
     /// once per frame instead of per pixel.
     #[serde(default)]
     curves: Vec<Vec<f32>>,
+    /// Used by the app itself (e.g. per-clip motion blur), not listed.
+    #[serde(default)]
+    hidden: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -98,6 +101,7 @@ pub struct Asset {
     pub default_secs: f64,
     pub curves: Vec<Vec<f32>>,
     pub shader: String,
+    pub hidden: bool,
 }
 
 impl Asset {
@@ -160,6 +164,7 @@ fn parse(id: &str, manifest: &str, shader: &str) -> Result<Asset, String> {
         }),
         curves: m.curves,
         shader: shader.to_owned(),
+        hidden: m.hidden,
     })
 }
 
@@ -213,8 +218,15 @@ impl AssetLibrary {
         self.assets.iter().find(|a| a.id == id)
     }
 
+    /// The listed assets of `kind` (hidden ones only through `get`).
     pub fn of_kind(&self, kind: AssetKind) -> impl Iterator<Item = &Asset> {
-        self.assets.iter().filter(move |a| a.kind == kind)
+        self.assets
+            .iter()
+            .filter(move |a| a.kind == kind && !a.hidden)
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &Asset> {
+        self.assets.iter()
     }
 
     /// Categories of `kind`, in order of first appearance.
