@@ -887,6 +887,7 @@ fn a_decode_thread_gone_without_an_end_fails_the_render() {
             blocks: VecDeque::new(),
             filling: new_block(),
         }],
+        reached: vec![0],
         ended: false,
         read_from: vec![None],
         used: false,

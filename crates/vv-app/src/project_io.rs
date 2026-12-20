@@ -973,6 +973,8 @@ impl VenturiApp {
         self.transcript = transcript::State::default();
         self.auto_cut.modal = None;
         self.seen_epoch = self.session.epoch();
+        // Meant for the old project: the new one would get a Save As.
+        self.save_requested = false;
         self.reset_autosave();
         self.project_name_edit = None;
         let project = &self.session.project;

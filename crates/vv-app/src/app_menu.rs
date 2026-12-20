@@ -65,6 +65,20 @@ impl VenturiApp {
             // Mouse "back" button, as in a web browser.
             exit_compound = i.pointer.button_pressed(egui::PointerButton::Extra1);
             let blocked = typing || blocks_shortcuts || menu_open || palette_open;
+            if (blocks_shortcuts || menu_open || palette_open) && injected.is_none() {
+                return;
+            }
+            // Keep plain keys available for typing, including remapped save shortcuts.
+            if !typing || i.modifiers.command {
+                if injected == Some(Action::SaveProject) || keymap.pressed(Action::SaveProject, i) {
+                    self.save_requested = true;
+                }
+                if injected == Some(Action::SaveProjectAs)
+                    || keymap.pressed(Action::SaveProjectAs, i)
+                {
+                    self.save_project_as();
+                }
+            }
             if blocked && injected.is_none() {
                 return;
             }
@@ -296,12 +310,6 @@ impl VenturiApp {
             }
             if pressed(Action::ImportMedia) {
                 self.import_media_dialog();
-            }
-            if pressed(Action::SaveProject) {
-                self.save_project();
-            }
-            if pressed(Action::SaveProjectAs) {
-                self.save_project_as();
             }
             if pressed(Action::NewProject) {
                 self.request_project_switch(ProjectSwitch::New);

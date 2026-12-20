@@ -181,6 +181,23 @@ pub(crate) fn show_bar(
                                 TimelineCommand::Delete,
                             );
                             divider(ui);
+                            command(
+                                ui,
+                                true,
+                                &paint_freeze,
+                                t!("timeline.freeze_frame_action"),
+                                None,
+                                TimelineCommand::FreezeFrame,
+                            );
+                            command(
+                                ui,
+                                has_selection,
+                                &paint_mirror,
+                                t!("timeline.mirror"),
+                                None,
+                                TimelineCommand::Mirror,
+                            );
+                            divider(ui);
                             ai_actions_menu(ui, state, has_selection, can_auto_cut);
                         });
                     });
@@ -266,18 +283,6 @@ fn ai_actions_menu(
         }
         if ui.button(t!("beat.button")).clicked() {
             state.commands.push(TimelineCommand::BeatSync);
-            ui.close();
-        }
-        ui.separator();
-        if ui.button(t!("timeline.freeze_frame_action")).clicked() {
-            state.commands.push(TimelineCommand::FreezeFrame);
-            ui.close();
-        }
-        if ui
-            .add_enabled(has_selection, egui::Button::new(t!("timeline.mirror")))
-            .clicked()
-        {
-            state.commands.push(TimelineCommand::Mirror);
             ui.close();
         }
     });
@@ -506,12 +511,10 @@ fn paint_trash(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
     paint_icon(p, c, crate::iconify::Icon::Trash2, color);
 }
 
-#[allow(dead_code)]
 fn paint_freeze(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
     paint_icon(p, c, crate::iconify::Icon::Snowflake, color);
 }
 
-#[allow(dead_code)]
 fn paint_mirror(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
     paint_icon(p, c, crate::iconify::Icon::FlipHorizontal2, color);
 }

@@ -1,5 +1,6 @@
 use super::*;
 use vv_audio::mixer::mix_range_without_plugins;
+use vv_core::TrackKind;
 
 const FPS: f64 = 25.0;
 const RATE: f64 = PROJECT_SAMPLE_RATE as f64;
