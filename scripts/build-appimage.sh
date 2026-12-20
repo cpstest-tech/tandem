@@ -47,6 +47,10 @@ mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib"
 cp "$TARGET_DIR/release/tandem" "$APPDIR/usr/bin/"
 cp "$FFMPEG_PREFIX/bin/ffmpeg" "$FFMPEG_PREFIX/bin/ffprobe" "$APPDIR/usr/bin/"
 cp -a "$FFMPEG_PREFIX"/lib/*.so.* "$APPDIR/usr/lib/"
+# Dereference: ort places a symlink to its build cache next to the binary.
+if [ -e "$TARGET_DIR/release/libwebgpu_dawn.so" ]; then
+    cp -L "$TARGET_DIR/release/libwebgpu_dawn.so" "$APPDIR/usr/lib/"
+fi
 # Off the rpath: AppRun puts it on LD_LIBRARY_PATH only without a system libva.
 mkdir -p "$APPDIR/usr/lib/libva"
 mv "$APPDIR"/usr/lib/libva*.so* "$APPDIR/usr/lib/libva/"
@@ -94,7 +98,7 @@ for so in $(patchelf --print-needed "$APPDIR"/usr/bin/* "$APPDIR"/usr/lib/libavc
                 echo "required library missing from the bundle: $so" >&2
                 exit 1
             fi ;;
-        libav*|libsw*|libpostproc*|libx264*|libmp3lame*|libopus*|libvorbis*|libogg*)
+        libav*|libsw*|libpostproc*|libx264*|libmp3lame*|libopus*|libvorbis*|libogg*|libwebgpu_dawn*)
             if [ ! -e "$APPDIR/usr/lib/$so" ]; then
                 echo "required library missing from the bundle: $so" >&2
                 exit 1

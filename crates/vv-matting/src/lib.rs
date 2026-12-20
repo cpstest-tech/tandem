@@ -1,15 +1,20 @@
-//! Automatic background removal on the CPU through tract, writing one matte
-//! per media frame into `vv_media::matte`. Videos go through Robust Video
-//! Matting (MobileNetV3), which keeps a recurrent state from frame to frame,
-//! so the clip is cut into stretches matted in parallel, each warmed up on a
-//! few frames before its start. Still images go through IS-Net (`image`).
+//! Automatic background removal through ONNX Runtime (`ort`), preferring a
+//! GPU execution provider (WebGPU/Vulkan, CoreML on Apple Silicon) and falling
+//! back to CPU. Videos go through Robust Video Matting (MobileNetV3), which
+//! keeps a recurrent state from frame to frame: GPU runs sequentially to keep
+//! that state warm without competing contexts, while CPU splits the clip into
+//! parallel stretches. Still images go through IS-Net (`image`).
 
 use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
-use tract_onnx::prelude::*;
+use ort::environment::Environment;
+use ort::session::Session;
+use ort::session::builder::GraphOptimizationLevel;
+use ort::value::TensorRef;
 use vv_core::FrameIdx;
 use vv_media::{Decoder, FrameYuv420, RgbReader, matte};
 
@@ -199,7 +204,76 @@ fn padded(size: (u32, u32)) -> (usize, usize) {
     (up(size.0), up(size.1))
 }
 
-type Plan = std::sync::Arc<TypedSimplePlan>;
+fn ort_env() -> Result<&'static Environment, Error> {
+    static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
+    ENV.get_or_init(|| {
+        ort::init()
+            .with_name("vv-matting")
+            .build()
+            .map_err(|e| e.to_string())
+    })
+    .as_ref()
+    .map_err(|e| Error::Model(e.clone()))
+}
+
+/// Returns the session and whether a GPU execution provider was enabled.
+pub(crate) fn create_session(model_path: &Path) -> Result<(Session, bool), Error> {
+    let env = ort_env()?;
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        if let Ok(session) = Session::builder(env)
+            .and_then(|b| {
+                b.with_optimization_level(GraphOptimizationLevel::Level3)
+                    .map_err(|e| ort::Error::new(e.to_string()))
+            })
+            .and_then(|b| {
+                b.with_execution_providers([ort::ep::CoreML::default().build().error_on_failure()])
+                    .map_err(|e| ort::Error::new(e.to_string()))
+            })
+            .and_then(|mut b| b.commit_from_file(model_path))
+        {
+            return Ok((session, true));
+        }
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "windows", target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+    ))]
+    {
+        let mut ep = ort::ep::WebGPU::default();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            ep = ep.with_dawn_backend_type(ort::ep::webgpu::DawnBackendType::Vulkan);
+        }
+        match Session::builder(env)
+            .and_then(|b| {
+                b.with_optimization_level(GraphOptimizationLevel::Level3)
+                    .map_err(|e| ort::Error::new(e.to_string()))
+            })
+            .and_then(|b| {
+                b.with_execution_providers([ep.build().error_on_failure()])
+                    .map_err(|e| ort::Error::new(e.to_string()))
+            })
+            .and_then(|mut b| b.commit_from_file(model_path))
+        {
+            Ok(session) => return Ok((session, true)),
+            Err(e) => {
+                eprintln!("vv-matting: WebGPU unavailable ({e}), falling back to CPU");
+            }
+        }
+    }
+
+    let session = Session::builder(env)
+        .map_err(|e| Error::Model(e.to_string()))?
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(|e| Error::Model(e.to_string()))?
+        .commit_from_file(model_path)
+        .map_err(|e| Error::Model(e.to_string()))?;
+    Ok((session, false))
+}
 
 fn state_shapes(input: (usize, usize)) -> Vec<[usize; 4]> {
     let (w, h) = (
@@ -216,38 +290,14 @@ fn state_shapes(input: (usize, usize)) -> Vec<[usize; 4]> {
         .collect()
 }
 
-fn plan(model_path: &Path, input: (usize, usize)) -> Result<Plan, Error> {
-    let fail = |e: TractError| Error::Model(e.to_string());
-    let (w, h) = input;
-    let mut model = tract_onnx::onnx()
-        .model_for_path(model_path)
-        .map_err(fail)?;
-    model
-        .set_input_fact(0, f32::fact([1, 3, h, w]).into())
-        .map_err(fail)?;
-    for (i, shape) in state_shapes(input).iter().enumerate() {
-        model
-            .set_input_fact(i + 1, f32::fact(*shape).into())
-            .map_err(fail)?;
-    }
-    model
-        .set_input_fact(5, InferenceFact::from(tensor1(&[DOWNSAMPLE])))
-        .map_err(fail)?;
-    let runnable = model
-        .into_optimized()
-        .and_then(|m| m.into_runnable())
-        .map_err(fail)?;
-    Ok(runnable)
-}
-
 /// RGB in 0..1, planar, `frame` copied into the top-left of `input` and its
 /// last row and column repeated over the padding.
-fn frame_tensor(frame: &FrameYuv420, input: (usize, usize)) -> Tensor {
+fn fill_frame_tensor(frame: &FrameYuv420, input: (usize, usize), data: &mut Vec<f32>) {
     let (pw, ph) = input;
     let (w, h) = (frame.width as usize, frame.height as usize);
-    let mut data = vec![0f32; 3 * pw * ph];
-    let rgb = RgbReader::new(frame);
     let plane = pw * ph;
+    data.resize(3 * plane, 0.0);
+    let rgb = RgbReader::new(frame);
     for py in 0..ph {
         let y = py.min(h - 1);
         for px in 0..pw {
@@ -258,22 +308,21 @@ fn frame_tensor(frame: &FrameYuv420, input: (usize, usize)) -> Tensor {
             data[2 * plane + i] = b;
         }
     }
-    tract_ndarray::Array4::from_shape_vec((1, 3, ph, pw), data)
-        .expect("the shape matches the data")
-        .into_tensor()
 }
 
 struct Matter {
-    plan: Plan,
+    session: Session,
     input: (usize, usize),
-    states: Vec<Tensor>,
+    frame_buf: Vec<f32>,
+    states: Vec<([usize; 4], Vec<f32>)>,
 }
 
 impl Matter {
-    fn new(plan: Plan, input: (usize, usize)) -> Self {
+    fn new(session: Session, input: (usize, usize)) -> Self {
         let mut matter = Self {
-            plan,
+            session,
             input,
+            frame_buf: vec![0.0; 3 * input.0 * input.1],
             states: Vec::new(),
         };
         matter.reset();
@@ -282,32 +331,57 @@ impl Matter {
 
     fn reset(&mut self) {
         self.states = state_shapes(self.input)
-            .iter()
-            .map(|s| Tensor::zero::<f32>(s).expect("valid shape"))
+            .into_iter()
+            .map(|s| {
+                let len = s.iter().product();
+                (s, vec![0.0; len])
+            })
             .collect();
     }
 
     /// The coverage of `frame`, at its own size.
     fn matte(&mut self, frame: &FrameYuv420) -> Result<matte::Matte, Error> {
-        let mut inputs: TVec<TValue> = tvec![frame_tensor(frame, self.input).into()];
-        inputs.extend(self.states.drain(..).map(TValue::from));
-        inputs.push(tensor1(&[DOWNSAMPLE]).into());
-        let outputs = self
-            .plan
-            .run(inputs)
-            .map_err(|e| Error::Model(e.to_string()))?;
-        self.states = outputs[2..6]
-            .iter()
-            .map(|t| t.clone().into_tensor())
-            .collect();
-        let alpha = outputs[1]
-            .to_plain_array_view::<f32>()
-            .map_err(|e| Error::Model(e.to_string()))?;
+        let fail = |e: ort::Error| Error::Model(e.to_string());
+        let (pw, ph) = self.input;
+        fill_frame_tensor(frame, self.input, &mut self.frame_buf);
+        let ds = [DOWNSAMPLE];
+        let inputs = [
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view(([1, 3, ph, pw], self.frame_buf.as_slice()))
+                    .map_err(fail)?,
+            ),
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view((self.states[0].0, self.states[0].1.as_slice()))
+                    .map_err(fail)?,
+            ),
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view((self.states[1].0, self.states[1].1.as_slice()))
+                    .map_err(fail)?,
+            ),
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view((self.states[2].0, self.states[2].1.as_slice()))
+                    .map_err(fail)?,
+            ),
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view((self.states[3].0, self.states[3].1.as_slice()))
+                    .map_err(fail)?,
+            ),
+            ort::session::SessionInputValue::from(
+                TensorRef::from_array_view(([1usize], ds.as_slice())).map_err(fail)?,
+            ),
+        ];
+        let outputs = self.session.run(inputs).map_err(fail)?;
+        for (i, state) in self.states.iter_mut().enumerate() {
+            let (_, slice) = outputs[i + 2].try_extract_tensor::<f32>().map_err(fail)?;
+            state.1.copy_from_slice(slice);
+        }
+        let (_, alpha) = outputs[1].try_extract_tensor::<f32>().map_err(fail)?;
         let (w, h) = (frame.width as usize, frame.height as usize);
         let mut data = Vec::with_capacity(w * h);
         for y in 0..h {
+            let row = y * pw;
             for x in 0..w {
-                data.push((alpha[[0, 0, y, x]].clamp(0.0, 1.0) * 255.0).round() as u8);
+                data.push((alpha[row + x].clamp(0.0, 1.0) * 255.0).round() as u8);
             }
         }
         Ok(matte::Matte {
@@ -344,32 +418,49 @@ pub fn matte_media(
         .ok_or_else(|| Error::Media("no video frames".into()))?;
     drop(probe);
     let input = padded((first.1.width, first.1.height));
-    let plan = plan(&model_path, input)?;
+    let (session, gpu) = create_session(&model_path)?;
 
     let frames = frames.max(1);
+    progress.enter(Stage::Matting, frames as u64);
+    if gpu {
+        matte_stretch(
+            path,
+            content_hash,
+            (0, frames),
+            fps,
+            size,
+            Matter::new(session, input),
+            progress,
+            &|| cancel.load(Ordering::Relaxed),
+        )?;
+        return matte::mark_mattes_complete(content_hash).map_err(|e| Error::Media(e.to_string()));
+    }
+
+    drop(session);
     let workers = std::thread::available_parallelism()
         .map_or(4, |n| n.get() / 2)
         .clamp(1, 8) as FrameIdx;
     let stretch = (frames + workers - 1) / workers;
-    progress.enter(Stage::Matting, frames as u64);
     let failure: std::sync::Mutex<Option<Error>> = std::sync::Mutex::new(None);
     let failed = AtomicBool::new(false);
     std::thread::scope(|scope| {
         for start in (0..frames).step_by(stretch.max(1) as usize) {
             let end = (start + stretch).min(frames);
-            let (plan, failure, failed) = (plan.clone(), &failure, &failed);
+            let (model_path, failure, failed) = (&model_path, &failure, &failed);
             scope.spawn(move || {
                 let stop = || cancel.load(Ordering::Relaxed) || failed.load(Ordering::Relaxed);
-                let result = matte_stretch(
-                    path,
-                    content_hash,
-                    (start, end),
-                    fps,
-                    size,
-                    Matter::new(plan, input),
-                    progress,
-                    &stop,
-                );
+                let result = create_session(model_path).and_then(|(s, _)| {
+                    matte_stretch(
+                        path,
+                        content_hash,
+                        (start, end),
+                        fps,
+                        size,
+                        Matter::new(s, input),
+                        progress,
+                        &stop,
+                    )
+                });
                 if let Err(e) = result {
                     failed.store(true, Ordering::Relaxed);
                     failure.lock().unwrap().get_or_insert(e);

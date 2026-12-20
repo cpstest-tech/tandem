@@ -11,7 +11,7 @@ const BOX_TAPS: usize = 3;
 
 /// The model sees the image stretched to a square, flattened over white
 /// where it is transparent; mean 0.5, std 1 as in its training.
-fn image_tensor(frame: &FrameYuv420) -> Tensor {
+fn image_tensor(frame: &FrameYuv420) -> Vec<f32> {
     let (w, h) = (frame.width as usize, frame.height as usize);
     let rgb = RgbReader::new(frame);
     let plane = INPUT_SIDE * INPUT_SIDE;
@@ -41,9 +41,7 @@ fn image_tensor(frame: &FrameYuv420) -> Tensor {
             }
         }
     }
-    tract_ndarray::Array4::from_shape_vec((1, 3, INPUT_SIDE, INPUT_SIDE), data)
-        .expect("the shape matches the data")
-        .into_tensor()
+    data
 }
 
 pub(crate) fn stored_size(width: u32, height: u32) -> (u32, u32) {
@@ -114,25 +112,20 @@ pub fn matte_image(
         .map_err(media)?
         .ok_or_else(|| Error::Media("no image".into()))?;
     progress.enter(Stage::Matting, 1);
-    let fail = |e: TractError| Error::Model(e.to_string());
-    let mut model = tract_onnx::onnx()
-        .model_for_path(&model_path)
-        .map_err(fail)?;
-    model
-        .set_input_fact(0, f32::fact([1, 3, INPUT_SIDE, INPUT_SIDE]).into())
-        .map_err(fail)?;
-    let plan = model
-        .into_optimized()
-        .and_then(|m| m.into_runnable())
-        .map_err(fail)?;
+    let fail = |e: ort::Error| Error::Model(e.to_string());
+    let (mut session, _) = create_session(&model_path)?;
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    let outputs = plan.run(tvec![image_tensor(&frame).into()]).map_err(fail)?;
-    let prediction = outputs[0].to_plain_array_view::<f32>().map_err(fail)?;
-    let prediction: Vec<f32> = prediction.iter().copied().collect();
+    let data = image_tensor(&frame);
+    let input = TensorRef::from_array_view(([1, 3, INPUT_SIDE, INPUT_SIDE], data.as_slice()))
+        .map_err(fail)?;
+    let outputs = session
+        .run([ort::session::SessionInputValue::from(input)])
+        .map_err(fail)?;
+    let (_, prediction) = outputs[0].try_extract_tensor::<f32>().map_err(fail)?;
     let size = stored_size(frame.width, frame.height);
-    let matte = resample(&prediction, INPUT_SIDE, size, &frame);
+    let matte = resample(prediction, INPUT_SIDE, size, &frame);
     let io = |e: std::io::Error| Error::Media(e.to_string());
     matte::write_matte(content_hash, 0, &matte).map_err(io)?;
     progress.advance(1);

@@ -68,6 +68,10 @@ for lib in "$FFMPEG_PREFIX"/lib/*.dylib; do
     [ -L "$lib" ] && continue
     cp "$lib" "$APP/Contents/Frameworks/$(basename "$(otool -D "$lib" | tail -1)")"
 done
+for lib in "$TARGET_DIR"/release/libwebgpu_dawn*.dylib; do
+    [ -e "$lib" ] || continue
+    cp -L "$lib" "$APP/Contents/Frameworks/$(basename "$lib")"
+done
 relink() {
     local file="$1" dep
     for dep in $(otool -L "$file" | awk 'NR > 1 { print $1 }'); do

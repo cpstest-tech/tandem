@@ -48,6 +48,10 @@ rm -rf "$OUT_DIR"
 mkdir -p "$STAGE"
 cp "$TARGET_DIR/release/tandem.exe" "$STAGE/"
 cp "$(cygpath -u "$FFMPEG_DIR")"/bin/*.dll "$STAGE/"
+for dll in "$TARGET_DIR"/release/*.dll; do
+    [ -e "$dll" ] || continue
+    cp -L "$dll" "$STAGE/"
+done
 # Reads rotation and bitrate metadata; found next to tandem.exe. Both are
 # also used by the web downloader (yt-dlp).
 cp "$(cygpath -u "$FFMPEG_DIR")"/bin/ffprobe.exe "$(cygpath -u "$FFMPEG_DIR")"/bin/ffmpeg.exe "$STAGE/"

@@ -38,7 +38,7 @@ refresh_caches() {
 }
 
 if [ "$UNINSTALL" -eq 1 ]; then
-    rm -f "$PREFIX/bin/vv-app" "$PREFIX/bin/venturi" "$BIN" "$DESKTOP" "$MIME/packages/tandem.xml"
+    rm -f "$PREFIX/bin/vv-app" "$PREFIX/bin/venturi" "$BIN" "$PREFIX/lib/libwebgpu_dawn.so" "$DESKTOP" "$MIME/packages/tandem.xml"
     for icon in "$ICONS"/*/apps/tandem.{png,svg}; do
         rm -f -- "$icon"
     done
@@ -53,6 +53,12 @@ if [ ! -x "$TARGET_DIR/release/tandem" ]; then
 fi
 
 install -Dm755 "$TARGET_DIR/release/tandem" "$BIN"
+if [ -e "$TARGET_DIR/release/libwebgpu_dawn.so" ]; then
+    install -Dm755 "$TARGET_DIR/release/libwebgpu_dawn.so" "$PREFIX/lib/libwebgpu_dawn.so"
+    if command -v patchelf >/dev/null; then
+        patchelf --force-rpath --set-rpath '$ORIGIN/../lib' "$BIN"
+    fi
+fi
 LEGACY_REPLACED=0
 if [ -e "$PREFIX/bin/vv-app" ]; then
     rm -f "$PREFIX/bin/vv-app"
