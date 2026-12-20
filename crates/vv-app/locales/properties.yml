@@ -697,6 +697,18 @@ details.done:
   en: "Done"
   it: "Fine"
 
+details.format_title:
+  en: "Project format"
+  it: "Formato progetto"
+
+details.edit_ellipsis:
+  en: "Edit…"
+  it: "Modifica…"
+
+details.open_folder:
+  en: "Open folder"
+  it: "Apri cartella"
+
 props.tab_speed:
   en: "Speed"
   it: "Velocità"
@@ -718,8 +730,8 @@ props.sub_basic:
   it: "Base"
 
 props.sub_remove_bg:
-  en: "Remove background"
-  it: "Rimuovi lo sfondo"
+  en: "Background"
+  it: "Sfondo"
 
 props.sub_mask:
   en: "Mask"

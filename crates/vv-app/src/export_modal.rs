@@ -317,7 +317,10 @@ impl ExportModal {
         let body = BODY_HEIGHT
             .min(screen.y - MODAL_CHROME_HEIGHT)
             .max(MIN_BODY_HEIGHT);
-        let modal = egui::Modal::new(egui::Id::new("export_modal")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("export_modal"))
+            .backdrop_color(theme::MODAL_SCRIM)
+            .frame(crate::ui_kit::modal_frame())
+            .show(ctx, |ui| {
             ui.set_width(width);
             ui.label(egui::RichText::new(t!("export.title")).size(theme::FONT_MODAL_TITLE));
             ui.add_space(theme::SPACE_3);
@@ -1084,25 +1087,17 @@ fn section_header(ui: &mut egui::Ui, on: &mut bool, open: &mut bool, title: &str
             egui::vec2(theme::ICON_SIZE, theme::ICON_SIZE),
             egui::Sense::click(),
         );
-        let c = rect.center();
-        let points = if *open {
-            vec![
-                c + egui::vec2(-4.0, -2.0),
-                c + egui::vec2(4.0, -2.0),
-                c + egui::vec2(0.0, 3.0),
-            ]
+        let icon = if *open {
+            crate::iconify::Icon::ChevronDown
         } else {
-            vec![
-                c + egui::vec2(-2.0, -4.0),
-                c + egui::vec2(3.0, 0.0),
-                c + egui::vec2(-2.0, 4.0),
-            ]
+            crate::iconify::Icon::ChevronRight
         };
-        ui.painter().add(egui::Shape::convex_polygon(
-            points,
+        crate::iconify::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(13.0)),
+            icon,
             theme::TEXT_SECONDARY,
-            egui::Stroke::NONE,
-        ));
+        );
         if response.clicked() {
             *open = !*open;
         }
@@ -1121,19 +1116,12 @@ fn paint_film_icon(ui: &mut egui::Ui) {
         egui::vec2(theme::ICON_SIZE, theme::ICON_SIZE),
         egui::Sense::hover(),
     );
-    let stroke = egui::Stroke::new(theme::ICON_STROKE, theme::TEXT_SECONDARY);
-    let body = rect.shrink2(egui::vec2(1.0, 2.0));
-    let painter = ui.painter();
-    painter.rect_stroke(body, theme::RADIUS_TAG, stroke, egui::StrokeKind::Inside);
-    for i in 0..3 {
-        let y = body.top() + 2.5 + i as f32 * 3.5;
-        painter.circle_filled(egui::pos2(body.left() + 2.0, y), 0.8, theme::TEXT_SECONDARY);
-        painter.circle_filled(
-            egui::pos2(body.right() - 2.0, y),
-            0.8,
-            theme::TEXT_SECONDARY,
-        );
-    }
+    crate::iconify::paint(
+        ui.painter(),
+        rect,
+        crate::iconify::Icon::Film,
+        theme::TEXT_SECONDARY,
+    );
 }
 
 fn info_icon(ui: &mut egui::Ui, hint: &str) {
@@ -1141,17 +1129,10 @@ fn info_icon(ui: &mut egui::Ui, hint: &str) {
         egui::vec2(theme::ICON_SIZE, theme::ICON_SIZE),
         egui::Sense::hover(),
     );
-    let painter = ui.painter();
-    painter.circle_stroke(
-        rect.center(),
-        7.0,
-        egui::Stroke::new(theme::ICON_STROKE, theme::TEXT_SECONDARY),
-    );
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "i",
-        egui::FontId::proportional(theme::FONT_SMALL),
+    crate::iconify::paint(
+        ui.painter(),
+        rect,
+        crate::iconify::Icon::Info,
         theme::TEXT_SECONDARY,
     );
     response.on_hover_text(hint);

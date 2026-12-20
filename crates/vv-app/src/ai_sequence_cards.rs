@@ -49,6 +49,7 @@ pub(crate) fn card_strip(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui
 }
 
 /// Two or more equal segments; returns the clicked index.
+#[allow(dead_code)]
 pub(crate) fn tab_bar(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<usize> {
     let height = theme::FIELD_HEIGHT + 4.0;
     let (rect, _) =
@@ -616,44 +617,18 @@ fn glyph_for(idea: &Improvement) -> Glyph {
 }
 
 fn paint_glyph(painter: &Painter, center: Pos2, glyph: &Glyph, color: Color32) {
-    let stroke = Stroke::new(1.4, color);
-    match glyph {
-        Glyph::Sparkle => {
-            for (dx, dy) in [(5.5, 0.0), (0.0, 5.5)] {
-                painter.line_segment([center - vec2(dx, dy), center + vec2(dx, dy)], stroke);
-            }
-            for (dx, dy) in [(3.0, 3.0), (3.0, -3.0)] {
-                painter.line_segment(
-                    [center - vec2(dx, dy) * 0.6, center + vec2(dx, dy) * 0.6],
-                    stroke,
-                );
-            }
-        }
-        Glyph::Motion => {
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    center + vec2(-3.0, -5.0),
-                    center + vec2(-3.0, 5.0),
-                    center + vec2(5.0, 0.0),
-                ],
-                color,
-                Stroke::NONE,
-            ));
-        }
-        Glyph::Text => {
-            painter.text(
-                center,
-                egui::Align2::CENTER_CENTER,
-                "Aa",
-                egui::FontId::proportional(11.0),
-                color,
-            );
-        }
-        Glyph::Color => {
-            painter.circle_stroke(center, 5.0, stroke);
-            painter.circle_filled(center + vec2(2.0, 0.0), 2.6, color);
-        }
-    }
+    let icon = match glyph {
+        Glyph::Sparkle => crate::iconify::Icon::Sparkles,
+        Glyph::Motion => crate::iconify::Icon::Play,
+        Glyph::Text => crate::iconify::Icon::Type,
+        Glyph::Color => crate::iconify::Icon::Palette,
+    };
+    crate::iconify::paint(
+        painter,
+        Rect::from_center_size(center, egui::Vec2::splat(13.0)),
+        icon,
+        color,
+    );
 }
 
 /// A suggested edit: clicking it is the whole interaction.

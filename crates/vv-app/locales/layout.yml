@@ -4,20 +4,29 @@ layout.mode_desktop:
   en: "Desktop layout"
   it: "Layout desktop"
 layout.mode_vertical:
-  en: "Vertical layout (9:16, small screens)"
-  it: "Layout verticale (9:16, schermi piccoli)"
+  en: "Vertical (9:16)"
+  it: "Verticale (9:16)"
+layout.mode_tablet:
+  en: "Tablet mode"
+  it: "Modalità tablet"
 layout.propose_setting:
   en: "Suggest the layout that fits the window"
   it: "Proponi il layout adatto alla finestra"
 layout.propose_vertical:
-  en: "The window is narrow: the vertical layout shows the 9:16 player at full height."
-  it: "La finestra è stretta: il layout verticale mostra il player 9:16 a tutta altezza."
+  en: "Switch to the 9:16 vertical editing layout with full-height player on the right."
+  it: "Passa al layout verticale 9:16 con il player a tutta altezza a destra."
+layout.propose_tablet:
+  en: "The window is narrow: tablet mode keeps the player clear with slide-over panels."
+  it: "La finestra è stretta: la modalità tablet lascia il player libero con pannelli a comparsa."
 layout.propose_desktop:
   en: "The window is wide again: the desktop layout shows every panel."
   it: "La finestra è di nuovo ampia: il layout desktop mostra tutti i pannelli."
 layout.switch_vertical:
   en: "Switch to vertical"
   it: "Passa al verticale"
+layout.switch_tablet:
+  en: "Switch to tablet"
+  it: "Modalità tablet"
 layout.switch_desktop:
   en: "Desktop layout"
   it: "Layout desktop"
@@ -42,3 +51,15 @@ layout.properties_hint:
 layout.desktop_hint:
   en: "Back to the desktop layout (the blocks keep their arrangement)"
   it: "Torna al layout desktop (i blocchi mantengono la loro disposizione)"
+layout.tab_media:
+  en: "Media"
+  it: "Media"
+layout.tab_graphics:
+  en: "Graphics"
+  it: "Grafica"
+layout.tab_effects:
+  en: "Effects"
+  it: "Effetti"
+layout.tab_ai:
+  en: "AI"
+  it: "AI"

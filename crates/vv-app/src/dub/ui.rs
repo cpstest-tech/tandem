@@ -79,7 +79,10 @@ impl VenturiApp {
         }
         let mut action = None;
         let before = self.settings.shorts.dub.clone();
-        let modal = egui::Modal::new(egui::Id::new("dub_modal")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("dub_modal"))
+            .backdrop_color(theme::MODAL_SCRIM)
+            .frame(crate::ui_kit::modal_frame())
+            .show(ctx, |ui| {
             let size = ctx.content_rect().size();
             ui.set_width((size.x - theme::SPACE_5 * 2.0).clamp(220.0, 820.0));
             ui.heading(t!("dub.title"));

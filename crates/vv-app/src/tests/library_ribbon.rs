@@ -692,50 +692,42 @@ fn draw_ribbon(app: &mut VenturiApp, ctx: &egui::Context, width: f32, events: Ve
 }
 
 #[test]
-fn a_narrow_ribbon_keeps_its_tabs_on_one_scrolling_row() {
+fn all_fifteen_ribbon_tabs_map_to_a_hub() {
+    let mut covered_hubs = std::collections::HashSet::new();
+    for tab in RibbonTab::ALL {
+        let editor = tab.is_editor().then_some(tab);
+        let hub = Hub::from_active(tab, editor, library_ui::PoolTab::Project, false);
+        assert!(Hub::ALL.contains(&hub), "{tab:?} -> {hub:?}");
+        assert!(!hub.label().starts_with("ribbon."), "{hub:?}");
+        covered_hubs.insert(hub);
+    }
+    covered_hubs.insert(Hub::from_active(
+        RibbonTab::AiSequence,
+        None,
+        library_ui::PoolTab::Project,
+        true,
+    ));
+    assert_eq!(covered_hubs.len(), Hub::ALL.len());
+}
+
+#[test]
+fn every_hub_renders_cleanly_at_narrow_and_wide_widths() {
     let mut app = VenturiApp::default();
-    // No Import button beside the arrows.
-    app.select_ribbon_tab(RibbonTab::Text);
     let ctx = egui::Context::default();
-    for _ in 0..2 {
-        draw_ribbon(&mut app, &ctx, 1000.0, Vec::new());
+    for hub in Hub::ALL {
+        app.select_hub(hub);
+        assert_eq!(
+            Hub::from_active(
+                app.library_ribbon.tab,
+                app.library_ribbon.editor,
+                app.library_ui.tab,
+                app.ai_sequence_is_suggestions(),
+            ),
+            hub
+        );
+        draw_ribbon(&mut app, &ctx, 280.0, Vec::new());
+        draw_ribbon(&mut app, &ctx, 480.0, Vec::new());
     }
-    assert_eq!(
-        app.library_ribbon.tab_strip.1, 0.0,
-        "wide: nothing to scroll"
-    );
-    for _ in 0..2 {
-        draw_ribbon(&mut app, &ctx, 260.0, Vec::new());
-    }
-    let (offset, max) = app.library_ribbon.tab_strip;
-    assert!(max > 0.0, "narrow: the strip must scroll");
-    assert_eq!(offset, 0.0);
-    // The «›» arrow sits at the right edge of the row.
-    let right_arrow = egui::pos2(260.0 - theme::ICON_SIZE / 2.0, TAB_HEIGHT / 2.0);
-    let click = [
-        egui::Event::PointerMoved(right_arrow),
-        egui::Event::PointerButton {
-            pos: right_arrow,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Default::default(),
-        },
-        egui::Event::PointerButton {
-            pos: right_arrow,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Default::default(),
-        },
-    ];
-    draw_ribbon(&mut app, &ctx, 260.0, vec![click[0].clone()]);
-    draw_ribbon(&mut app, &ctx, 260.0, click[1..].to_vec());
-    for _ in 0..2 {
-        draw_ribbon(&mut app, &ctx, 260.0, Vec::new());
-    }
-    assert!(
-        app.library_ribbon.tab_strip.0 > 0.0,
-        "the arrow scrolls the strip"
-    );
 }
 
 #[test]
@@ -755,49 +747,21 @@ fn an_editor_covers_the_tab_and_closing_it_goes_back() {
     assert_eq!(app.library_ribbon.tab, RibbonTab::Text);
 }
 
-/// The empty pool's background used to cover the sidebar below the first
-/// rows, so Sound effects could not be opened.
 #[test]
-fn every_audio_category_can_be_opened_from_the_sidebar() {
+fn every_audio_category_can_be_selected_via_hub_state() {
     let mut app = VenturiApp::default();
-    let ctx = egui::Context::default();
-    let frame = |app: &mut VenturiApp, events: Vec<egui::Event>| {
-        let mut input = egui::RawInput::default();
-        input.screen_rect = Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(900.0, 500.0),
-        ));
-        input.events = events;
-        let mut output = ctx.run_ui(input, |ui| app.show_ribbon(ui, &mut None));
-        output.textures_delta.clear();
-    };
-    let mut reached = std::collections::HashSet::new();
-    for y in (40..300).step_by(6) {
-        app.select_ribbon_tab(RibbonTab::Audio);
-        app.library_ribbon
-            .selected
-            .insert(RibbonTab::Audio, Category::Favorites);
-        frame(&mut app, Vec::new());
-        let pos = egui::pos2(40.0, y as f32);
-        for pressed in [true, false] {
-            frame(
-                &mut app,
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ],
-            );
-        }
-        if app.library_ribbon.tab == RibbonTab::Audio {
-            reached.insert(app.library_ribbon.category());
-        }
-    }
     for category in RibbonTab::Audio.categories() {
-        assert!(reached.contains(&category), "{category:?} unreachable");
+        app.library_ribbon.show(RibbonTab::Audio, category);
+        assert_eq!(app.library_ribbon.tab, RibbonTab::Audio);
+        assert_eq!(app.library_ribbon.category(), category);
+        assert_eq!(
+            Hub::from_active(
+                app.library_ribbon.tab,
+                app.library_ribbon.editor,
+                app.library_ui.tab,
+                app.ai_sequence_is_suggestions(),
+            ),
+            Hub::Audio
+        );
     }
 }

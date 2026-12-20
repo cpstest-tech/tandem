@@ -103,7 +103,10 @@ impl VenturiApp {
             return;
         };
         let mut choice = None;
-        let modal = egui::Modal::new(egui::Id::new("update_dialog")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("update_dialog"))
+            .backdrop_color(theme::MODAL_SCRIM)
+            .frame(crate::ui_kit::modal_frame())
+            .show(ctx, |ui| {
             ui.set_max_width(420.0);
             choice = dialog_body(ui, dialog);
         });

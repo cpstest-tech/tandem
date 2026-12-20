@@ -67,3 +67,22 @@ fn utc_dates_match_the_calendar() {
     // 2026-11-13 00:00 UTC.
     assert_eq!(utc_time(1_794_528_000), (2026, 11, 13, 0, 0));
 }
+
+#[test]
+fn civil_day_round_trips_and_orders_relative_dates() {
+    assert_eq!(days_from_civil(1970, 1, 1), 0);
+    assert_eq!(days_from_civil(1970, 1, 2), 1);
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_794_528_000);
+    let today = local_day_number(now);
+    assert_eq!(format_relative_date(now, today), t!("home.today").as_ref());
+    assert_eq!(
+        format_relative_date(now - Duration::from_secs(86_400), today),
+        t!("home.yesterday").as_ref()
+    );
+}
+
+#[test]
+fn abbreviate_home_keeps_non_matching_paths() {
+    let other = Path::new("/opt/tandem/Projects");
+    assert_eq!(abbreviate_home(other), "/opt/tandem/Projects");
+}

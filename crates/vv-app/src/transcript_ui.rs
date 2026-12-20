@@ -397,7 +397,7 @@ impl VenturiApp {
 
     fn transcript_text(&mut self, ui: &mut egui::Ui, actions: &mut Actions) {
         let pauses = self.settings.shorts.transcript.show_pauses;
-        let touch = self.vertical_layout();
+        let touch = self.tablet_layout();
         let playing = self.is_timeline_playing();
         let low_confidence = vv_core::auto_cut::Config::default().low_confidence;
         let Some(model_owned) = self.transcript.model.take() else {

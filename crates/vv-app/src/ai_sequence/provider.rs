@@ -283,6 +283,56 @@ impl Adapter for Cli {
                 }
                 command.arg("--").arg(prompt);
             }
+            Provider::Antigravity => {
+                let path = directory.join("response-schema.json");
+                std::fs::write(
+                    &path,
+                    serde_json::to_vec(&schema).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+                command.args([
+                    "--output-format",
+                    if prompt_on_stdin {
+                        "stream-json"
+                    } else {
+                        "json"
+                    },
+                    "--sandbox",
+                    "--disable-slash-commands",
+                ]);
+                command.arg("--json-schema").arg(&path);
+                if !job.request.model.is_empty() {
+                    command.args(["--model", &job.request.model]);
+                }
+                if let Some(session) = session {
+                    command.args(["--conversation", session]);
+                }
+                let mut prompt = prompt.to_owned();
+                if !images.is_empty() {
+                    command.arg("--add-dir").arg(directory);
+                    // agy 1.5.30 rejects inline image blocks in stream-json; view_file reads PNGs visually.
+                    prompt.push_str("\n\nAttached reference frame images (call view_file on each to inspect them visually):");
+                    for image in &images {
+                        prompt.push_str("\n- ");
+                        prompt.push_str(&image.display().to_string());
+                    }
+                }
+                if prompt_on_stdin {
+                    command.args(["--input-format", "stream-json"]);
+                    input = Some(
+                        format!(
+                            "{}\n",
+                            serde_json::json!({
+                                "event": "user",
+                                "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}
+                            })
+                        )
+                        .into_bytes(),
+                    );
+                } else {
+                    command.arg(format!("-p={prompt}"));
+                }
+            }
             _ => return Err("Invalid CLI provider".into()),
         }
         let events = super::process::run_with_input(
@@ -342,13 +392,20 @@ pub fn parse_events(events: &str) -> Result<Reply, String> {
         session: None,
         events: Vec::new(),
     };
-    for value in values {
+    for raw in values {
+        let value = if raw["event"] == "result" && raw["result"].is_object() {
+            &raw["result"]
+        } else {
+            &raw
+        };
         if value["is_error"] == true
             || matches!(value["type"].as_str(), Some("error" | "turn.failed"))
+            || matches!(value["status"].as_str(), Some("ERROR" | "FAILED"))
         {
             let message = value
                 .pointer("/error/message")
                 .and_then(|v| v.as_str())
+                .or_else(|| value["error"].as_str())
                 .or_else(|| value["message"].as_str())
                 .unwrap_or("Check provider authentication, selected model and usage limits");
             return Err(format!(
@@ -369,6 +426,7 @@ pub fn parse_events(events: &str) -> Result<Reply, String> {
             value.get("thread_id"),
             value.get("session_id"),
             value.get("sessionID"),
+            value.get("conversation_id"),
             value.pointer("/part/sessionID"),
         ] {
             if let Some(id) = field
@@ -385,6 +443,8 @@ pub fn parse_events(events: &str) -> Result<Reply, String> {
             reply.text = output.to_string();
         } else if let Some(result) = value["result"].as_str().filter(|text| !text.is_empty()) {
             reply.text = result.to_owned();
+        } else if let Some(response) = value["response"].as_str().filter(|text| !text.is_empty()) {
+            reply.text = response.to_owned();
         }
         if value["type"] == "item.completed"
             && value["item"]["type"] == "agent_message"

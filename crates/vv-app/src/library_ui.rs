@@ -257,44 +257,6 @@ impl VenturiApp {
         }
     }
 
-    /// Vertical strip of the Project and Library tabs on the left of
-    /// `area`; returns the rest of it. Pool items dropped on the Library tab
-    /// are added to the library.
-    pub(crate) fn show_pool_tabs(&mut self, ui: &mut egui::Ui, area: egui::Rect) -> egui::Rect {
-        let before = self.library_ui.tab;
-        let tabs = [
-            pool_view::SideTab {
-                tab: PoolTab::Project,
-                hint: t!("pool.tab_project"),
-                icon: paint_project_icon,
-            },
-            pool_view::SideTab {
-                tab: PoolTab::Library,
-                hint: format!("{}\n{}", t!("pool.tab_library"), t!("library.tab_hint")).into(),
-                icon: paint_library_icon,
-            },
-        ];
-        let (content, responses) = pool_view::side_tabs(ui, area, &mut self.library_ui.tab, &tabs);
-        let library_tab = &responses[1];
-        let dragging_media = !self.media_pool_state.dragging.is_empty()
-            && egui::DragAndDrop::has_payload_of_type::<timeline_ui::MediaDragSet>(ui.ctx());
-        if dragging_media && library_tab.contains_pointer() {
-            ui.painter()
-                .rect_filled(library_tab.rect, 3.0, crate::theme::ACCENT_TRANSLUCENT);
-            if ui.input(|i| i.pointer.any_released()) {
-                egui::DragAndDrop::clear_payload(ui.ctx());
-                let media = std::mem::take(&mut self.media_pool_state.dragging);
-                self.add_media_to_library(&media);
-            }
-        }
-        // A hidden selection would still take Ctrl+C.
-        if self.library_ui.tab != before {
-            self.media_pool_state.clear();
-            self.library_ui.pool.clear();
-        }
-        content
-    }
-
     fn library_selection(&self) -> Vec<String> {
         self.library_ui.pool.selected.iter().cloned().collect()
     }
@@ -440,6 +402,7 @@ impl VenturiApp {
                 layout: &mut self.settings.panels.library_layout,
                 item_hint: t!("library.item_hint"),
                 empty_hint: Some(t!("library.empty_hint")),
+                download_enabled: false,
             },
         );
         for event in events {
@@ -469,7 +432,7 @@ impl VenturiApp {
                 // Imported only once the drag leaves the library, see below.
                 PoolEvent::DragStarted(_) => {}
                 PoolEvent::Clicked(id) => *preview_action = Some(Browsed::Asset(id)),
-                PoolEvent::ToggleFavorite(_) | PoolEvent::Insert(_) => {}
+                PoolEvent::ToggleFavorite(_) | PoolEvent::Insert(_) | PoolEvent::DownloadLink(_) => {}
                 PoolEvent::Action(LibraryAction::AddToProject) => {
                     self.add_selected_library_assets_to_project()
                 }
@@ -554,52 +517,6 @@ impl VenturiApp {
             }
         }
     }
-}
-
-/// A folder with a film strip in it: the project's own media.
-fn paint_project_icon(painter: &egui::Painter, center: egui::Pos2, color: egui::Color32) {
-    let stroke = egui::Stroke::new(1.3, color);
-    let body = egui::Rect::from_center_size(center + egui::vec2(0.0, 1.0), egui::vec2(16.0, 11.0));
-    painter.add(egui::Shape::line(
-        vec![
-            body.left_bottom(),
-            body.left_top() + egui::vec2(0.0, -2.0),
-            body.left_top() + egui::vec2(5.0, -2.0),
-            body.left_top() + egui::vec2(7.0, 0.0),
-            body.right_top(),
-            body.right_bottom(),
-            body.left_bottom(),
-        ],
-        stroke,
-    ));
-    let film =
-        egui::Rect::from_center_size(body.center() + egui::vec2(0.0, 1.0), egui::vec2(8.0, 5.0));
-    painter.rect_filled(film, 0.5, color);
-}
-
-/// Three books on a shelf, the last one leaning.
-fn paint_library_icon(painter: &egui::Painter, center: egui::Pos2, color: egui::Color32) {
-    let stroke = egui::Stroke::new(1.3, color);
-    let base = center.y + 7.0;
-    for (x, height) in [(-6.0, 13.0), (-2.0, 11.0)] {
-        painter.rect_stroke(
-            egui::Rect::from_min_max(
-                egui::pos2(center.x + x - 1.5, base - height),
-                egui::pos2(center.x + x + 1.5, base),
-            ),
-            0.5,
-            stroke,
-            egui::StrokeKind::Middle,
-        );
-    }
-    let leaning = [
-        egui::pos2(center.x + 1.5, base),
-        egui::pos2(center.x + 4.5, base),
-        egui::pos2(center.x + 8.5, base - 11.0),
-        egui::pos2(center.x + 5.5, base - 12.0),
-    ];
-    painter.add(egui::Shape::closed_line(leaning.to_vec(), stroke));
-    painter.hline(center.x - 9.0..=center.x + 9.0, base + 1.0, stroke);
 }
 
 #[cfg(test)]

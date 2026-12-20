@@ -210,7 +210,10 @@ impl VenturiApp {
             .request(&self.session.project, timeline_id, picker.frame);
         picker.render.poll(ctx);
         let (mut confirm, mut cancel) = (false, false);
-        let modal = egui::Modal::new(egui::Id::new("cover_picker")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("cover_picker"))
+            .backdrop_color(theme::MODAL_SCRIM)
+            .frame(crate::ui_kit::modal_frame())
+            .show(ctx, |ui| {
             ui.set_width(420.0);
             ui.label(egui::RichText::new(t!("cover.title")).size(theme::FONT_MODAL_TITLE));
             ui.add_space(theme::SPACE_2);

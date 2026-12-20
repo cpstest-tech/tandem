@@ -120,6 +120,7 @@ impl Pool {
                         layout: &mut self.layout,
                         item_hint: "".into(),
                         empty_hint: None,
+                        download_enabled: false,
                     },
                 );
                 self.used_width = ui.min_rect().width();
@@ -276,7 +277,8 @@ fn the_grid_puts_items_side_by_side() {
 fn the_list_takes_less_room_per_item_than_the_details() {
     let height = |layout| {
         let mut pool = root_items(layout);
-        (0..600)
+        // Sweep below the search and filter bar so clicks don't trigger a filter chip.
+        (80..600)
             .filter(|&y| pool.item_at(egui::pos2(150.0, y as f32)).as_deref() == Some("a"))
             .count()
     };
@@ -290,10 +292,16 @@ fn the_list_takes_less_room_per_item_than_the_details() {
 #[test]
 fn the_layout_buttons_switch_the_layout() {
     let mut pool = Pool::new();
-    // Right to left: grid, list, details, then the search field.
-    pool.click(egui::pos2(290.0, 10.0));
+    // Layout buttons sit on the right edge of the filter row (row 2).
+    let y = (36..72)
+        .map(|y| y as f32)
+        .find(|&y| {
+            pool.click(egui::pos2(282.0, y));
+            pool.layout == PoolLayout::Grid
+        })
+        .expect("grid button clickable");
     assert_eq!(pool.layout, PoolLayout::Grid);
-    pool.click(egui::pos2(268.0, 10.0));
+    pool.click(egui::pos2(260.0, y));
     assert_eq!(pool.layout, PoolLayout::List);
 }
 

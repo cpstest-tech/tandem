@@ -106,25 +106,17 @@ pub(crate) fn keyed_section_header(
     }
 }
 
-/// Circular arrow ↺, drawn by hand like the other icons.
 pub(crate) fn paint_reset_icon(painter: &egui::Painter, c: egui::Pos2, hovered: bool) {
     let color = if hovered {
-        egui::Color32::WHITE
+        theme::TEXT_PRIMARY
     } else {
-        crate::theme::TEXT_SECONDARY
+        theme::TEXT_SECONDARY
     };
-    let stroke = egui::Stroke::new(crate::theme::ICON_STROKE, color);
-    let r = 5.0;
-    let points: Vec<egui::Pos2> = (0..=10)
-        .map(|i| {
-            let angle = (-60.0_f32 + i as f32 * 31.0).to_radians();
-            c + egui::vec2(angle.cos(), angle.sin()) * r
-        })
-        .collect();
-    let end = points[0];
-    painter.add(egui::Shape::line(points, stroke));
-    painter.line_segment([end, end + egui::vec2(-1.0, -4.0)], stroke);
-    painter.line_segment([end, end + egui::vec2(-4.0, 0.0)], stroke);
+    crate::ui_kit::icons::reset(
+        painter,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(13.0)),
+        color,
+    );
 }
 
 /// Small ↺ button at the end of a row.
@@ -134,26 +126,20 @@ pub(crate) fn reset_icon_button(ui: &mut egui::Ui) -> egui::Response {
     response.on_hover_text(t!("props.reset_icon_hint"))
 }
 
-/// Pointing down when `open`, right otherwise.
 fn paint_chevron(painter: &egui::Painter, center: egui::Pos2, open: bool, color: egui::Color32) {
-    let points = if open {
-        vec![
-            center + egui::vec2(-3.5, -1.5),
-            center + egui::vec2(0.0, 2.0),
-            center + egui::vec2(3.5, -1.5),
-        ]
+    let icon = if open {
+        crate::iconify::Icon::ChevronDown
     } else {
-        vec![
-            center + egui::vec2(-1.5, -3.5),
-            center + egui::vec2(2.0, 0.0),
-            center + egui::vec2(-1.5, 3.5),
-        ]
+        crate::iconify::Icon::ChevronRight
     };
-    painter.add(egui::Shape::line(points, egui::Stroke::new(1.5, color)));
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(12.0)),
+        icon,
+        color,
+    );
 }
 
-/// Text alignment button: lines drawn like the classic icon,
-/// shorter where the text does not reach the margin.
 pub(crate) fn text_align_button(
     ui: &mut egui::Ui,
     selected: bool,
@@ -165,24 +151,18 @@ pub(crate) fn text_align_button(
     if selected || response.hovered() {
         painter.rect_filled(rect, 3.0, visuals.weak_bg_fill);
     }
-    let area = rect.shrink2(egui::vec2(6.0, 5.0));
-    for (i, full) in [true, false, true, false].into_iter().enumerate() {
-        let y = area.top() + i as f32 * area.height() / 3.0;
-        let w = if full || align == vv_core::TextAlign::Justify {
-            area.width()
-        } else {
-            area.width() * 0.6
-        };
-        let x0 = match align {
-            vv_core::TextAlign::Left | vv_core::TextAlign::Justify => area.left(),
-            vv_core::TextAlign::Center => area.center().x - w / 2.0,
-            vv_core::TextAlign::Right => area.right() - w,
-        };
-        painter.line_segment(
-            [egui::pos2(x0, y), egui::pos2(x0 + w, y)],
-            egui::Stroke::new(1.5, visuals.fg_stroke.color),
-        );
-    }
+    let icon = match align {
+        vv_core::TextAlign::Left => crate::iconify::Icon::AlignLeft,
+        vv_core::TextAlign::Center => crate::iconify::Icon::AlignCenter,
+        vv_core::TextAlign::Right => crate::iconify::Icon::AlignRight,
+        vv_core::TextAlign::Justify => crate::iconify::Icon::AlignJustify,
+    };
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0)),
+        icon,
+        visuals.fg_stroke.color,
+    );
     response
 }
 
@@ -759,8 +739,7 @@ pub(crate) fn param_row(
                         egui::Label::new(label)
                             .truncate()
                             .sense(egui::Sense::click()),
-                    )
-                    .on_hover_text(format!("{label}\n{}", t!("props.reset_hint")));
+                    );
                 response.reset = label_response.double_clicked();
                 if label_response.clicked() && ui.input(|i| i.modifiers.alt) {
                     response.toggled_keyframe = true;
@@ -1212,16 +1191,17 @@ pub(crate) fn keyframe_arrow(
     } else {
         ui.visuals().widgets.noninteractive.bg_stroke.color
     };
-    let c = rect.center();
-    let dx = if previous { 2.0 } else { -2.0 };
-    ui.painter().add(egui::Shape::line(
-        vec![
-            c + egui::vec2(dx, -4.0),
-            c + egui::vec2(-dx, 0.0),
-            c + egui::vec2(dx, 4.0),
-        ],
-        egui::Stroke::new(1.5, color),
-    ));
+    let icon = if previous {
+        crate::iconify::Icon::ChevronLeft
+    } else {
+        crate::iconify::Icon::ChevronRight
+    };
+    crate::iconify::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(12.0)),
+        icon,
+        color,
+    );
     let frame = target?;
     response.on_hover_text(tooltip).clicked().then_some(frame)
 }
@@ -1746,7 +1726,31 @@ impl VenturiApp {
         // playhead: applied after the drawing, like the effect changes.
         let mut pending_playhead: Option<FrameIdx> = None;
 
-        ui.scope(|ui| {
+        let hdr = egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, 0))
+            .show(ui, |ui| {
+                ui.set_height(theme::PANEL_HEADER_HEIGHT);
+                ui.horizontal_centered(|ui| {
+                    ui.label(
+                        egui::RichText::new(t!("workspace.properties"))
+                            .size(theme::FONT_SECTION)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.panel_menu_button(ui, Block::Properties);
+                    });
+                });
+            })
+            .response;
+        ui.painter().hline(
+            hdr.rect.x_range(),
+            hdr.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+            .show(ui, |ui| {
                     // Fixed bar: a floating one would cover the resets on the right.
                     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                     egui::ScrollArea::vertical()

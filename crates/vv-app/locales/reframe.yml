@@ -13,8 +13,12 @@ reframe.button_hint:
   en: "Keeps the face of the selected clip in frame, e.g. from 16:9 to 9:16"
   it: "Tiene il volto della clip selezionata nell'inquadratura, per esempio da 16:9 a 9:16"
 reframe.hint:
-  en: "Finds the faces on this device (nothing is sent anywhere) and follows the subject with zoom and position keyframes. Edit them freely, undo with Ctrl+Z."
-  it: "Trova i volti su questo dispositivo (non viene inviato nulla) e segue il soggetto con keyframe di zoom e posizione. Modificali liberamente, annulla con Ctrl+Z."
+  en: "Follows the subject's face automatically on this device. Undo anytime with Ctrl+Z."
+  it: "Segue automaticamente il volto sul tuo computer. Annullabile con Ctrl+Z."
+
+reframe.advanced:
+  en: "Advanced tuning"
+  it: "Regolazioni avanzate"
 reframe.select_video:
   en: "Select a video clip."
   it: "Seleziona una clip video."

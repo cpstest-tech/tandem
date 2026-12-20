@@ -7,8 +7,8 @@ settings.section_general:
   en: General
   it: Generali
 settings.section_playback:
-  en: Playback
-  it: Playback
+  en: "Playback & GPU"
+  it: "Playback e GPU"
 settings.section_recording:
   en: Recording
   it: Registrazione
@@ -31,8 +31,8 @@ settings.recording_dir_choose:
   en: Choose…
   it: Scegli…
 settings.section_integrations:
-  en: Integrations
-  it: Integrazioni
+  en: "Integrations (MCP)"
+  it: "Integrazioni (MCP)"
 settings.mcp_enabled:
   en: Let AI agents work in this window (MCP)
   it: Consenti agli agenti AI di lavorare in questa finestra (MCP)
@@ -166,8 +166,8 @@ settings.hw_decode_memory_reset:
   en: "Default"
   it: "Predefinita"
 settings.section_shortcuts:
-  en: Keyboard shortcuts
-  it: Scorciatoie da tastiera
+  en: "Shortcuts"
+  it: "Scorciatoie"
 settings.language:
   en: Language
   it: Lingua
@@ -549,8 +549,188 @@ settings.gemini_key_location:
   it: "Salvata in %{path} (leggibile solo da te)"
 
 settings.section_ai:
-  en: AI Providers
-  it: Provider AI
+  en: "AI"
+  it: "Intelligenza AI"
+
+settings.ai_subtitle:
+  en: "Choose the assistant Tandem uses for infographics and suggestions. Everything else works automatically."
+  it: "Scegli l'assistente che Tandem usa per creare infografiche e suggerimenti. Tutto il resto è già configurato."
+
+settings.ai_step1:
+  en: "1. Content generator"
+  it: "1. Chi genera i contenuti"
+
+settings.ai_step2:
+  en: "2. %{provider} setup"
+  it: "2. Configurazione %{provider}"
+
+settings.ai_recheck:
+  en: "Recheck status"
+  it: "Ricontrolla stato"
+
+settings.ai_checking:
+  en: "Checking…"
+  it: "Verifica…"
+
+settings.ai_status_ready:
+  en: "Ready"
+  it: "Pronto"
+
+settings.ai_status_key_saved:
+  en: "Key saved"
+  it: "Chiave salvata"
+
+settings.ai_status_key_missing:
+  en: "Key missing"
+  it: "Chiave mancante"
+
+settings.ai_status_unavailable:
+  en: "Not found"
+  it: "Non trovato"
+
+settings.ai_desc_antigravity:
+  en: "Local · No key needed"
+  it: "Locale · Nessuna chiave richiesta"
+
+settings.ai_desc_cli:
+  en: "CLI installed on this computer"
+  it: "CLI installata sul computer"
+
+settings.ai_desc_gemini:
+  en: "Cloud API · Requires key"
+  it: "API cloud · Richiede chiave"
+
+settings.ai_model_label:
+  en: "Model"
+  it: "Modello"
+
+settings.ai_model_caption:
+  en: "Automatic recommended"
+  it: "Automatico consigliato"
+
+settings.ai_model_auto:
+  en: "Automatic model (recommended)"
+  it: "Modello automatico (consigliato)"
+
+settings.ai_model_custom:
+  en: "Custom…"
+  it: "Personalizzato…"
+
+settings.ai_model_custom_hint:
+  en: "e.g. gemini-4-hydrogen"
+  it: "es. gemini-4-hydrogen"
+
+settings.ai_model_refresh:
+  en: "Refresh accessible Gemini models"
+  it: "Aggiorna i modelli Gemini accessibili"
+
+settings.ai_tier_free:
+  en: "Free Tier verified"
+  it: "Free Tier verificato"
+
+settings.ai_tier_paid:
+  en: "Paid only"
+  it: "Solo a pagamento"
+
+settings.ai_tier_unknown:
+  en: "Tier unverified"
+  it: "Stato non verificato"
+
+settings.ai_key_title:
+  en: "Gemini key (AI Clips & video analysis)"
+  it: "Chiave Gemini (AI Clips e analisi video)"
+
+settings.ai_key_caption:
+  en: "Stored only on this computer, readable only by you."
+  it: "Salvata solo su questo computer, leggibile solo da te."
+
+settings.ai_key_edit:
+  en: "Edit"
+  it: "Modifica"
+
+settings.ai_key_remove:
+  en: "Remove"
+  it: "Rimuovi"
+
+settings.ai_billing_title:
+  en: "API cost policy"
+  it: "Politica costi API"
+
+settings.ai_billing_free:
+  en: "Free only"
+  it: "Solo gratuiti"
+
+settings.ai_billing_paid:
+  en: "Allow paid"
+  it: "Consenti a pagamento"
+
+settings.ai_billing_free_banner:
+  en: "Google does not report automatically whether billing is active on this key. Confirm that the linked project has billing disabled."
+  it: "Google non comunica automaticamente se la chiave ha la fatturazione attiva. Conferma che il progetto collegato a questa chiave è senza fatturazione."
+
+settings.ai_billing_free_confirm:
+  en: "I confirm billing is disabled"
+  it: "Confermo che la fatturazione è disattivata"
+
+settings.ai_billing_paid_confirm:
+  en: "I authorize potential charges on this API project's billing"
+  it: "Autorizzo eventuali costi sulla fatturazione del progetto API"
+
+settings.ai_billing_missing_key:
+  en: "Add a Gemini key above to enable and confirm free-only use."
+  it: "Aggiungi una chiave Gemini sopra per abilitare e confermare l'uso gratuito."
+
+settings.ai_links_pricing:
+  en: "Pricing ↗"
+  it: "Prezzi ↗"
+
+settings.ai_links_quotas:
+  en: "Quotas ↗"
+  it: "Quote ↗"
+
+settings.ai_advanced_title:
+  en: "Advanced settings & local paths"
+  it: "Impostazioni avanzate e percorsi locali"
+
+settings.ai_advanced_subtitle:
+  en: "Runtime · Timeout · Whisper models"
+  it: "Runtime · Timeout · Modelli Whisper"
+
+settings.ai_attempts_short:
+  en: "Repair attempts"
+  it: "Tentativi riparazione"
+
+settings.ai_timeout_short:
+  en: "AI timeout (s)"
+  it: "Timeout AI (s)"
+
+settings.ai_render_timeout_short:
+  en: "Render timeout (s)"
+  it: "Timeout render (s)"
+
+settings.ai_runtime_auto:
+  en: "Detected automatically"
+  it: "Rilevato automaticamente"
+
+settings.ai_runtime_custom:
+  en: "Custom"
+  it: "Personalizzato"
+
+settings.ai_runtime_customize:
+  en: "Customize paths…"
+  it: "Personalizza percorsi…"
+
+settings.ai_models_default_short:
+  en: "Default"
+  it: "Predefinita"
+
+settings.mcp_copy_hint:
+  en: "Run this command from your MCP client to connect to this window."
+  it: "Esegui questo comando dal tuo client MCP per collegarti a questa finestra."
+
+settings.mcp_command_label:
+  en: "Connection command"
+  it: "Comando di connessione"
 
 settings.models_dir:
   en: "Models folder"

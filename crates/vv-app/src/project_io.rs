@@ -695,28 +695,44 @@ impl VenturiApp {
         let Some(switch) = self.pending_project_switch.clone() else {
             return;
         };
+        let mut open = true;
         let mut choice = None;
-        let modal = egui::Modal::new(egui::Id::new("unsaved_changes")).show(ui.ctx(), |ui| {
-            ui.heading(if switch == ProjectSwitch::Quit {
-                t!("project.save_before_quit")
-            } else {
-                t!("project.save_changes")
-            });
-            ui.label(t!("project.unsaved_changes"));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.button(t!("common.save")).clicked() {
+        let title = if switch == ProjectSwitch::Quit {
+            t!("project.save_before_quit")
+        } else {
+            t!("project.save_changes")
+        }
+        .into_owned();
+        let mut footer = |ui: &mut egui::Ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                if crate::ui_kit::primary_button(ui, t!("common.save"), true).clicked() {
                     choice = Some(UnsavedChoice::Save);
                 }
-                if ui.button(t!("project.dont_save")).clicked() {
+                if crate::ui_kit::secondary_button(ui, t!("project.dont_save"), true).clicked() {
                     choice = Some(UnsavedChoice::Discard);
                 }
-                if ui.button(t!("common.cancel")).clicked() {
+                if crate::ui_kit::ghost_button(ui, t!("common.cancel")).clicked() {
                     choice = Some(UnsavedChoice::Cancel);
                 }
             });
-        });
-        if choice.is_none() && modal.should_close() {
+        };
+        crate::ui_kit::modal_shell(
+            ui.ctx(),
+            "unsaved_changes",
+            &title,
+            egui::vec2(440.0, 180.0),
+            &mut open,
+            Some(&mut footer),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(t!("project.unsaved_changes"))
+                        .size(theme::FONT_BODY)
+                        .color(theme::TEXT_SECONDARY),
+                );
+            },
+        );
+        if choice.is_none() && !open {
             choice = Some(UnsavedChoice::Cancel);
         }
         if let Some(choice) = choice {

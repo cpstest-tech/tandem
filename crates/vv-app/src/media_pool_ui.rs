@@ -37,7 +37,7 @@ pub(crate) fn proxy_progress_ring(ui: &mut egui::Ui, fraction: Option<f32>) -> e
             .collect();
         painter.add(egui::Shape::line(
             points,
-            egui::Stroke::new(STROKE, ui.visuals().selection.bg_fill),
+            egui::Stroke::new(STROKE, theme::ACCENT),
         ));
     }
     response
@@ -253,27 +253,13 @@ pub(crate) struct EffectsPanelState {
     pub search: String,
 }
 
-/// Magic wand with sparkles near its tip.
 fn paint_wand_icon(painter: &egui::Painter, center: egui::Pos2, color: egui::Color32) {
-    painter.line_segment(
-        [
-            center + egui::vec2(-7.0, 7.0),
-            center + egui::vec2(3.0, -3.0),
-        ],
-        egui::Stroke::new(2.0, color),
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(15.0)),
+        crate::iconify::Icon::WandSparkles,
+        color,
     );
-    let stroke = egui::Stroke::new(1.2, color);
-    for (offset, arm) in [((5.0, -5.0), 3.0), ((-2.0, -6.0), 1.8), ((6.0, 2.0), 1.8)] {
-        let at = center + egui::vec2(offset.0, offset.1);
-        painter.line_segment(
-            [at - egui::vec2(arm, 0.0), at + egui::vec2(arm, 0.0)],
-            stroke,
-        );
-        painter.line_segment(
-            [at - egui::vec2(0.0, arm), at + egui::vec2(0.0, arm)],
-            stroke,
-        );
-    }
 }
 
 pub(crate) fn file_label(path: &std::path::Path) -> String {
@@ -528,7 +514,7 @@ impl VenturiApp {
         }
     }
 
-    /// Contents of the Media pool section in the left column.
+    /// Contents of the Media pool section inside the Media drawer.
     pub(crate) fn show_media_pool(
         &mut self,
         ui: &mut egui::Ui,
@@ -536,14 +522,12 @@ impl VenturiApp {
     ) {
         let area = ui.available_rect_before_wrap();
         self.library_ui.area = Some(area);
-        let content = self.show_pool_tabs(ui, area);
-        pool_view::beside_tabs(ui, content, |ui| {
-            self.show_library_copy_progress(ui);
-            match self.library_ui.tab {
-                library_ui::PoolTab::Project => self.show_project_pool(ui, preview_action),
-                library_ui::PoolTab::Library => self.show_library(ui, preview_action),
-            }
-        });
+        self.show_download_jobs_only(ui, downloader::Destination::Project);
+        self.show_library_copy_progress(ui);
+        match self.library_ui.tab {
+            library_ui::PoolTab::Project => self.show_project_pool(ui, preview_action),
+            library_ui::PoolTab::Library => self.show_library(ui, preview_action),
+        }
         ui.allocate_rect(area, egui::Sense::hover());
     }
 
@@ -670,6 +654,7 @@ impl VenturiApp {
                 layout: &mut self.settings.panels.media_pool_layout,
                 item_hint: t!("pool.item_hint"),
                 empty_hint: None,
+                download_enabled: true,
             },
         );
         for event in events {
@@ -718,6 +703,13 @@ impl VenturiApp {
                     }
                 }
                 PoolEvent::Insert(id) => self.insert_pool_media_at_playhead(id),
+                PoolEvent::DownloadLink(url) => {
+                    self.submit_download_link(
+                        &ui.ctx().clone(),
+                        &url,
+                        downloader::Destination::Project,
+                    );
+                }
                 PoolEvent::DragStarted(media) => {
                     let set = timeline_ui::MediaDragSet {
                         items: media

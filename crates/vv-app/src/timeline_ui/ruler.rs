@@ -194,7 +194,8 @@ pub(super) fn show_ruler(
     // Only the visible ticks: a long timeline zoomed to the frame would have
     // thousands of them off screen.
     let visible_x = ui.clip_rect().intersect(ruler_rect);
-    draw_ruler_ticks(painter, origin, visible_x, state.pixels_per_sec, fps);
+    let ruler_painter = painter.with_clip_rect(visible_x);
+    draw_ruler_ticks(&ruler_painter, origin, visible_x, state.pixels_per_sec, fps);
 
     // Below the playhead line, so it stays visible.
     const BUFFERED_STRIP_HEIGHT: f32 = 4.0;

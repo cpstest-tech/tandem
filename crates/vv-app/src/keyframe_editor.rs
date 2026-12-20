@@ -1095,7 +1095,7 @@ fn draw_curve(
         painter.rect_stroke(
             rect,
             0.0,
-            egui::Stroke::new(1.0, visuals.selection.bg_fill),
+            egui::Stroke::new(1.0, crate::theme::ACCENT),
             egui::StrokeKind::Inside,
         );
         if interaction.drag_stopped() {
@@ -1282,7 +1282,7 @@ fn draw_rows(
         painter.rect_stroke(
             select,
             0.0,
-            egui::Stroke::new(1.0, visuals.selection.bg_fill),
+            egui::Stroke::new(1.0, crate::theme::ACCENT),
             egui::StrokeKind::Inside,
         );
         if interaction.drag_stopped() {

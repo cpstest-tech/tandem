@@ -701,11 +701,18 @@ fn each_ai_provider_keeps_its_own_model_and_cli_defaults_do_not_receive_a_gemini
     settings.remember_ai_model_on_provider_change(Provider::Codex);
     assert!(settings.ai_model.is_empty());
     settings.ai_model = "custom-claude".into();
-    settings.ai_provider = Provider::Codex;
+    settings.ai_provider = Provider::Antigravity;
     settings.remember_ai_model_on_provider_change(Provider::Claude);
+    assert!(settings.ai_model.is_empty());
+    settings.ai_model = "custom-agy".into();
+    settings.ai_provider = Provider::Codex;
+    settings.remember_ai_model_on_provider_change(Provider::Antigravity);
     assert_eq!(settings.ai_model, "custom-codex");
-    settings.ai_provider = Provider::Gemini;
+    settings.ai_provider = Provider::Antigravity;
     settings.remember_ai_model_on_provider_change(Provider::Codex);
+    assert_eq!(settings.ai_model, "custom-agy");
+    settings.ai_provider = Provider::Gemini;
+    settings.remember_ai_model_on_provider_change(Provider::Antigravity);
     assert_eq!(settings.ai_model, "gemini-4-hydrogen");
 }
 

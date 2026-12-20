@@ -427,3 +427,7 @@ timeline_bar.zoom_out:
 timeline_bar.fit:
   en: "Zoom to fit"
   it: "Adatta alla finestra"
+
+timeline_bar.ai_actions:
+  en: "AI Actions"
+  it: "Azioni AI"

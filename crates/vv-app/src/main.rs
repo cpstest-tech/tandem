@@ -48,6 +48,7 @@ mod grade_panel;
 mod home;
 mod hw_decode;
 mod i18n;
+mod iconify;
 mod keyframe_editor;
 mod library;
 mod library_copy;
@@ -110,6 +111,7 @@ mod tracking_ui;
 mod transcript;
 mod transcript_ui;
 mod transport;
+mod ui_kit;
 mod updater;
 mod updater_ui;
 mod vertical_layout;
@@ -642,8 +644,6 @@ struct VenturiApp {
     home: home::HomeState,
     /// The project name being edited in the top bar.
     project_name_edit: Option<String>,
-    /// Width of the top bar's centre group in the last frame, to centre it.
-    top_bar_center_width: f32,
     export_modal: Option<export_modal::ExportModal>,
     subtitles: subtitles::SubtitleState,
     auto_cut: auto_cut::State,
@@ -786,7 +786,7 @@ impl Default for VenturiApp {
             forced_relink: None,
             forced_relink_criteria: Default::default(),
             pending_dialog: None,
-            audiometer_enabled: true,
+            audiometer_enabled: false,
             audiometer_level: (0.0, 0.0),
             viewer_fullscreen: false,
             project_loading: None,
@@ -810,7 +810,6 @@ impl Default for VenturiApp {
             autosave: autosave::Autosave::default(),
             home: home::HomeState::default(),
             project_name_edit: None,
-            top_bar_center_width: 0.0,
             export_modal: None,
             subtitles: subtitles::SubtitleState::default(),
             auto_cut: auto_cut::State::default(),
@@ -1555,7 +1554,7 @@ impl VenturiApp {
         }
     }
 
-    fn player_options(&self) -> transport::PlayerOptions {
+    fn player_options(&self, ctx: &egui::Context, show_guides: bool) -> transport::PlayerOptions {
         let ratio = self.timeline_id.map_or(first_media::Ratio::Original, |id| {
             first_media::Ratio::of(self.session.project.timelines[id].resolution)
         });
@@ -1563,6 +1562,13 @@ impl VenturiApp {
         let shorts = &self.settings.shorts;
         let chosen = safe_zones::platform(platforms, &shorts.safe_zone_platform)
             .and_then(|chosen| platforms.iter().position(|p| p == chosen));
+        let ppp = ctx.pixels_per_point();
+        let geometry = self
+            .viewer_geometry
+            .filter(|_| self.last_viewer_frame_kind == Some(ViewerFrameKind::Video));
+        let zoom_current =
+            geometry.map(|(area, frame_px)| self.viewer_zoom.scale(area, frame_px, ppp));
+        let zoom_label = zoom_current.map(viewer_zoom::percent_label);
         transport::PlayerOptions {
             ratio,
             quality: self.settings.preview_resolution,
@@ -1571,6 +1577,11 @@ impl VenturiApp {
                 .iter()
                 .map(|p| (p.id.clone(), p.name.clone()))
                 .collect(),
+            zoom_label,
+            zoom_current,
+            zoom_is_fit: self.viewer_zoom.is_fit(),
+            guides_on: self.show_transform_overlay,
+            show_guides,
         }
     }
 
@@ -1684,7 +1695,7 @@ impl VenturiApp {
             transport::HEIGHT + ctx.global_style().spacing.item_spacing.y + 2.0 * BAR_PADDING.y;
         let (total, playhead, marks, playing) = self.transport_state();
         let fps = self.transport_fps();
-        let options = self.player_options();
+        let options = self.player_options(ctx, false);
         let mut action = transport::TransportResponse::default();
         egui::Area::new(egui::Id::new("fullscreen_viewer"))
             .order(egui::Order::Foreground)
@@ -1744,75 +1755,44 @@ impl VenturiApp {
     }
 
     fn show_viewer_zoom_bar(&mut self, ui: &mut egui::Ui) {
-        let ppp = ui.ctx().pixels_per_point();
-        let geometry = self
-            .viewer_geometry
-            .filter(|_| self.last_viewer_frame_kind == Some(ViewerFrameKind::Video));
-        let label = match geometry {
-            Some((area, frame_px)) => {
-                viewer_zoom::percent_label(self.viewer_zoom.scale(area, frame_px, ppp))
-            }
-            None => "–".to_owned(),
-        };
-        let keymap = &self.settings.keymap;
-        let shortcut_text = |action| {
-            keymap
-                .shortcuts(action)
-                .first()
-                .map(ToString::to_string)
-                .unwrap_or_default()
-        };
-        let title = self
-            .timeline_id
-            .map(|id| t!("player.title", name = self.timeline_display_name(id)).into_owned());
+        let info = self.timeline_id.map(|id| {
+            let tl = &self.session.project.timelines[id];
+            let ratio = first_media::Ratio::of(tl.resolution)
+                .label()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{}×{}", tl.resolution.0, tl.resolution.1));
+            let fps = tl.fps.as_f64();
+            let fps_text = if (fps - fps.round()).abs() < 0.05 {
+                format!("{:.0} fps", fps.round())
+            } else {
+                format!("{fps:.2} fps")
+            };
+            (self.timeline_display_name(id), format!("{ratio} · {fps_text}"))
+        });
         ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 40.0 - theme::SPACE_2),
-            egui::Layout::right_to_left(egui::Align::Center),
+            egui::vec2(ui.available_width(), theme::PANEL_HEADER_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                ui.add_enabled_ui(geometry.is_some(), |ui| {
-                    ui.menu_button("≡", |ui| {
-                        let Some((area, frame_px)) = geometry else {
-                            return;
-                        };
-                        ui.weak(&label);
-                        let fit = egui::Button::selectable(
-                            self.viewer_zoom.is_fit(),
-                            t!("viewer.zoom_fit"),
-                        )
-                        .shortcut_text(shortcut_text(Action::ViewerZoomFit));
-                        if ui.add(fit).clicked() {
-                            self.viewer_zoom.fit();
-                            ui.close();
-                        }
-                        ui.separator();
-                        let current = self.viewer_zoom.scale(area, frame_px, ppp);
-                        for preset in viewer_zoom::PRESETS {
-                            let percent = viewer_zoom::percent_label(preset);
-                            let button = if preset == 1.0 {
-                                egui::Button::selectable(
-                                    false,
-                                    t!("viewer.zoom_actual", percent = percent),
-                                )
-                                .shortcut_text(shortcut_text(Action::ViewerZoomActual))
-                            } else {
-                                egui::Button::selectable(false, percent)
-                            };
-                            let selected =
-                                !self.viewer_zoom.is_fit() && (current - preset).abs() < 1e-4;
-                            if ui.add(button.selected(selected)).clicked() {
-                                self.viewer_zoom.set_scale(preset, area, frame_px, ppp);
-                                ui.close();
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_text(t!("viewer.zoom_hint"));
-                });
-                if let Some(title) = title {
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(egui::Label::new(title).selectable(false).truncate());
-                    });
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                if let Some((title, meta)) = info {
+                    ui.label(
+                        egui::RichText::new(title)
+                            .size(theme::FONT_SECTION)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui_kit::status_pill(ui, ui_kit::Tone::Neutral, &meta, false);
+                } else {
+                    ui.label(
+                        egui::RichText::new(t!("workspace.player"))
+                            .size(theme::FONT_SECTION)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.panel_menu_button(ui, Block::Player);
+                });
             },
         );
     }
@@ -2372,16 +2352,15 @@ fn paint_toolbar_icon(
     c: egui::Pos2,
     color: egui::Color32,
 ) {
-    let stroke = egui::Stroke::new(1.3, color);
-    match icon {
-        // A color wheel with its puck off center.
-        ToolbarIcon::Color => {
-            painter.circle_stroke(c, 6.0, stroke);
-            painter.line_segment([c - egui::vec2(6.0, 0.0), c + egui::vec2(6.0, 0.0)], stroke);
-            painter.line_segment([c - egui::vec2(0.0, 6.0), c + egui::vec2(0.0, 6.0)], stroke);
-            painter.circle_filled(c + egui::vec2(2.6, -2.6), 2.0, color);
-        }
-    }
+    let icon = match icon {
+        ToolbarIcon::Color => crate::iconify::Icon::Palette,
+    };
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(14.0)),
+        icon,
+        color,
+    );
 }
 
 /// A dot and a short text in `color`, for a state of the editor.
@@ -2413,6 +2392,7 @@ fn agent_indicator(ui: &mut egui::Ui, last_tool: Option<&str>) {
 }
 
 /// Box with four corner handles and the pivot at the center.
+#[allow(dead_code)]
 fn transform_overlay_toggle(ui: &mut egui::Ui, enabled: &mut bool) -> egui::Response {
     let size = egui::vec2(26.0, 22.0);
     let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -2425,26 +2405,12 @@ fn transform_overlay_toggle(ui: &mut egui::Ui, enabled: &mut bool) -> egui::Resp
         let painter = ui.painter();
         painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
         let color = visuals.fg_stroke.color;
-        let frame = egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 11.0));
-        painter.rect_stroke(
-            frame,
-            0.0,
-            egui::Stroke::new(1.2, color),
-            egui::StrokeKind::Middle,
+        crate::iconify::paint(
+            painter,
+            egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(15.0)),
+            crate::iconify::Icon::SquareDashedMousePointer,
+            color,
         );
-        for corner in [
-            frame.left_top(),
-            frame.right_top(),
-            frame.left_bottom(),
-            frame.right_bottom(),
-        ] {
-            painter.rect_filled(
-                egui::Rect::from_center_size(corner, egui::vec2(4.0, 4.0)),
-                0.0,
-                color,
-            );
-        }
-        painter.circle_stroke(frame.center(), 2.0, egui::Stroke::new(1.2, color));
     }
     response
 }
@@ -2489,34 +2455,18 @@ fn show_stream_drag_handles(
             painter.rect_filled(resp.rect, 4.0, egui::Color32::from_black_alpha(alpha));
         }
         let color = egui::Color32::from_gray(230);
-
-        let film = egui::Rect::from_center_size(video_rect.center(), egui::vec2(18.0, 14.0));
-        painter.rect_stroke(
-            film,
-            1.0,
-            egui::Stroke::new(1.3, color),
-            egui::StrokeKind::Middle,
+        crate::iconify::paint(
+            painter,
+            egui::Rect::from_center_size(video_rect.center(), egui::Vec2::splat(16.0)),
+            crate::iconify::Icon::Film,
+            color,
         );
-        for i in 0..4 {
-            let x = film.left() + 3.0 + i as f32 * 4.0;
-            for y in [film.top() + 2.0, film.bottom() - 2.0] {
-                painter.rect_filled(
-                    egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(2.0, 2.0)),
-                    0.0,
-                    color,
-                );
-            }
-        }
-
-        let heights = [4.0, 9.0, 14.0, 7.0, 12.0, 5.0, 8.0];
-        let c = audio_rect.center();
-        for (i, h) in heights.iter().enumerate() {
-            let x = c.x + (i as f32 - 3.0) * 2.8;
-            painter.line_segment(
-                [egui::pos2(x, c.y - h / 2.0), egui::pos2(x, c.y + h / 2.0)],
-                egui::Stroke::new(1.6, color),
-            );
-        }
+        crate::iconify::paint(
+            painter,
+            egui::Rect::from_center_size(audio_rect.center(), egui::Vec2::splat(16.0)),
+            crate::iconify::Icon::AudioLines,
+            color,
+        );
     }
 
     [
@@ -2765,32 +2715,77 @@ impl VenturiApp {
 
         self.show_top_bar(ui);
 
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if self.ai_activity() > 0 {
-                    ui.spinner();
-                    ui.label(t!("ai_sequence.active_tasks", count = self.ai_activity()));
-                }
-                if let Some(err) = &self.project_error {
-                    ui.separator();
-                    ui.colored_label(theme::ERROR, err);
-                }
-                self.show_download_indicator(ui);
-                if let Some((done, total)) = self.import_progress() {
-                    ui.separator();
-                    ui.add(
-                        egui::ProgressBar::new(done as f32 / total.max(1) as f32)
-                            .desired_width(180.0)
-                            .text(t!("project.import_progress", done = done, total = total)),
-                    );
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(mcp) = self.mcp.as_ref().filter(|mcp| mcp.clients() > 0) {
-                        agent_indicator(ui, mcp.last_tool());
-                    }
-                });
-            });
-        });
+        let ai_count = self.ai_activity();
+        let has_error = self.project_error.is_some();
+        let has_downloads = self.has_active_downloads();
+        let import_prog = self.import_progress();
+        let mcp_clients = self.mcp.as_ref().map_or(0, |mcp| mcp.clients());
+        let show_status =
+            ai_count > 0 || has_error || has_downloads || import_prog.is_some() || mcp_clients > 0;
+        if show_status {
+            let mut dismiss_error = false;
+            let bar = egui::Panel::top("toolbar")
+                .exact_size(theme::STATUS_STRIP_HEIGHT)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme::BG_PANEL)
+                        .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, 0)),
+                )
+                .show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                        if ai_count > 0 {
+                            ui.spinner();
+                            ui_kit::status_pill(
+                                ui,
+                                ui_kit::Tone::Accent,
+                                &t!("ai_sequence.active_tasks", count = ai_count),
+                                false,
+                            );
+                        }
+                        if let Some(err) = &self.project_error {
+                            ui_kit::status_pill(ui, ui_kit::Tone::Error, err, true);
+                            if ui_kit::icon_button(
+                                ui,
+                                28.0,
+                                false,
+                                ui_kit::icons::x,
+                                &t!("downloader.dismiss"),
+                            )
+                            .clicked()
+                            {
+                                dismiss_error = true;
+                            }
+                        }
+                        self.show_download_indicator(ui);
+                        if let Some((done, total)) = import_prog {
+                            ui.add(
+                                egui::ProgressBar::new(done as f32 / total.max(1) as f32)
+                                    .desired_width(180.0)
+                                    .text(t!(
+                                        "project.import_progress",
+                                        done = done,
+                                        total = total
+                                    )),
+                            );
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if let Some(mcp) = self.mcp.as_ref().filter(|mcp| mcp.clients() > 0) {
+                                agent_indicator(ui, mcp.last_tool());
+                            }
+                        });
+                    });
+                })
+                .response;
+            ui.painter().hline(
+                bar.rect.x_range(),
+                bar.rect.bottom(),
+                egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+            );
+            if dismiss_error {
+                self.project_error = None;
+            }
+        }
 
         self.show_export_dialog(ui);
         self.show_export_modal(ui.ctx());
@@ -2854,12 +2849,13 @@ impl VenturiApp {
         self.show_layout_proposal(ui);
         let rects = egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BG_WINDOW))
-            .show(ui, |ui| {
-                if self.vertical_layout() {
-                    self.vertical_layout_ui(ui)
-                } else if self.workspace.has_docked_blocks() {
+            .show(ui, |ui| match self.settings.shorts.layout {
+                vertical_layout::LayoutMode::Vertical => self.vertical_916_layout_ui(ui),
+                vertical_layout::LayoutMode::Tablet => self.tablet_layout_ui(ui),
+                vertical_layout::LayoutMode::Desktop if self.workspace.has_docked_blocks() => {
                     self.workspace.layout_ui(ui)
-                } else {
+                }
+                vertical_layout::LayoutMode::Desktop => {
                     ui.centered_and_justified(|ui| ui.weak(t!("workspace.nothing_docked")));
                     workspace::BlockRects::new()
                 }
@@ -3001,6 +2997,15 @@ impl VenturiApp {
         if transport_action.fit_view {
             self.viewer_zoom.fit();
         }
+        if let Some(preset) = transport_action.zoom_preset
+            && let Some((area, frame_px)) = self.viewer_geometry
+        {
+            self.viewer_zoom
+                .set_scale(preset, area, frame_px, ui.ctx().pixels_per_point());
+        }
+        if transport_action.toggle_guides {
+            self.show_transform_overlay = !self.show_transform_overlay;
+        }
         if let Some(quality) = transport_action.quality {
             self.settings.preview_resolution = quality;
             self.apply_preview_resolution();
@@ -3102,19 +3107,26 @@ impl VenturiApp {
         content: impl FnOnce(&mut Self, &mut egui::Ui) -> R,
     ) -> Option<R> {
         if let Some(&rect) = rects.get(&block) {
-            ui.painter()
-                .rect_filled(rect, theme::panel_radius(), theme::BG_PANEL);
+            let split_library = block == Block::Library && !self.tablet_layout();
+            if !split_library {
+                ui.painter().rect(
+                    rect,
+                    theme::panel_radius(),
+                    theme::BG_PANEL,
+                    egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+                    egui::StrokeKind::Inside,
+                );
+            }
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt(("block", block))
-                    .max_rect(rect.shrink(theme::SPACE_1)),
+                    .max_rect(rect),
             );
             child.set_clip_rect(rect.intersect(ui.clip_rect()));
             return Some(content(self, &mut child));
         }
-        // The vertical layout has no separate windows: they come back with
-        // the desktop one.
-        if self.vertical_layout() {
+        // Managed layouts have no separate floating windows: they come back in Desktop.
+        if self.managed_layout() {
             return None;
         }
         let builder = self.workspace.viewport_builder(block)?;
@@ -3169,7 +3181,7 @@ impl VenturiApp {
                 .rect_stroke(
                     pool.rect,
                     4.0,
-                    egui::Stroke::new(2.0, ui.visuals().selection.bg_fill),
+                    egui::Stroke::new(2.0, theme::ACCENT),
                     egui::StrokeKind::Inside,
                 );
         }
@@ -3208,20 +3220,49 @@ impl VenturiApp {
                         .is_some_and(|clip| matches!(clip.source, vv_core::ClipSource::Media(_)))
                 })
             });
-        egui::Panel::top("timeline_bar")
-            .resizable(false)
+        let bar_resp = egui::Panel::top("timeline_bar")
+            .exact_size(theme::PANEL_HEADER_HEIGHT)
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, 0)))
             .show(ui, |ui| {
-                timeline_bar::show_bar(
-                    ui,
-                    &mut self.timeline_state,
-                    &mut self.snapping_enabled,
-                    &self.settings.keymap,
-                    can_undo,
-                    can_redo,
-                    can_auto_cut,
-                    can_voiceover,
-                );
-            });
+                ui.horizontal_centered(|ui| {
+                    let row = ui.max_rect();
+                    let right_reserve = if !self.workspace.is_tabbed(Block::Timeline)
+                        && !self.managed_layout()
+                    {
+                        28.0
+                    } else {
+                        0.0
+                    };
+                    let mut left_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(row.with_max_x((row.right() - right_reserve).max(row.left()))),
+                    );
+                    timeline_bar::show_bar(
+                        &mut left_ui,
+                        &mut self.timeline_state,
+                        &mut self.snapping_enabled,
+                        &self.settings.keymap,
+                        can_undo,
+                        can_redo,
+                        can_auto_cut,
+                        can_voiceover,
+                    );
+                    if right_reserve > 0.0 {
+                        let mut menu_ui = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(row.with_min_x(row.right() - 24.0))
+                                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                        );
+                        self.panel_menu_button(&mut menu_ui, Block::Timeline);
+                    }
+                });
+            })
+            .response;
+        ui.painter().hline(
+            bar_resp.rect.x_range(),
+            bar_resp.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
         self.timeline_state.thumbnails.clear();
         for (hash, texture) in &self.thumbnails {
             if let Some(texture) = texture {
@@ -3322,27 +3363,32 @@ impl VenturiApp {
         // The whole player box, bars included: the handles near the
         // edge of the frame must stay grabbable outside too.
         let mut viewer_area = None;
-        egui::Panel::bottom("view_toggles")
-            .default_size(28.0)
-            .resizable(false)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    transform_overlay_toggle(ui, &mut self.show_transform_overlay)
-                        .on_hover_text(t!("toolbar.transform_overlay"));
-                });
-            });
         let (total, playhead, marks, playing) = self.transport_state();
         let fps = self.transport_fps();
-        let options = self.player_options();
-        egui::Panel::bottom("transport")
+        let options = self.player_options(ui.ctx(), true);
+        let transport_bar = egui::Panel::bottom("transport")
             .resizable(false)
+            .frame(egui::Frame::NONE.fill(theme::BG_PANEL))
             .show(ui, |ui| {
                 transport_action =
                     transport::show_transport(ui, total, playhead, marks, playing, fps, options);
-            });
-        egui::Panel::top("viewer_zoom_bar")
-            .resizable(false)
-            .show(ui, |ui| self.show_viewer_zoom_bar(ui));
+            })
+            .response;
+        ui.painter().hline(
+            transport_bar.rect.x_range(),
+            transport_bar.rect.top(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
+        let player_hdr = egui::Panel::top("viewer_zoom_bar")
+            .exact_size(theme::PANEL_HEADER_HEIGHT)
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, 0)))
+            .show(ui, |ui| self.show_viewer_zoom_bar(ui))
+            .response;
+        ui.painter().hline(
+            player_hdr.rect.x_range(),
+            player_hdr.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
         // Preview Axis: the player shows the frame under the axis while the
         // playhead stays; restored before anything else reads it.
         let real_playhead = self.timeline_state.playhead;

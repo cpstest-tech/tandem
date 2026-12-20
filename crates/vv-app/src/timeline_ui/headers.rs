@@ -29,18 +29,26 @@ pub(super) fn draw_track_headers(
     let full_clip = ui.clip_rect();
     let text_color = ui.visuals().text_color();
 
-    // Timestamp of the playhead position in HH:MM:SS:FF format, in the
-    // ruler row.
+    // Dedicated clipped cell for the playhead timecode so ruler ticks can never collide with it.
+    let cell_painter = ui.painter().with_clip_rect(full_clip.intersect(rect));
+    cell_painter.rect_filled(rect, 0.0, crate::theme::BG_PANEL);
+    cell_painter.vline(
+        rect.right(),
+        rect.y_range(),
+        egui::Stroke::new(1.0, crate::theme::BORDER_SUBTLE),
+    );
+    cell_painter.hline(
+        rect.x_range(),
+        rect.bottom(),
+        egui::Stroke::new(1.0, crate::theme::BORDER_SUBTLE),
+    );
     let playhead_secs = playhead as f64 / fps;
-    ui.painter().text(
-        egui::pos2(
-            origin.x + TRACK_HEADER_WIDTH / 2.0,
-            origin.y + RULER_HEIGHT / 2.0,
-        ),
+    cell_painter.text(
+        rect.center(),
         egui::Align2::CENTER_CENTER,
         format_timecode(playhead_secs, fps),
-        egui::FontId::monospace(14.0),
-        egui::Color32::WHITE,
+        egui::FontId::proportional(crate::theme::FONT_BODY),
+        crate::theme::ACCENT_TEXT,
     );
 
     for &track_index in row_order {

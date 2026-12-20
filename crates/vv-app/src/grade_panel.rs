@@ -416,39 +416,17 @@ fn icon_button(ui: &mut egui::Ui, icon: PresetIcon, label: &str) -> egui::Respon
     );
     let color = visuals.text_color();
     let c = egui::pos2(rect.left() + PADDING + ICON / 2.0, rect.center().y);
-    let stroke = egui::Stroke::new(1.2, color);
-    let r = ICON / 2.0;
-    match icon {
-        // A wheel with its puck at the center.
-        PresetIcon::Neutral => {
-            painter.circle_stroke(c, r, stroke);
-            painter.circle_filled(c, 1.6, color);
-        }
-        // Half black, half white.
-        PresetIcon::BlackAndWhite => {
-            painter.circle_filled(c, r, egui::Color32::from_gray(235));
-            let left: Vec<egui::Pos2> = (0..=16)
-                .map(|i| {
-                    let a = std::f32::consts::FRAC_PI_2 + i as f32 / 16.0 * std::f32::consts::PI;
-                    c + egui::vec2(a.cos(), -a.sin()) * r
-                })
-                .collect();
-            painter.add(egui::Shape::convex_polygon(
-                left,
-                egui::Color32::from_gray(20),
-                egui::Stroke::NONE,
-            ));
-            painter.circle_stroke(c, r, stroke);
-        }
-        // A wand with a spark at its tip.
-        PresetIcon::AutoBalance => {
-            let tip = c + egui::vec2(2.5, -2.5);
-            painter.line_segment([c + egui::vec2(-r, r), tip], egui::Stroke::new(1.6, color));
-            for (dx, dy) in [(0.0, -2.5), (0.0, 2.5), (-2.5, 0.0), (2.5, 0.0)] {
-                painter.line_segment([tip, tip + egui::vec2(dx, dy)], stroke);
-            }
-        }
-    }
+    let icon = match icon {
+        PresetIcon::Neutral => crate::iconify::Icon::CircleDot,
+        PresetIcon::BlackAndWhite => crate::iconify::Icon::Contrast,
+        PresetIcon::AutoBalance => crate::iconify::Icon::WandSparkles,
+    };
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(ICON + 2.0)),
+        icon,
+        color,
+    );
     painter.galley(
         egui::pos2(
             rect.left() + PADDING * 2.0 + ICON,

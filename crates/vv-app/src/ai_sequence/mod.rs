@@ -24,17 +24,25 @@ pub enum Provider {
     Codex,
     Claude,
     OpenCode,
+    Antigravity,
     #[default]
     Gemini,
 }
 
 impl Provider {
-    pub const ALL: [Self; 4] = [Self::Codex, Self::Claude, Self::OpenCode, Self::Gemini];
+    pub const ALL: [Self; 5] = [
+        Self::Codex,
+        Self::Claude,
+        Self::OpenCode,
+        Self::Antigravity,
+        Self::Gemini,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Codex => "Codex CLI",
             Self::Claude => "Claude Code",
             Self::OpenCode => "OpenCode",
+            Self::Antigravity => "Gemini Antigravity",
             Self::Gemini => "Gemini API",
         }
     }
@@ -43,6 +51,7 @@ impl Provider {
             Self::Codex => "codex",
             Self::Claude => "claude",
             Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
             Self::Gemini => "gemini",
         }
     }
@@ -51,6 +60,7 @@ impl Provider {
             Self::Codex => Some("codex"),
             Self::Claude => Some("claude"),
             Self::OpenCode => Some("opencode"),
+            Self::Antigravity => Some("agy"),
             Self::Gemini => None,
         }
     }

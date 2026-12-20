@@ -78,31 +78,49 @@ impl VideoSubTab {
     }
 }
 
-/// Text tabs, no underline: the active one is cyan.
+/// Crisp pill tabs for clip properties (active uses soft cyan fill + accent text).
 pub(crate) fn tab_bar(ui: &mut egui::Ui, current: &mut ClipTab, subtitles: bool) {
     let subtitle_tab = subtitles.then_some(ClipTab::Subtitles);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 24.0;
+        ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_1, theme::SPACE_1);
         for tab in subtitle_tab.into_iter().chain(ClipTab::ALL) {
-            let color = if *current == tab {
-                theme::ACCENT
+            let active = *current == tab;
+            let label = tab.label();
+            let fg = if active {
+                theme::ACCENT_TEXT
             } else {
                 theme::TEXT_SECONDARY
             };
-            let text = egui::RichText::new(tab.label())
-                .size(theme::FONT_BODY)
-                .color(color);
-            if ui
-                .add(egui::Label::new(text).sense(egui::Sense::click()))
-                .clicked()
-            {
+            let galley = ui.painter().layout_no_wrap(
+                label.into_owned(),
+                egui::FontId::proportional(theme::FONT_BODY),
+                fg,
+            );
+            let size = egui::vec2(galley.size().x + 18.0, 26.0);
+            let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            if active {
+                ui.painter().rect(
+                    rect,
+                    7.0,
+                    theme::ACCENT_SOFT,
+                    egui::Stroke::new(1.0, theme::ACCENT_BORDER),
+                    egui::StrokeKind::Inside,
+                );
+            } else if resp.hovered() {
+                ui.painter()
+                    .rect_filled(rect, 7.0, theme::BG_RAISED_HOVER);
+            }
+            ui.painter()
+                .galley(rect.center() - galley.size() * 0.5, galley, fg);
+            if resp.clicked() {
                 *current = tab;
             }
         }
     });
 }
 
-/// Full-width segmented control; the selection lives in egui memory.
+/// Auto-sized segmented control with graceful wrapping/scroll so Italian labels never collide.
 pub(crate) fn segmented<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     id: &str,
@@ -110,38 +128,80 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
 ) -> T {
     let key = egui::Id::new(("segmented", id));
     let stored: usize = ui.data(|d| d.get_temp(key)).unwrap_or(0);
-    let mut index = stored.min(items.len() - 1);
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, theme::RADIUS_CONTROL, theme::BG_RAISED);
-    let width = rect.width() / items.len() as f32;
-    for (i, (_, label)) in items.iter().enumerate() {
-        let cell = egui::Rect::from_min_size(
-            egui::pos2(rect.left() + width * i as f32, rect.top()),
-            egui::vec2(width, rect.height()),
-        );
-        let response = ui.interact(cell, key.with(i), egui::Sense::click());
-        if response.clicked() {
-            index = i;
-        }
-        if i == index {
+    let mut index = stored.min(items.len().saturating_sub(1));
+    let font = egui::FontId::proportional(theme::FONT_SMALL);
+    let widths: Vec<f32> = items
+        .iter()
+        .map(|(_, label)| {
             ui.painter()
-                .rect_filled(cell, theme::RADIUS_CONTROL, theme::BG_SELECTED);
-        }
-        let color = if i == index {
-            theme::ACCENT
-        } else {
-            theme::TEXT_PRIMARY
-        };
-        ui.painter().text(
-            cell.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
-            egui::FontId::proportional(theme::FONT_SMALL),
-            color,
-        );
-    }
+                .layout_no_wrap(label.as_ref().to_owned(), font.clone(), theme::TEXT_PRIMARY)
+                .size()
+                .x
+                + 16.0
+        })
+        .collect();
+    let pad = 2.0;
+    let gap = 2.0;
+    let total_needed: f32 =
+        widths.iter().sum::<f32>() + gap * items.len().saturating_sub(1) as f32 + pad * 2.0;
+    let avail = ui.available_width();
+    let fit_row = total_needed <= avail + 0.5;
+
+    egui::Frame::new()
+        .fill(theme::BG_INSET)
+        .stroke(egui::Stroke::new(1.0, theme::BORDER_SUBTLE))
+        .corner_radius(theme::control_radius())
+        .inner_margin(egui::Margin::same(pad as i8))
+        .show(ui, |ui| {
+            let mut draw = |ui: &mut egui::Ui, equal_w: Option<f32>| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for ((i, (_, label)), needed) in items.iter().enumerate().zip(&widths) {
+                        let selected = i == index;
+                        let w = equal_w.unwrap_or(*needed);
+                        let (cell, resp) =
+                            ui.allocate_exact_size(egui::vec2(w, 24.0), egui::Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if resp.clicked() {
+                            index = i;
+                        }
+                        let fill = if selected {
+                            theme::BG_RAISED
+                        } else if resp.hovered() {
+                            theme::BG_RAISED_HOVER
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        };
+                        let fg = if selected {
+                            theme::ACCENT_TEXT
+                        } else if resp.hovered() {
+                            theme::TEXT_PRIMARY
+                        } else {
+                            theme::TEXT_SECONDARY
+                        };
+                        ui.painter().rect_filled(cell, 6.0, fill);
+                        let galley = ui.painter().layout_no_wrap(
+                            label.as_ref().to_owned(),
+                            font.clone(),
+                            fg,
+                        );
+                        ui.painter()
+                            .galley(cell.center() - galley.size() * 0.5, galley, fg);
+                    }
+                });
+            };
+            if fit_row {
+                let inner = (avail - pad * 2.0 - gap * items.len().saturating_sub(1) as f32).max(1.0);
+                let eq = inner / items.len().max(1) as f32;
+                let max_needed = widths.iter().copied().fold(0.0_f32, f32::max);
+                draw(ui, (eq >= max_needed).then_some(eq));
+            } else {
+                egui::ScrollArea::horizontal()
+                    .id_salt(key)
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| draw(ui, None));
+            }
+        });
     ui.data_mut(|d| d.insert_temp(key, index));
     items[index].0
 }

@@ -504,6 +504,12 @@ fn cli_opencode_render_smoke() {
 }
 
 #[test]
+#[ignore = "Uses the authenticated Antigravity CLI and a real local Remotion runtime"]
+fn cli_antigravity_render_smoke() {
+    cli_render_smoke(Provider::Antigravity);
+}
+
+#[test]
 fn cli_protocols_recover_structured_output_sessions_events_and_usage() {
     let source = serde_json::json!({"source":"export default () => null"}).to_string();
     let codex = [
@@ -535,6 +541,48 @@ fn cli_protocols_recover_structured_output_sessions_events_and_usage() {
             .session
             .as_deref(),
         Some("ses_123")
+    );
+    let antigravity = serde_json::json!({
+        "conversation_id": "agy-123",
+        "status": "SUCCESS",
+        "response": "Human description",
+        "structured_output": {"source": "export default () => null"},
+        "usage": {"input_tokens": 9, "output_tokens": 4}
+    })
+    .to_string();
+    let reply = provider::parse_events(&antigravity).unwrap();
+    assert!(provider::parse_source(&reply.text).is_ok());
+    assert_eq!(reply.session.as_deref(), Some("agy-123"));
+    assert_eq!(reply.usage.unwrap()["input_tokens"], 9);
+    let antigravity_fallback = serde_json::json!({
+        "conversation_id": "agy-456",
+        "status": "SUCCESS",
+        "response": source
+    })
+    .to_string();
+    let reply = provider::parse_events(&antigravity_fallback).unwrap();
+    assert!(provider::parse_source(&reply.text).is_ok());
+    assert_eq!(reply.session.as_deref(), Some("agy-456"));
+    assert!(
+        provider::parse_events(
+            r#"{"status":"ERROR","error":{"message":"Antigravity quota exhausted"}}"#
+        )
+        .unwrap_err()
+        .contains("Antigravity quota exhausted")
+    );
+    let agy_stream_error = serde_json::json!({
+        "event": "result",
+        "result": {
+            "conversation_id": "agy-789",
+            "status": "ERROR",
+            "error": "stream input content block type \"image\" is not supported"
+        }
+    })
+    .to_string();
+    assert!(
+        provider::parse_events(&agy_stream_error)
+            .unwrap_err()
+            .contains("not supported")
     );
     assert!(
         provider::parse_events(r#"{"type":"turn.failed","error":{"message":"Quota exhausted"}}"#)

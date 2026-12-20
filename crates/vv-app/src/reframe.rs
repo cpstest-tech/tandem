@@ -189,8 +189,7 @@ impl VenturiApp {
                     },
                 );
             }
-            ui.weak(t!("reframe.local_note"));
-            if ui.button(t!("reframe.analyse")).clicked() {
+            if crate::ui_kit::primary_button_tall(ui, t!("reframe.analyse"), true).clicked() {
                 self.start_reframe_job(&subject);
             }
             return;
@@ -238,15 +237,7 @@ impl VenturiApp {
                     self.preview_reframe(&subject, clip_key, &analysis);
                 }
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(t!("reframe.apply")).color(theme::ON_ACCENT),
-                            )
-                            .fill(theme::ACCENT_FILL),
-                        )
-                        .clicked()
-                    {
+                    if crate::ui_kit::primary_button(ui, t!("reframe.apply"), true).clicked() {
                         self.reframe.preview = None;
                     }
                     if ui.button(t!("reframe.discard")).clicked() {
@@ -352,60 +343,78 @@ impl VenturiApp {
     fn show_reframe_settings(&mut self, ui: &mut egui::Ui) {
         let mut config = self.settings.shorts.reframe.clone();
         let mut changed = false;
-        changed |= percent_row(ui, &t!("reframe.follow"), &mut config.follow, 0.0..=1.0);
-        changed |= percent_row(
-            ui,
-            &t!("reframe.dead_zone"),
-            &mut config.dead_zone,
-            reframe::DEAD_ZONE,
-        );
-        changed |= percent_row(
-            ui,
-            &t!("reframe.min_zoom"),
-            &mut config.min_zoom,
-            reframe::MIN_ZOOM,
-        );
-        let row = param_row(ui, &t!("reframe.margin"), None, |ui| {
-            slider_field(ui, &mut config.margin, reframe::MARGIN, 0.02, 1)
-        });
-        changed |= row.changed;
-        changed |= param_row(ui, &t!("reframe.placement"), None, |ui| {
-            let mut changed = false;
-            for (value, text) in [
-                (Placement::UpperThird, t!("reframe.upper_third")),
-                (Placement::Center, t!("reframe.center")),
-            ] {
-                if ui
-                    .selectable_label(config.placement == value, text.as_ref())
-                    .clicked()
-                    && config.placement != value
-                {
-                    config.placement = value;
-                    changed = true;
-                }
+        crate::ui_kit::inset_card(ui, theme::SPACE_3, |ui| {
+            ui.spacing_mut().item_spacing.y = theme::SPACE_2;
+            ui.label(
+                egui::RichText::new(t!("reframe.placement"))
+                    .size(theme::FONT_BODY)
+                    .color(theme::TEXT_SECONDARY),
+            );
+            let l_top = t!("reframe.upper_third");
+            let l_center = t!("reframe.center");
+            let items = [
+                (Placement::UpperThird, l_top.as_ref()),
+                (Placement::Center, l_center.as_ref()),
+            ];
+            if crate::ui_kit::segmented_control(ui, "reframe_placement", &items, &mut config.placement)
+            {
+                changed = true;
             }
-            changed
-        })
-        .changed;
-        changed |= ui
-            .checkbox(&mut config.follow_speaker, t!("reframe.follow_speaker"))
-            .on_hover_text(t!("reframe.follow_speaker_hint"))
-            .changed();
-        let mut step = config.step as f32;
-        let row = param_row(ui, &t!("reframe.step"), None, |ui| {
-            slider_field(
-                ui,
-                &mut step,
-                *reframe::STEP.start() as f32..=*reframe::STEP.end() as f32,
-                0.2,
-                0,
-            )
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(t!("reframe.follow_speaker"))
+                        .size(theme::FONT_BODY)
+                        .color(theme::TEXT_PRIMARY),
+                )
+                .on_hover_text(t!("reframe.follow_speaker_hint"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::ui_kit::toggle_switch(ui, &mut config.follow_speaker).changed() {
+                        changed = true;
+                    }
+                });
+            });
         });
-        if row.changed {
-            // A new step is a new analysis: the preview cannot follow it.
-            config.step = step.round() as u32;
-        }
-        ui.weak(t!("reframe.step_hint"));
+        ui.add_space(theme::SPACE_2);
+        crate::ui_kit::collapsible_section(
+            ui,
+            "reframe_advanced",
+            &t!("reframe.advanced"),
+            None,
+            false,
+            |ui| {
+                changed |= percent_row(ui, &t!("reframe.follow"), &mut config.follow, 0.0..=1.0);
+                changed |= percent_row(
+                    ui,
+                    &t!("reframe.dead_zone"),
+                    &mut config.dead_zone,
+                    reframe::DEAD_ZONE,
+                );
+                changed |= percent_row(
+                    ui,
+                    &t!("reframe.min_zoom"),
+                    &mut config.min_zoom,
+                    reframe::MIN_ZOOM,
+                );
+                let row = param_row(ui, &t!("reframe.margin"), None, |ui| {
+                    slider_field(ui, &mut config.margin, reframe::MARGIN, 0.02, 1)
+                });
+                changed |= row.changed;
+                let mut step = config.step as f32;
+                let row = param_row(ui, &t!("reframe.step"), None, |ui| {
+                    slider_field(
+                        ui,
+                        &mut step,
+                        *reframe::STEP.start() as f32..=*reframe::STEP.end() as f32,
+                        0.2,
+                        0,
+                    )
+                });
+                if row.changed {
+                    config.step = step.round() as u32;
+                }
+                ui.weak(t!("reframe.step_hint"));
+            },
+        );
         self.reframe.dirty |= changed;
         self.settings.shorts.reframe = config;
     }

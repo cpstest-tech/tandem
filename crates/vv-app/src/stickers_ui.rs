@@ -618,23 +618,14 @@ fn animated_state(state: &mut StickerState, sticker: &Sticker) -> Download {
     }
 }
 
-/// A circle with an arrow down in the corner of a sticker to download.
 fn paint_download_badge(painter: &egui::Painter, rect: egui::Rect) {
     let c = rect.right_bottom() - egui::vec2(12.0, 12.0);
     painter.circle_filled(c, 8.5, egui::Color32::from_black_alpha(190));
-    let stroke = egui::Stroke::new(1.6, egui::Color32::WHITE);
-    painter.line_segment(
-        [c + egui::vec2(0.0, -4.0), c + egui::vec2(0.0, 3.0)],
-        stroke,
-    );
-    painter.line_segment(
-        [c + egui::vec2(-3.0, 0.0), c + egui::vec2(0.0, 3.5)],
-        stroke,
-    );
-    painter.line_segment([c + egui::vec2(3.0, 0.0), c + egui::vec2(0.0, 3.5)], stroke);
-    painter.line_segment(
-        [c + egui::vec2(-4.0, 5.5), c + egui::vec2(4.0, 5.5)],
-        stroke,
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(11.0)),
+        crate::iconify::Icon::Download,
+        egui::Color32::WHITE,
     );
 }
 
@@ -643,16 +634,13 @@ fn paint_fetching_badge(ui: &egui::Ui, rect: egui::Rect) {
     let painter = ui.painter();
     painter.circle_filled(c, 8.5, egui::Color32::from_black_alpha(190));
     let t = ui.input(|i| i.time) as f32;
-    let points: Vec<egui::Pos2> = (0..=10)
-        .map(|i| {
-            let a = t * 6.0 + i as f32 * 0.22;
-            c + egui::vec2(a.cos(), a.sin()) * 5.0
-        })
-        .collect();
-    painter.add(egui::Shape::line(
-        points,
-        egui::Stroke::new(1.8, theme::ACCENT),
-    ));
+    crate::iconify::paint_rotated(
+        painter,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(11.0)),
+        crate::iconify::Icon::LoaderCircle,
+        theme::ACCENT,
+        t * 6.0,
+    );
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(16));
 }

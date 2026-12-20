@@ -22,9 +22,9 @@ pub(crate) const HEADER_HEIGHT: f32 = 22.0;
 /// Horizontal step per folder level.
 const FOLDER_INDENT: f32 = 14.0;
 
-const DETAILS_THUMB: egui::Vec2 = egui::vec2(64.0, 36.0);
+const DETAILS_THUMB: egui::Vec2 = egui::vec2(44.0, 28.0);
 /// Grid tiles grow from this width to fill the row.
-const MIN_GRID_TILE_W: f32 = 80.0;
+const MIN_GRID_TILE_W: f32 = 88.0;
 /// Margin of a grid tile around its content, where the selection shows.
 const GRID_TILE_MARGIN: i8 = 4;
 
@@ -80,6 +80,8 @@ pub(crate) enum PoolEvent<I, F, A> {
     ToggleFavorite(I),
     /// The "+" of an item: insert it at the playhead.
     Insert(I),
+    /// A URL submitted from the unified search+link field.
+    DownloadLink(String),
     Action(A),
 }
 
@@ -129,6 +131,8 @@ pub(crate) struct PoolView<'a, I, F, M> {
     pub item_hint: std::borrow::Cow<'a, str>,
     /// Shown instead of the items when there are none.
     pub empty_hint: Option<std::borrow::Cow<'a, str>>,
+    /// Enables the trailing URL download button inside the search field.
+    pub download_enabled: bool,
 }
 
 pub(crate) fn show_pool<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
@@ -148,25 +152,62 @@ pub(crate) fn show_pool<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
         layout,
         item_hint,
         empty_hint,
+        download_enabled,
     } = view;
-    let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-    let search_changed = ui
-        .allocate_ui_with_layout(
-            row,
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                for option in [PoolLayout::Grid, PoolLayout::List, PoolLayout::Details] {
-                    layout_button(ui, layout, option);
-                }
-                search_field(ui, &mut state.search, std::any::type_name::<I>())
+    let is_url = download_enabled && crate::downloader::source::parse(&state.search).is_some();
+    let search_hint = if download_enabled {
+        t!("pool.search_or_link")
+    } else {
+        t!("pool.search")
+    };
+    let trailing = download_enabled.then(|| {
+        (
+            ui_kit::icons::download as ui_kit::IconFn,
+            if is_url {
+                theme::ACCENT_TEXT
+            } else {
+                theme::TEXT_DISABLED
+            },
+            if is_url {
+                t!("downloader.get")
+            } else {
+                t!("downloader.bar_hint")
             },
         )
-        .inner;
+    });
+    let trailing_borrowed = trailing.as_ref().map(|(f, c, s)| (*f, *c, s.as_ref()));
+    let mut search_changed = false;
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_1 as i8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = theme::SPACE_1;
+            let sr = ui_kit::search_field(
+                ui,
+                &mut state.search,
+                ("pool_search", std::any::type_name::<I>()),
+                &search_hint,
+                trailing_borrowed,
+            );
+            search_changed = sr.changed;
+            if (sr.trailing_clicked || (sr.submitted && is_url)) && !state.search.trim().is_empty() {
+                let text = state.search.trim().to_owned();
+                if crate::downloader::source::parse(&text).is_some() {
+                    state.search.clear();
+                }
+                events.push(PoolEvent::DownloadLink(text));
+            }
+            smart_bins_and_layout(ui, state, layout);
+        });
     let layout = *layout;
-    smart_bins(ui, &mut state.search);
-    pool_header(ui, state);
+    if layout == PoolLayout::List {
+        pool_header(ui, state);
+    }
     kinetic_pool_scroll(ui.ctx(), state, kinetic_scroll);
-    let query = state.search.trim().to_string();
+    let query = if is_url {
+        String::new()
+    } else {
+        state.search.trim().to_string()
+    };
     if !query.is_empty() {
         entries.retain(|e| entry_matches(e, &query));
     }
@@ -554,16 +595,17 @@ fn folder_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
         egui::pos2(rect.left() + 8.0, rect.center().y),
         egui::vec2(8.0, 8.0),
     );
-    let points = if expanded {
-        vec![arrow.left_top(), arrow.right_top(), arrow.center_bottom()]
+    let icon = if expanded {
+        crate::iconify::Icon::ChevronDown
     } else {
-        vec![arrow.left_top(), arrow.right_center(), arrow.left_bottom()]
+        crate::iconify::Icon::ChevronRight
     };
-    ui.painter().add(egui::Shape::convex_polygon(
-        points,
+    crate::iconify::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(arrow.center(), egui::Vec2::splat(11.0)),
+        icon,
         color,
-        egui::Stroke::NONE,
-    ));
+    );
     paint_folder_icon(
         ui.painter(),
         egui::Rect::from_min_size(
@@ -796,13 +838,12 @@ fn breadcrumb<I: PoolId, F: PoolId, A>(
 }
 
 fn paint_folder_icon(painter: &egui::Painter, body: egui::Rect, color: egui::Color32) {
-    let tab = egui::vec2(body.width() * 0.4, body.height() * 0.27);
-    painter.rect_filled(
-        egui::Rect::from_min_size(body.left_top() - egui::vec2(0.0, tab.y * 0.67), tab),
-        1.0,
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(body.center(), egui::Vec2::splat(body.width().min(body.height() * 1.4))),
+        crate::iconify::Icon::Folder,
         color,
     );
-    painter.rect_filled(body, body.height() * 0.14, color);
 }
 
 /// Small glyph of what an item is, for the list that has no thumbnails.
@@ -812,59 +853,18 @@ fn paint_kind_icon<I, F>(ui: &mut egui::Ui, entry: &PoolEntry<I, F>) {
     let color = visuals.weak_text_color();
     let painter = ui.painter();
     let meta = &entry.meta;
+    let icon_rect = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(13.0));
     match entry.thumb {
         Thumb::Offline => paint_offline_thumbnail(painter, rect),
         Thumb::Timeline => paint_film_icon(painter, rect, color, visuals.panel_fill),
         _ if !meta.has_video => {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "🔊",
-                egui::FontId::proportional(11.0),
-                color,
-            );
+            crate::iconify::paint(painter, icon_rect, crate::iconify::Icon::AudioLines, color);
         }
         _ if meta.is_image() => {
-            let frame = rect.shrink2(egui::vec2(1.0, 1.0));
-            painter.rect_stroke(
-                frame,
-                1.0,
-                egui::Stroke::new(1.2, color),
-                egui::StrokeKind::Inside,
-            );
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    frame.left_bottom() + egui::vec2(2.0, -2.0),
-                    egui::pos2(frame.left() + 6.0, frame.top() + 4.5),
-                    egui::pos2(frame.left() + 10.0, frame.bottom() - 2.0),
-                ],
-                color,
-                egui::Stroke::NONE,
-            ));
-            painter.circle_filled(
-                egui::pos2(frame.right() - 3.5, frame.top() + 3.5),
-                1.5,
-                color,
-            );
+            crate::iconify::paint(painter, icon_rect, crate::iconify::Icon::Image, color);
         }
         _ => {
-            let frame = rect.shrink2(egui::vec2(1.0, 1.0));
-            painter.rect_stroke(
-                frame,
-                2.0,
-                egui::Stroke::new(1.2, color),
-                egui::StrokeKind::Inside,
-            );
-            let c = frame.center();
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    egui::pos2(c.x - 2.0, c.y - 3.0),
-                    egui::pos2(c.x + 3.0, c.y),
-                    egui::pos2(c.x - 2.0, c.y + 3.0),
-                ],
-                color,
-                egui::Stroke::NONE,
-            ));
+            crate::iconify::paint(painter, icon_rect, crate::iconify::Icon::Video, color);
         }
     }
 }
@@ -889,35 +889,77 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
     let name_col_right = state.name_col_right;
     let grid_thumb = state.grid_thumb;
     let target = RenameTarget::Item(id.clone());
-    let renaming = state.renaming.as_mut().filter(|r| r.target == target);
+    let mut renaming = state.renaming.as_mut().filter(|r| r.target == target);
     let is_renaming = renaming.is_some();
     let mut rename_done = None;
     let mut label_rect = egui::Rect::NOTHING;
-    let name = |ui: &mut egui::Ui| match renaming {
+    let mut name = |ui: &mut egui::Ui, renaming: &mut Option<&mut Rename<I, F>>| match renaming.as_mut() {
         Some(rename) => rename_done = rename_field(ui, rename),
         None => label_rect = ui.add(egui::Label::new(&entry.name).truncate()).rect,
     };
     let rect = match layout {
         PoolLayout::Details => indented(ui, depth, |ui| {
-            ui.group(|ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let _ = paint_thumb(ui, &entry.thumb, meta, DETAILS_THUMB);
-                    let name_right = name_col_right.min(ui.max_rect().right() - DURATION_COL_W);
-                    let name_w = name_width(ui, entry, name_right);
-                    ui.vertical(|ui| {
-                        ui.set_width(name_w);
-                        name(ui);
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(meta_line(entry)).small())
+            let selected = state.selected.contains(id);
+            let frame_resp = egui::Frame::new()
+                .fill(if selected {
+                    theme::ACCENT_SOFT
+                } else {
+                    egui::Color32::TRANSPARENT
+                })
+                .stroke(if selected {
+                    egui::Stroke::new(1.0, theme::ACCENT_BORDER)
+                } else {
+                    egui::Stroke::NONE
+                })
+                .corner_radius(theme::control_radius())
+                .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, 6))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.set_min_height(36.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                        let _ = paint_thumb(ui, &entry.thumb, meta, DETAILS_THUMB);
+                        let dur_w = 42.0;
+                        let text_w = (ui.available_width() - dur_w - theme::SPACE_2).max(24.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.set_width(text_w);
+                            match renaming {
+                                Some(rename) => rename_done = rename_field(ui, rename),
+                                None => {
+                                    label_rect = ui
+                                        .add(
+                                            egui::Label::new(
+                                                egui::RichText::new(&entry.name)
+                                                    .size(theme::FONT_BODY)
+                                                    .color(theme::TEXT_PRIMARY),
+                                            )
+                                            .truncate(),
+                                        )
+                                        .rect;
+                                }
+                            }
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(compact_meta_line(entry))
+                                        .size(theme::FONT_SMALL)
+                                        .color(theme::TEXT_DISABLED),
+                                )
                                 .truncate(),
-                        );
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.set_min_width(dur_w);
+                            ui.label(
+                                egui::RichText::new(duration_text(meta))
+                                    .size(theme::FONT_SMALL)
+                                    .color(theme::TEXT_SECONDARY),
+                            );
+                            proxy_badge(ui, entry.proxy);
+                        });
                     });
-                    duration_column(ui, entry, name_right);
                 });
-            })
-            .response
-            .rect
+            frame_resp.response.rect
         }),
         PoolLayout::List => indented(ui, depth, |ui| {
             egui::Frame::NONE
@@ -933,7 +975,7 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
                                 ui.set_width(name_w);
-                                name(ui);
+                                name(ui, &mut renaming);
                             },
                         );
                         duration_column(ui, entry, name_right);
@@ -950,7 +992,7 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
                     ui.vertical(|ui| {
                         let thumb_rect = paint_thumb(ui, &entry.thumb, meta, grid_thumb);
                         paint_tile_tags(ui, thumb_rect, entry);
-                        name(ui);
+                        name(ui, &mut renaming);
                     });
                 })
                 .response
@@ -985,8 +1027,15 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
         state.reveal = None;
         ui.scroll_to_rect(rect, Some(egui::Align::Center));
     }
-    if state.selected.contains(id) {
-        paint_selected(ui, rect, 4.0);
+    if state.selected.contains(id) && layout != PoolLayout::Details {
+        paint_selected(ui, rect, theme::RADIUS_CONTROL);
+    } else if layout == PoolLayout::Details
+        && !state.selected.contains(id)
+        && ui.rect_contains_pointer(rect)
+        && !resp.dragged()
+    {
+        ui.painter()
+            .rect_filled(rect, theme::RADIUS_CONTROL, egui::Color32::from_white_alpha(8));
     }
     if let Some(actions) = entry.hover
         && !is_renaming
@@ -1146,14 +1195,14 @@ fn layout_button(ui: &mut egui::Ui, current: &mut PoolLayout, layout: PoolLayout
 }
 
 fn paint_selected(ui: &egui::Ui, rect: egui::Rect, rounding: f32) {
+    ui.painter()
+        .rect_filled(rect, rounding, theme::ACCENT_SOFT);
     ui.painter().rect_stroke(
         rect,
         rounding,
-        egui::Stroke::new(2.0, egui::Color32::WHITE),
+        egui::Stroke::new(1.0, theme::ACCENT_BORDER),
         egui::StrokeKind::Inside,
     );
-    ui.painter()
-        .rect_filled(rect, rounding, egui::Color32::from_white_alpha(18));
 }
 
 fn paint_thumb(
@@ -1166,9 +1215,11 @@ fn paint_thumb(
     if let Thumb::Texture(texture) = thumb {
         let tex_size = texture.size_vec2();
         let scale = (thumb_size.x / tex_size.x).min(thumb_size.y / tex_size.y);
-        ui.painter().rect_filled(rect, 2.0, egui::Color32::BLACK);
+        ui.painter()
+            .rect_filled(rect, theme::RADIUS_TAG, theme::BG_INSET);
         egui::Image::new(texture)
             .fit_to_exact_size(tex_size * scale)
+            .corner_radius(theme::RADIUS_TAG)
             .paint_at(
                 ui,
                 egui::Rect::from_center_size(rect.center(), tex_size * scale),
@@ -1176,22 +1227,23 @@ fn paint_thumb(
         return rect;
     }
     ui.painter()
-        .rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
+        .rect_filled(rect, theme::RADIUS_TAG, theme::BG_INSET);
     match thumb {
         Thumb::Offline => paint_offline_thumbnail(ui.painter(), rect),
         Thumb::Timeline => paint_film_icon(
             ui.painter(),
             rect,
-            ui.visuals().weak_text_color(),
-            ui.visuals().extreme_bg_color,
+            theme::TEXT_SECONDARY,
+            theme::BG_INSET,
         ),
         _ if !meta.has_video => {
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "🔊",
-                egui::FontId::proportional(thumb_size.y / 2.0),
-                ui.visuals().weak_text_color(),
+            ui_kit::icons::wave(
+                ui.painter(),
+                egui::Rect::from_center_size(
+                    rect.center(),
+                    egui::Vec2::splat((thumb_size.y * 0.56).clamp(12.0, 20.0)),
+                ),
+                theme::TEXT_SECONDARY,
             );
         }
         _ => {}
@@ -1267,36 +1319,125 @@ fn paint_tile_tags<I, F>(ui: &egui::Ui, rect: egui::Rect, entry: &PoolEntry<I, F
     if entry.added {
         tag(
             t!("ribbon.added").into_owned(),
-            egui::Align2::LEFT_TOP,
-            rect.left_top() + egui::vec2(4.0, 4.0),
+            egui::Align2::LEFT_BOTTOM,
+            rect.left_bottom() + egui::vec2(4.0, -4.0),
         );
     }
 }
 
-fn meta_line<I, F>(entry: &PoolEntry<I, F>) -> std::borrow::Cow<'static, str> {
+fn compact_meta_line<I, F>(entry: &PoolEntry<I, F>) -> String {
     let meta = &entry.meta;
     if meta.is_image() {
-        t!("pool.meta_image", width = meta.width, height = meta.height)
+        format!("{}×{}", meta.width, meta.height)
     } else if meta.has_video {
-        format!(
-            "{}x{} · {:.2}fps · {}",
-            meta.width,
-            meta.height,
-            meta.fps.as_f64(),
-            if meta.has_audio {
-                t!("pool.audio")
-            } else {
-                t!("pool.muted")
-            }
-        )
-        .into()
+        let fps = meta.fps.as_f64();
+        let fps_str = if (fps - fps.round()).abs() < 0.05 {
+            format!("{:.0} fps", fps.round())
+        } else {
+            format!("{fps:.2} fps")
+        };
+        format!("{}×{} · {fps_str}", meta.width, meta.height)
+    } else if meta.sample_rate > 0 {
+        format!("Audio · {:.1} kHz", meta.sample_rate as f64 / 1000.0)
     } else {
-        t!(
-            "pool.meta_audio",
-            rate = meta.sample_rate,
-            channels = meta.channels
-        )
+        "Audio".to_owned()
     }
+}
+
+/// Single non-wrapping row of short filter chips + overflow filter/sort menu + layout toggles.
+fn smart_bins_and_layout<I: PoolId, F: PoolId>(
+    ui: &mut egui::Ui,
+    state: &mut PoolState<I, F>,
+    layout: &mut PoolLayout,
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::SPACE_1;
+        let bins = [
+            ("", t!("pool.bin_all")),
+            ("type:video", t!("pool.bin_video")),
+            ("type:audio", t!("pool.bin_audio")),
+            ("is:used", t!("pool.bin_used")),
+        ];
+        for (query, label) in bins {
+            let on = state.search.trim() == query;
+            let font = egui::FontId::proportional(theme::FONT_SMALL);
+            let fg = if on {
+                theme::TEXT_PRIMARY
+            } else {
+                theme::TEXT_SECONDARY
+            };
+            let galley = ui.painter().layout_no_wrap(label.into_owned(), font, fg);
+            let size = egui::vec2(galley.size().x + 14.0, 22.0);
+            let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            if on {
+                ui.painter()
+                    .rect_filled(rect, 6.0, theme::BG_RAISED);
+            } else if resp.hovered() {
+                ui.painter()
+                    .rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
+            }
+            ui.painter()
+                .galley(rect.center() - galley.size() * 0.5, galley, fg);
+            if resp.on_hover_text(t!("pool.bin_hint")).clicked() {
+                state.search = query.to_string();
+            }
+        }
+        let extra_active = matches!(state.search.trim(), "type:image" | "is:unused" | "is:fav");
+        let (frect, fresp) = ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::click());
+        let fresp = fresp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if extra_active {
+            ui.painter()
+                .rect_filled(frect, 6.0, theme::ACCENT_SOFT);
+        } else if fresp.hovered() {
+            ui.painter()
+                .rect_filled(frect, 6.0, theme::BG_RAISED_HOVER);
+        }
+        ui_kit::icons::filter(
+            ui.painter(),
+            egui::Rect::from_center_size(frect.center(), egui::Vec2::splat(12.0)),
+            if extra_active {
+                theme::ACCENT_TEXT
+            } else {
+                theme::TEXT_SECONDARY
+            },
+        );
+        egui::Popup::menu(&fresp).show(|ui| {
+            ui.set_min_width(140.0);
+            for (q, lbl) in [
+                ("type:image", t!("pool.bin_images")),
+                ("is:unused", t!("pool.bin_unused")),
+                ("is:fav", t!("pool.bin_favorites")),
+            ] {
+                if ui.radio(state.search.trim() == q, lbl).clicked() {
+                    state.search = q.to_string();
+                    ui.close();
+                }
+            }
+            ui.separator();
+            for (key, lbl) in [
+                (media_pool::SortKey::Name, t!("pool.name")),
+                (media_pool::SortKey::Duration, t!("pool.duration")),
+            ] {
+                if ui.radio(state.sort.key == key, lbl).clicked() {
+                    state.toggle_sort(key);
+                    ui.close();
+                }
+            }
+        });
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for option in [PoolLayout::Grid, PoolLayout::List, PoolLayout::Details] {
+                layout_button(ui, layout, option);
+            }
+        });
+    });
+}
+
+#[allow(dead_code)]
+fn meta_line<I, F>(entry: &PoolEntry<I, F>) -> std::borrow::Cow<'static, str> {
+    compact_meta_line(entry).into()
 }
 
 fn proxy_badge(ui: &mut egui::Ui, proxy: Option<proxy_worker::ProxyState>) {
@@ -1363,28 +1504,20 @@ fn pool_header<I: PoolId, F: PoolId>(ui: &mut egui::Ui, state: &mut PoolState<I,
             text_color,
         );
         if active {
-            // Small triangle drawn by hand instead of a character: the ones
-            // in system fonts are tall and pointy, this one is squashed.
-            let c = egui::pos2(cell.right() - 10.0, cell.center().y);
-            let (w, h) = (4.5, 2.5);
-            let points = if sort.ascending {
-                vec![
-                    egui::pos2(c.x - w, c.y + h),
-                    egui::pos2(c.x + w, c.y + h),
-                    egui::pos2(c.x, c.y - h),
-                ]
+            let icon = if sort.ascending {
+                crate::iconify::Icon::ChevronUp
             } else {
-                vec![
-                    egui::pos2(c.x - w, c.y - h),
-                    egui::pos2(c.x + w, c.y - h),
-                    egui::pos2(c.x, c.y + h),
-                ]
+                crate::iconify::Icon::ChevronDown
             };
-            ui.painter().add(egui::Shape::convex_polygon(
-                points,
+            crate::iconify::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(
+                    egui::pos2(cell.right() - 10.0, cell.center().y),
+                    egui::Vec2::splat(11.0),
+                ),
+                icon,
                 text_color,
-                egui::Stroke::NONE,
-            ));
+            );
         }
         if resp.clicked() {
             state.toggle_sort(key);
@@ -1516,31 +1649,6 @@ pub(crate) fn entry_matches<I, F>(entry: &PoolEntry<I, F>, query: &str) -> bool 
     })
 }
 
-/// Ready-made searches: one click shows only that kind of media.
-fn smart_bins(ui: &mut egui::Ui, search: &mut String) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let bins = [
-            ("", t!("pool.bin_all")),
-            ("type:video", t!("pool.bin_video")),
-            ("type:audio", t!("pool.bin_audio")),
-            ("type:image", t!("pool.bin_images")),
-            ("is:unused", t!("pool.bin_unused")),
-            ("is:fav", t!("pool.bin_favorites")),
-        ];
-        for (query, label) in bins {
-            let on = search.trim() == query;
-            if ui
-                .selectable_label(on, egui::RichText::new(label).small())
-                .on_hover_text(t!("pool.bin_hint"))
-                .clicked()
-            {
-                *search = query.to_string();
-            }
-        }
-    });
-}
-
 pub(crate) fn search_field(ui: &mut egui::Ui, search: &mut String, salt: &str) -> bool {
     let before = search.clone();
     // Right to left: the text field takes what the button leaves, margins
@@ -1616,74 +1724,29 @@ fn indented<R>(ui: &mut egui::Ui, depth: usize, add: impl FnOnce(&mut egui::Ui) 
     .inner
 }
 
-/// Thumbnail of a timeline in the pool: a film strip.
 fn paint_film_icon(
     painter: &egui::Painter,
     rect: egui::Rect,
     color: egui::Color32,
-    hole_color: egui::Color32,
+    _hole_color: egui::Color32,
 ) {
-    // Drawn for a 64x36 thumbnail, scaled to `rect`.
-    let s = rect.height() / 36.0;
-    let film = egui::Rect::from_center_size(rect.center(), egui::vec2(44.0, 28.0) * s);
-    painter.rect_filled(film, 2.0 * s, color);
-    let holes = if s < 0.5 { 4 } else { 6 };
-    let step = film.width() / holes as f32;
-    for i in 0..holes {
-        let x = film.left() + step * (i as f32 + 0.5);
-        for y in [film.top() + 3.5 * s, film.bottom() - 3.5 * s] {
-            painter.rect_filled(
-                egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(4.0, 3.0) * s),
-                0.5,
-                hole_color,
-            );
-        }
-    }
-    let frames = film.shrink2(egui::vec2(3.0, 8.0) * s);
-    let gap = 3.0 * s;
-    let frame_w = (frames.width() - gap) / 2.0;
-    for i in 0..2 {
-        let left = frames.left() + i as f32 * (frame_w + gap);
-        painter.rect_filled(
-            egui::Rect::from_min_size(
-                egui::pos2(left, frames.top()),
-                egui::vec2(frame_w, frames.height()),
-            ),
-            1.0,
-            hole_color,
-        );
-    }
+    let side = rect.height().min(rect.width()).max(12.0);
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side * 0.85)),
+        crate::iconify::Icon::Film,
+        color,
+    );
 }
 
-/// Thumbnail of a media whose file is missing.
 fn paint_offline_thumbnail(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, 2.0, egui::Color32::BLACK);
-    // Drawn for a 64x36 thumbnail, scaled to `rect`.
-    let s = rect.height() / 36.0;
-    let c = rect.center();
-    let (half_w, h) = (12.0 * s, 21.0 * s);
-    let (top, bottom) = (c.y - h / 2.0, c.y + h / 2.0);
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            egui::pos2(c.x, top),
-            egui::pos2(c.x + half_w, bottom),
-            egui::pos2(c.x - half_w, bottom),
-        ],
+    let side = rect.height().min(rect.width()) * 0.72;
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side)),
+        crate::iconify::Icon::TriangleAlert,
         crate::theme::ERROR,
-        egui::Stroke::NONE,
-    ));
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::pos2(c.x - 1.25 * s, top + 7.0 * s),
-            egui::pos2(c.x + 1.25 * s, bottom - 6.0 * s),
-        ),
-        1.0,
-        egui::Color32::BLACK,
-    );
-    painter.circle_filled(
-        egui::pos2(c.x, bottom - 3.0 * s),
-        1.4 * s,
-        egui::Color32::BLACK,
     );
 }
 

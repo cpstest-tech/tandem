@@ -276,44 +276,18 @@ fn paint_zone(painter: &Painter, r: Rect, zone: &Zone, u: f32) {
 
 /// The platform's mark in a 16-point square; false for an unknown id.
 pub(crate) fn paint_icon(painter: &Painter, c: Pos2, id: &str, color: Color32) -> bool {
-    let stroke = Stroke::new(theme::ICON_STROKE, color);
-    match id {
-        "tiktok" => {
-            let stem = c + vec2(1.0, 0.0);
-            painter.circle_stroke(c + vec2(-2.2, 3.6), 2.6, stroke);
-            painter.line_segment([stem + vec2(-0.6, 3.6), stem + vec2(-0.6, -6.5)], stroke);
-            painter.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
-                [
-                    stem + vec2(-0.6, -6.5),
-                    stem + vec2(0.6, -2.6),
-                    stem + vec2(5.0, -2.4),
-                ],
-                false,
-                Color32::TRANSPARENT,
-                stroke,
-            ));
-        }
-        "reels" => {
-            let body = Rect::from_center_size(c, vec2(13.0, 13.0));
-            painter.rect_stroke(body, 4.0, stroke, egui::StrokeKind::Inside);
-            painter.circle_stroke(c, 3.0, stroke);
-            painter.circle_filled(c + vec2(3.6, -3.6), 0.9, color);
-        }
-        "shorts" => {
-            let body = Rect::from_center_size(c, vec2(15.0, 11.0));
-            painter.rect_stroke(body, 3.5, stroke, egui::StrokeKind::Inside);
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    c + vec2(-2.0, -3.0),
-                    c + vec2(3.2, 0.0),
-                    c + vec2(-2.0, 3.0),
-                ],
-                color,
-                Stroke::NONE,
-            ));
-        }
+    let icon = match id {
+        "tiktok" => crate::iconify::Icon::BrandTiktok,
+        "reels" => crate::iconify::Icon::BrandInstagram,
+        "shorts" => crate::iconify::Icon::BrandYoutube,
         _ => return false,
-    }
+    };
+    crate::iconify::paint(
+        painter,
+        Rect::from_center_size(c, egui::Vec2::splat(16.0)),
+        icon,
+        color,
+    );
     true
 }
 

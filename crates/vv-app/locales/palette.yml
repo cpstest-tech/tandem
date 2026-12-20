@@ -1,8 +1,23 @@
 _version: 2
 
 palette.hint:
-  en: "Type a command…"
-  it: "Scrivi un comando…"
+  en: "Search actions, panels, AI, settings…"
+  it: "Cerca azioni, pannelli, AI, impostazioni…"
 palette.none:
   en: "No command matches."
   it: "Nessun comando corrisponde."
+palette.cat_panel:
+  en: "Panel"
+  it: "Pannello"
+palette.cat_ai:
+  en: "AI"
+  it: "AI"
+palette.cat_timeline:
+  en: "Timeline"
+  it: "Timeline"
+palette.cat_action:
+  en: "Action"
+  it: "Azione"
+palette.cat_settings:
+  en: "Settings"
+  it: "Impostazioni"

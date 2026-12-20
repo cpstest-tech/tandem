@@ -1,80 +1,106 @@
-//! Single source of the interface look: colours, type, spacing, radii and
-//! shadows. Values come from section 2 of `docs/design-spec.md`; new UI must
-//! use these tokens only.
+//! Single source of the interface look (Creator Flow): colours, type, spacing,
+//! radii and shadows. New UI must use these tokens only.
 
-// Tokens of the spec not used by any widget yet.
+// Tokens reserved for upcoming phases.
 #![allow(dead_code)]
 
 use egui::{Color32, CornerRadius, FontId, Shadow, Stroke, TextStyle};
 
+const fn rgba_unmul(r: u8, g: u8, b: u8, a: u8) -> Color32 {
+    let sr = ((r as u16 * a as u16 + 127) / 255) as u8;
+    let sg = ((g as u16 * a as u16 + 127) / 255) as u8;
+    let sb = ((b as u16 * a as u16 + 127) / 255) as u8;
+    Color32::from_rgba_premultiplied(sr, sg, sb, a)
+}
+
 // Surfaces.
-pub(crate) const BG_WINDOW: Color32 = Color32::from_rgb(0x10, 0x10, 0x10);
-pub(crate) const BG_PANEL: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1c);
-pub(crate) const BG_INSET: Color32 = Color32::from_rgb(0x17, 0x17, 0x17);
-/// Alternate row of the track area (one step between window and inset).
-pub(crate) const BG_INSET_ALT: Color32 = Color32::from_rgb(0x13, 0x13, 0x13);
-pub(crate) const BG_RAISED: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
-pub(crate) const BG_RAISED_HOVER: Color32 = Color32::from_rgb(0x34, 0x34, 0x34);
-pub(crate) const BG_SELECTED: Color32 = Color32::from_rgb(0x38, 0x38, 0x38);
-pub(crate) const BG_MENU: Color32 = Color32::from_rgb(0x26, 0x26, 0x26);
-pub(crate) const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x2c);
+pub(crate) const BG_WINDOW: Color32 = Color32::from_rgb(11, 13, 17);
+pub(crate) const BG_PANEL: Color32 = Color32::from_rgb(19, 22, 28);
+pub(crate) const BG_INSET: Color32 = Color32::from_rgb(8, 10, 13);
+pub(crate) const BG_INSET_ALT: Color32 = Color32::from_rgb(14, 17, 22);
+pub(crate) const BG_RAISED: Color32 = Color32::from_rgb(27, 32, 41);
+pub(crate) const BG_RAISED_HOVER: Color32 = Color32::from_rgb(36, 42, 54);
+pub(crate) const BG_SELECTED: Color32 = Color32::from_rgb(43, 50, 64);
+pub(crate) const BG_MENU: Color32 = Color32::from_rgb(25, 29, 37);
+pub(crate) const BORDER_SUBTLE: Color32 = rgba_unmul(255, 255, 255, 19);
+pub(crate) const BORDER_STRONG: Color32 = rgba_unmul(255, 255, 255, 36);
+pub(crate) const MODAL_SCRIM: Color32 = rgba_unmul(4, 6, 10, 175);
 
 // Text.
-pub(crate) const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xf0, 0xf0, 0xf0);
-pub(crate) const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x9a);
-pub(crate) const TEXT_DISABLED: Color32 = Color32::from_rgb(0x5c, 0x5c, 0x5c);
+pub(crate) const TEXT_PRIMARY: Color32 = Color32::from_rgb(241, 245, 249);
+pub(crate) const TEXT_SECONDARY: Color32 = Color32::from_rgb(148, 163, 184);
+pub(crate) const TEXT_DISABLED: Color32 = Color32::from_rgb(100, 116, 139);
 
 // Accent (cyan): active state, selection, primary action.
-pub(crate) const ACCENT: Color32 = Color32::from_rgb(0x1f, 0xc8, 0xd6);
-/// Accent darkened enough to carry light text on top of it.
-pub(crate) const ACCENT_FILL: Color32 = Color32::from_rgb(0x0f, 0x7c, 0x86);
-/// Translucent accent for box selections.
-pub(crate) const ACCENT_TRANSLUCENT: Color32 = Color32::from_rgba_premultiplied(5, 31, 34, 40);
-/// Text on a solid accent button.
-pub(crate) const ON_ACCENT: Color32 = Color32::WHITE;
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(34, 211, 238);
+pub(crate) const ACCENT_HOVER: Color32 = Color32::from_rgb(76, 224, 245);
+pub(crate) const ACCENT_TEXT: Color32 = Color32::from_rgb(103, 232, 249);
+pub(crate) const ACCENT_SOFT: Color32 = rgba_unmul(34, 211, 238, 33);
+pub(crate) const ACCENT_BORDER: Color32 = rgba_unmul(34, 211, 238, 96);
+/// Kept for legacy call sites paired with `ON_ACCENT` (WCAG >11:1 dark text).
+pub(crate) const ACCENT_FILL: Color32 = ACCENT;
+pub(crate) const ACCENT_TRANSLUCENT: Color32 = ACCENT_SOFT;
+pub(crate) const ON_ACCENT: Color32 = Color32::from_rgb(4, 19, 23);
 
 // Timeline clips.
-pub(crate) const CLIP_VIDEO: Color32 = Color32::from_rgb(0x0f, 0x6e, 0x73);
-pub(crate) const CLIP_TEXT: Color32 = Color32::from_rgb(0xb5, 0x50, 0x3f);
-pub(crate) const CLIP_AUDIO_FX: Color32 = Color32::from_rgb(0x2e, 0x4f, 0x87);
-pub(crate) const CLIP_AUDIO_MUSIC: Color32 = Color32::from_rgb(0x12, 0x3c, 0x6e);
-/// Not in the spec: effects/adjustment clips.
-pub(crate) const CLIP_EFFECT: Color32 = Color32::from_rgb(0x5a, 0x4f, 0xa8);
-pub(crate) const CLIP_SELECTED: Color32 = Color32::WHITE;
+pub(crate) const CLIP_VIDEO: Color32 = Color32::from_rgb(14, 90, 102);
+pub(crate) const CLIP_AUDIO_MUSIC: Color32 = Color32::from_rgb(30, 58, 109);
+pub(crate) const CLIP_AUDIO_FX: Color32 = Color32::from_rgb(40, 74, 135);
+pub(crate) const CLIP_TEXT: Color32 = Color32::from_rgb(128, 59, 47);
+pub(crate) const CLIP_EFFECT: Color32 = Color32::from_rgb(76, 66, 143);
+pub(crate) const CLIP_SELECTED: Color32 = Color32::from_rgb(248, 250, 252);
 
 // Status.
-pub(crate) const FAVORITE: Color32 = Color32::from_rgb(0xff, 0xc4, 0x00);
-/// Errors: media offline, audio clipping.
-pub(crate) const ERROR: Color32 = Color32::from_rgb(230, 70, 70);
-pub(crate) const WARNING: Color32 = Color32::from_rgb(230, 200, 50);
-pub(crate) const SUCCESS: Color32 = Color32::from_rgb(60, 200, 90);
-pub(crate) const PLAYHEAD: Color32 = Color32::WHITE;
+pub(crate) const FAVORITE: Color32 = Color32::from_rgb(251, 191, 36);
+pub(crate) const SUCCESS: Color32 = Color32::from_rgb(52, 211, 153);
+pub(crate) const SUCCESS_SOFT: Color32 = rgba_unmul(52, 211, 153, 31);
+pub(crate) const WARNING: Color32 = Color32::from_rgb(251, 191, 36);
+pub(crate) const WARNING_SOFT: Color32 = rgba_unmul(251, 191, 36, 31);
+pub(crate) const ERROR: Color32 = Color32::from_rgb(248, 113, 113);
+pub(crate) const ERROR_SOFT: Color32 = rgba_unmul(248, 113, 113, 31);
+/// Solid destructive button fill with white text (WCAG >4.5:1).
+pub(crate) const DESTRUCTIVE: Color32 = Color32::from_rgb(220, 38, 38);
+pub(crate) const DESTRUCTIVE_HOVER: Color32 = Color32::from_rgb(239, 68, 68);
+pub(crate) const ON_DESTRUCTIVE: Color32 = Color32::WHITE;
+pub(crate) const PLAYHEAD: Color32 = Color32::from_rgb(241, 245, 249);
 
-// Spacing (base 4).
+// Spacing (strict 4px grid).
 pub(crate) const SPACE_1: f32 = 4.0;
 pub(crate) const SPACE_2: f32 = 8.0;
 pub(crate) const SPACE_3: f32 = 12.0;
 pub(crate) const SPACE_4: f32 = 16.0;
 pub(crate) const SPACE_5: f32 = 24.0;
-pub(crate) const PANEL_GAP: f32 = 8.0;
-pub(crate) const PANEL_PADDING: f32 = 10.0;
+pub(crate) const SPACE_6: f32 = 32.0;
+pub(crate) const PANEL_GAP: f32 = SPACE_2;
+pub(crate) const PANEL_PADDING: f32 = SPACE_3;
 
 // Radii.
-pub(crate) const RADIUS_TAG: f32 = 2.0;
-pub(crate) const RADIUS_CLIP: f32 = 3.0;
-pub(crate) const RADIUS_CONTROL: f32 = 4.0;
-pub(crate) const RADIUS_PANEL: f32 = 6.0;
-pub(crate) const RADIUS_MODAL: f32 = 8.0;
+pub(crate) const RADIUS_TAG: f32 = 4.0;
+pub(crate) const RADIUS_CLIP: f32 = 5.0;
+pub(crate) const RADIUS_CONTROL: f32 = 8.0;
+pub(crate) const RADIUS_CARD: f32 = 10.0;
+pub(crate) const RADIUS_PANEL: f32 = 12.0;
+pub(crate) const RADIUS_MODAL: f32 = 16.0;
 
 // Type sizes (px) and control heights.
 pub(crate) const FONT_SMALL: f32 = 11.0;
 pub(crate) const FONT_BODY: f32 = 12.0;
 pub(crate) const FONT_SECTION: f32 = 13.0;
-pub(crate) const FONT_MODAL_TITLE: f32 = 14.0;
-pub(crate) const CONTROL_HEIGHT: f32 = 24.0;
-pub(crate) const FIELD_HEIGHT: f32 = 28.0;
+pub(crate) const FONT_MODAL_TITLE: f32 = 15.0;
+pub(crate) const FONT_PAGE_TITLE: f32 = 22.0;
+
+pub(crate) const TOP_BAR_HEIGHT: f32 = 48.0;
+pub(crate) const PANEL_HEADER_HEIGHT: f32 = 40.0;
+pub(crate) const STATUS_STRIP_HEIGHT: f32 = 32.0;
+pub(crate) const CONTROL_HEIGHT: f32 = 28.0;
+pub(crate) const FIELD_HEIGHT: f32 = 32.0;
+pub(crate) const CTA_HEIGHT: f32 = 36.0;
+pub(crate) const HERO_CTA_HEIGHT: f32 = 40.0;
+pub(crate) const TOUCH_CONTROL_HEIGHT: f32 = 38.0;
+pub(crate) const RAIL_WIDTH: f32 = 48.0;
+pub(crate) const BOTTOM_NAV_HEIGHT: f32 = 56.0;
 pub(crate) const ICON_SIZE: f32 = 16.0;
-pub(crate) const ICON_STROKE: f32 = 1.5;
+pub(crate) const ICON_STROKE: f32 = 1.65;
 
 // Shadows.
 pub(crate) fn menu_shadow() -> Shadow {
@@ -82,7 +108,16 @@ pub(crate) fn menu_shadow() -> Shadow {
         offset: [0, 8],
         blur: 24,
         spread: 0,
-        color: Color32::from_black_alpha(128),
+        color: Color32::from_black_alpha(140),
+    }
+}
+
+pub(crate) fn modal_shadow() -> Shadow {
+    Shadow {
+        offset: [0, 16],
+        blur: 48,
+        spread: 0,
+        color: Color32::from_black_alpha(180),
     }
 }
 
@@ -90,7 +125,15 @@ pub(crate) fn panel_radius() -> CornerRadius {
     CornerRadius::same(RADIUS_PANEL as u8)
 }
 
-fn control_radius() -> CornerRadius {
+pub(crate) fn card_radius() -> CornerRadius {
+    CornerRadius::same(RADIUS_CARD as u8)
+}
+
+pub(crate) fn modal_radius() -> CornerRadius {
+    CornerRadius::same(RADIUS_MODAL as u8)
+}
+
+pub(crate) fn control_radius() -> CornerRadius {
     CornerRadius::same(RADIUS_CONTROL as u8)
 }
 
@@ -108,26 +151,23 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-/// Control height of the touch density (vertical layout).
-pub(crate) const TOUCH_CONTROL_HEIGHT: f32 = 36.0;
-
 fn set_spacing(style: &mut egui::Style, touch: bool) {
+    style.spacing.scroll.bar_width = 6.0;
+    style.spacing.slider_rail_height = 4.0;
     if touch {
-        style.spacing.item_spacing = egui::vec2(SPACE_2 + 2.0, SPACE_2);
+        style.spacing.item_spacing = egui::vec2(SPACE_2, SPACE_3);
         style.spacing.button_padding = egui::vec2(SPACE_3, SPACE_2);
         style.spacing.interact_size.y = TOUCH_CONTROL_HEIGHT;
         style.spacing.icon_width = 20.0;
         style.spacing.icon_width_inner = 12.0;
-        style.spacing.slider_rail_height = 10.0;
         style.interaction.resize_grab_radius_side = 10.0;
     } else {
         let default = egui::Style::default();
-        style.spacing.item_spacing = egui::vec2(SPACE_2, SPACE_1 + 2.0);
-        style.spacing.button_padding = egui::vec2(SPACE_2, SPACE_1 / 2.0);
+        style.spacing.item_spacing = egui::vec2(SPACE_2, SPACE_2);
+        style.spacing.button_padding = egui::vec2(SPACE_3, SPACE_1);
         style.spacing.interact_size.y = CONTROL_HEIGHT;
         style.spacing.icon_width = default.spacing.icon_width;
         style.spacing.icon_width_inner = default.spacing.icon_width_inner;
-        style.spacing.slider_rail_height = default.spacing.slider_rail_height;
         style.interaction.resize_grab_radius_side = default.interaction.resize_grab_radius_side;
     }
 }
@@ -163,18 +203,20 @@ pub(crate) fn apply(ctx: &egui::Context) {
             v.panel_fill = BG_PANEL;
             v.window_fill = BG_PANEL;
             v.window_stroke = Stroke::new(1.0, BORDER_SUBTLE);
-            v.window_corner_radius = CornerRadius::same(RADIUS_MODAL as u8);
-            v.menu_corner_radius = CornerRadius::same(RADIUS_PANEL as u8);
-            v.window_shadow = menu_shadow();
+            v.window_corner_radius = modal_radius();
+            v.menu_corner_radius = card_radius();
+            v.window_shadow = modal_shadow();
             v.popup_shadow = menu_shadow();
             v.extreme_bg_color = BG_INSET;
             v.faint_bg_color = BG_INSET;
             v.code_bg_color = BG_RAISED;
-            v.hyperlink_color = ACCENT;
+            v.hyperlink_color = ACCENT_TEXT;
             v.warn_fg_color = WARNING;
             v.error_fg_color = ERROR;
-            v.selection.bg_fill = ACCENT_FILL;
-            v.selection.stroke = Stroke::new(1.0, ON_ACCENT);
+            v.selection.bg_fill = ACCENT_SOFT;
+            v.selection.stroke = Stroke::new(1.0, ACCENT);
+            v.text_edit_bg_color = Some(BG_INSET);
+            v.override_text_color = None;
 
             let w = &mut v.widgets;
             w.noninteractive.bg_fill = BG_PANEL;
@@ -183,19 +225,19 @@ pub(crate) fn apply(ctx: &egui::Context) {
             w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
             w.inactive.bg_fill = BG_RAISED;
             w.inactive.weak_bg_fill = BG_RAISED;
-            w.inactive.bg_stroke = Stroke::NONE;
+            w.inactive.bg_stroke = Stroke::new(1.0, BORDER_SUBTLE);
             w.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
             w.hovered.bg_fill = BG_RAISED_HOVER;
             w.hovered.weak_bg_fill = BG_RAISED_HOVER;
-            w.hovered.bg_stroke = Stroke::NONE;
-            w.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+            w.hovered.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
+            w.hovered.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
             w.active.bg_fill = BG_SELECTED;
             w.active.weak_bg_fill = BG_SELECTED;
-            w.active.bg_stroke = Stroke::NONE;
-            w.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+            w.active.bg_stroke = Stroke::new(1.0, ACCENT_BORDER);
+            w.active.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
             w.open.bg_fill = BG_SELECTED;
             w.open.weak_bg_fill = BG_SELECTED;
-            w.open.bg_stroke = Stroke::NONE;
+            w.open.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
             w.open.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
             for state in [
                 &mut w.noninteractive,
@@ -210,3 +252,7 @@ pub(crate) fn apply(ctx: &egui::Context) {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "tests/theme.rs"]
+mod tests;

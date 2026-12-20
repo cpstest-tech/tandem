@@ -3,6 +3,7 @@
 //! glyphs in egui's fonts).
 
 use crate::settings::{Action, Keymap};
+use crate::theme;
 use crate::timeline_ui::{TimelineCommand, TimelineDrag, TimelineState, TimelineTool};
 
 type PaintIcon = dyn Fn(&egui::Painter, egui::Pos2, egui::Color32);
@@ -180,68 +181,105 @@ pub(crate) fn show_bar(
                                 TimelineCommand::Delete,
                             );
                             divider(ui);
-                            command(
-                                ui,
-                                true,
-                                &paint_freeze,
-                                t!("timeline.freeze_frame_action"),
-                                None,
-                                TimelineCommand::FreezeFrame,
-                            );
-                            command(
-                                ui,
-                                has_selection,
-                                &paint_mirror,
-                                t!("timeline.mirror"),
-                                None,
-                                TimelineCommand::Mirror,
-                            );
-
-                            if has_selection
-                                && ui
-                                    .add_enabled(
-                                        can_auto_cut,
-                                        egui::Button::new(t!("auto_cut.title")),
-                                    )
-                                    .on_disabled_hover_text(t!("auto_cut.select_source"))
-                                    .clicked()
-                            {
-                                state.commands.push(TimelineCommand::AutoCut);
-                            }
-                            if has_selection
-                                && ui
-                                    .add_enabled(
-                                        can_auto_cut,
-                                        egui::Button::new(t!("auto_zoom.title")),
-                                    )
-                                    .on_hover_text(t!("auto_zoom.button_hint"))
-                                    .on_disabled_hover_text(t!("auto_zoom.select_video"))
-                                    .clicked()
-                            {
-                                state.commands.push(TimelineCommand::AutoZoom);
-                            }
-                            if has_selection
-                                && ui
-                                    .button(t!("reframe.button"))
-                                    .on_hover_text(t!("reframe.button_hint"))
-                                    .clicked()
-                            {
-                                state.commands.push(TimelineCommand::Reframe);
-                            }
-                            if ui.button(t!("dub.title")).clicked() {
-                                state.commands.push(TimelineCommand::Dub);
-                            }
-                            if ui
-                                .button(t!("beat.button"))
-                                .on_hover_text(t!("beat.button_hint"))
-                                .clicked()
-                            {
-                                state.commands.push(TimelineCommand::BeatSync);
-                            }
+                            ai_actions_menu(ui, state, has_selection, can_auto_cut);
                         });
                     });
             });
         });
+    });
+}
+
+fn ai_actions_menu(
+    ui: &mut egui::Ui,
+    state: &mut TimelineState,
+    has_selection: bool,
+    can_auto_cut: bool,
+) {
+    let label = t!("timeline_bar.ai_actions");
+    let font = egui::FontId::proportional(theme::FONT_BODY);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.into_owned(), font, theme::ACCENT_TEXT);
+    let size = egui::vec2(galley.size().x + 42.0, 26.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    ui.painter().rect(
+        rect,
+        7.0,
+        if resp.hovered() {
+            theme::ACCENT_BORDER
+        } else {
+            theme::ACCENT_SOFT
+        },
+        egui::Stroke::new(1.0, theme::ACCENT_BORDER),
+        egui::StrokeKind::Inside,
+    );
+    crate::ui_kit::icons::spark(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 12.0, rect.center().y),
+            egui::Vec2::splat(13.0),
+        ),
+        theme::ACCENT_TEXT,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        theme::ACCENT_TEXT,
+    );
+    crate::ui_kit::icons::chevron_down(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 10.0, rect.center().y),
+            egui::Vec2::splat(10.0),
+        ),
+        theme::ACCENT_TEXT,
+    );
+    egui::Popup::menu(&resp).show(|ui| {
+        ui.set_min_width(210.0);
+        if ui
+            .add_enabled(can_auto_cut, egui::Button::new(t!("auto_cut.title")))
+            .on_disabled_hover_text(t!("auto_cut.select_source"))
+            .clicked()
+        {
+            state.commands.push(TimelineCommand::AutoCut);
+            ui.close();
+        }
+        if ui
+            .add_enabled(can_auto_cut, egui::Button::new(t!("auto_zoom.title")))
+            .on_disabled_hover_text(t!("auto_zoom.select_video"))
+            .clicked()
+        {
+            state.commands.push(TimelineCommand::AutoZoom);
+            ui.close();
+        }
+        if ui
+            .add_enabled(has_selection, egui::Button::new(t!("reframe.button")))
+            .clicked()
+        {
+            state.commands.push(TimelineCommand::Reframe);
+            ui.close();
+        }
+        if ui.button(t!("dub.title")).clicked() {
+            state.commands.push(TimelineCommand::Dub);
+            ui.close();
+        }
+        if ui.button(t!("beat.button")).clicked() {
+            state.commands.push(TimelineCommand::BeatSync);
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(t!("timeline.freeze_frame_action")).clicked() {
+            state.commands.push(TimelineCommand::FreezeFrame);
+            ui.close();
+        }
+        if ui
+            .add_enabled(has_selection, egui::Button::new(t!("timeline.mirror")))
+            .clicked()
+        {
+            state.commands.push(TimelineCommand::Mirror);
+            ui.close();
+        }
     });
 }
 
@@ -330,14 +368,12 @@ fn tool_menu(ui: &mut egui::Ui, state: &mut TimelineState, keymap: &Keymap) {
         let icon_center = egui::pos2(rect.left() + BUTTON_SIZE.x / 2.0, rect.center().y);
         paint_tool_icon(ui.painter(), icon_center, state.tool, color);
         let chevron = egui::pos2(rect.right() - 8.0, rect.center().y);
-        ui.painter().add(egui::Shape::line(
-            vec![
-                chevron + egui::vec2(-3.0, -1.5),
-                chevron + egui::vec2(0.0, 1.5),
-                chevron + egui::vec2(3.0, -1.5),
-            ],
-            egui::Stroke::new(1.2, color),
-        ));
+        crate::iconify::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(chevron, egui::Vec2::splat(11.0)),
+            crate::iconify::Icon::ChevronDown,
+            color,
+        );
     }
     let response =
         response.on_hover_text(keymap.menu_label(&tool_label(state.tool), tool_action(state.tool)));
@@ -432,317 +468,85 @@ fn icon_button(
     response
 }
 
-fn stroke(color: egui::Color32) -> egui::Stroke {
-    egui::Stroke::new(1.5, color)
+fn paint_icon(p: &egui::Painter, c: egui::Pos2, icon: crate::iconify::Icon, color: egui::Color32) {
+    crate::iconify::paint(
+        p,
+        egui::Rect::from_center_size(c, egui::Vec2::splat(16.0)),
+        icon,
+        color,
+    );
 }
 
 fn paint_microphone(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let capsule = egui::Rect::from_center_size(c + egui::vec2(0.0, -2.5), egui::vec2(6.0, 10.0));
-    p.rect_stroke(capsule, 3.0, stroke(color), egui::StrokeKind::Inside);
-    p.add(egui::Shape::line(
-        arc(c, 5.5, 0.0, std::f32::consts::PI),
-        stroke(color),
-    ));
-    p.line_segment(
-        [c + egui::vec2(0.0, 5.5), c + egui::vec2(0.0, 8.5)],
-        stroke(color),
-    );
-}
-
-fn arc(center: egui::Pos2, radius: f32, from: f32, to: f32) -> Vec<egui::Pos2> {
-    (0..=12)
-        .map(|i| {
-            let a = from + (to - from) * (i as f32 / 12.0);
-            center + egui::vec2(a.cos(), a.sin()) * radius
-        })
-        .collect()
-}
-
-fn arrow_head(tip: egui::Pos2, dir: egui::Vec2, size: f32, color: egui::Color32) -> egui::Shape {
-    let side = egui::vec2(-dir.y, dir.x);
-    egui::Shape::convex_polygon(
-        vec![
-            tip,
-            tip - dir * size + side * (size * 0.6),
-            tip - dir * size - side * (size * 0.6),
-        ],
-        color,
-        egui::Stroke::NONE,
-    )
+    paint_icon(p, c, crate::iconify::Icon::Mic, color);
 }
 
 fn paint_undo(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    use std::f32::consts::PI;
-    p.add(egui::Shape::line(
-        arc(c, 6.0, -PI * 0.9, PI * 0.1),
-        stroke(color),
-    ));
-    let tip = c + egui::vec2(-6.0 * 0.95, -6.0 * 0.3);
-    p.add(arrow_head(tip, egui::vec2(0.0, -1.0), 5.0, color));
+    paint_icon(p, c, crate::iconify::Icon::Undo2, color);
 }
 
 fn paint_redo(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    use std::f32::consts::PI;
-    p.add(egui::Shape::line(
-        arc(c, 6.0, PI * 0.9, PI * -0.1 + 2.0 * PI),
-        stroke(color),
-    ));
-    let tip = c + egui::vec2(6.0 * 0.95, -6.0 * 0.3);
-    p.add(arrow_head(tip, egui::vec2(0.0, -1.0), 5.0, color));
+    paint_icon(p, c, crate::iconify::Icon::Redo2, color);
 }
 
-/// Two pieces of clip and the cut between them.
 fn paint_split(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    for dx in [-8.0, 2.0] {
-        let r = egui::Rect::from_min_size(c + egui::vec2(dx, -4.0), egui::vec2(6.0, 8.0));
-        p.rect_stroke(r, 1.0, stroke(color), egui::StrokeKind::Inside);
-    }
-    p.line_segment(
-        [c + egui::vec2(0.0, -8.0), c + egui::vec2(0.0, 8.0)],
-        egui::Stroke::new(2.0, color),
-    );
+    paint_icon(p, c, crate::iconify::Icon::SquareSplitHorizontal, color);
 }
 
-/// The playhead with the discarded side filled and crossed.
 fn paint_delete_side(p: &egui::Painter, c: egui::Pos2, color: egui::Color32, left: bool) {
-    let side = if left { -1.0 } else { 1.0 };
-    let gone = egui::Rect::from_two_pos(c + egui::vec2(side * 9.0, -5.0), c + egui::vec2(0.0, 5.0));
-    p.rect_filled(
-        gone,
-        1.0,
-        egui::Color32::from_rgb(200, 70, 70).gamma_multiply(0.6),
-    );
-    p.line_segment([gone.left_top(), gone.right_bottom()], stroke(color));
-    p.line_segment([gone.right_top(), gone.left_bottom()], stroke(color));
-    p.line_segment(
-        [c + egui::vec2(0.0, -8.0), c + egui::vec2(0.0, 8.0)],
-        egui::Stroke::new(2.0, color),
-    );
+    let icon = if left {
+        crate::iconify::Icon::PanelLeftClose
+    } else {
+        crate::iconify::Icon::PanelRightClose
+    };
+    paint_icon(p, c, icon, color);
 }
 
 fn paint_trash(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    p.line_segment([c + egui::vec2(-6.0, -5.0), c + egui::vec2(6.0, -5.0)], s);
-    p.line_segment([c + egui::vec2(-2.0, -7.0), c + egui::vec2(2.0, -7.0)], s);
-    p.add(egui::Shape::line(
-        vec![
-            c + egui::vec2(-5.0, -5.0),
-            c + egui::vec2(-4.0, 7.0),
-            c + egui::vec2(4.0, 7.0),
-            c + egui::vec2(5.0, -5.0),
-        ],
-        s,
-    ));
-    for x in [-1.5, 1.5] {
-        p.line_segment(
-            [c + egui::vec2(x, -2.0), c + egui::vec2(x, 4.0)],
-            egui::Stroke::new(1.0, color),
-        );
-    }
+    paint_icon(p, c, crate::iconify::Icon::Trash2, color);
 }
 
-/// A snowflake: the frame under the playhead held as a still.
+#[allow(dead_code)]
 fn paint_freeze(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    for i in 0..3 {
-        let a = std::f32::consts::PI / 3.0 * i as f32 + std::f32::consts::FRAC_PI_2;
-        let d = egui::vec2(a.cos(), a.sin()) * 7.0;
-        p.line_segment([c - d, c + d], s);
-        for end in [c - d, c + d] {
-            let back = (c - end).normalized() * 3.0;
-            let side = egui::vec2(-back.y, back.x);
-            p.line_segment(
-                [end + back * 0.6, end + back + side * 0.8],
-                egui::Stroke::new(1.2, color),
-            );
-            p.line_segment(
-                [end + back * 0.6, end + back - side * 0.8],
-                egui::Stroke::new(1.2, color),
-            );
-        }
-    }
+    paint_icon(p, c, crate::iconify::Icon::Snowflake, color);
 }
 
-/// Two triangles facing each other across an axis.
+#[allow(dead_code)]
 fn paint_mirror(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            c + egui::vec2(-2.0, -6.0),
-            c + egui::vec2(-2.0, 6.0),
-            c + egui::vec2(-8.0, 6.0),
-        ],
-        color,
-        egui::Stroke::NONE,
-    ));
-    p.add(egui::Shape::closed_line(
-        vec![
-            c + egui::vec2(2.0, -6.0),
-            c + egui::vec2(2.0, 6.0),
-            c + egui::vec2(8.0, 6.0),
-        ],
-        stroke(color),
-    ));
-    for y in [-8.0, -4.0, 0.0, 4.0] {
-        p.line_segment(
-            [c + egui::vec2(0.0, y), c + egui::vec2(0.0, y + 2.5)],
-            egui::Stroke::new(1.2, color),
-        );
-    }
+    paint_icon(p, c, crate::iconify::Icon::FlipHorizontal2, color);
 }
 
 fn paint_magnet(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    use std::f32::consts::PI;
-    let center = c + egui::vec2(0.0, 0.5);
-    p.add(egui::Shape::line(
-        arc(center, 5.0, 0.0, PI),
-        egui::Stroke::new(3.0, color),
-    ));
-    for x in [-5.0, 5.0] {
-        p.line_segment(
-            [center + egui::vec2(x, 0.0), center + egui::vec2(x, -6.5)],
-            egui::Stroke::new(3.0, color),
-        );
-    }
-    let bg = crate::theme::BG_PANEL;
-    for x in [-5.0, 5.0] {
-        p.line_segment(
-            [
-                center + egui::vec2(x - 1.5, -4.0),
-                center + egui::vec2(x + 1.5, -4.0),
-            ],
-            egui::Stroke::new(1.0, bg),
-        );
-    }
+    paint_icon(p, c, crate::iconify::Icon::Magnet, color);
 }
 
-/// Two clips whose edges meet on a guide line.
 fn paint_snapping(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    p.rect_stroke(
-        egui::Rect::from_min_max(c + egui::vec2(-8.0, -6.0), c + egui::vec2(-1.0, -1.0)),
-        1.0,
-        s,
-        egui::StrokeKind::Inside,
-    );
-    p.rect_stroke(
-        egui::Rect::from_min_max(c + egui::vec2(1.0, 1.0), c + egui::vec2(8.0, 6.0)),
-        1.0,
-        s,
-        egui::StrokeKind::Inside,
-    );
-    p.line_segment(
-        [c + egui::vec2(0.0, -8.0), c + egui::vec2(0.0, 8.0)],
-        egui::Stroke::new(1.2, color),
-    );
+    paint_icon(p, c, crate::iconify::Icon::AlignCenterVertical, color);
 }
 
-/// A circular arrow.
 fn paint_loop(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    let points: Vec<egui::Pos2> = (0..=20)
-        .map(|i| {
-            let a = 0.6 + i as f32 / 20.0 * 5.2;
-            c + egui::vec2(a.cos() * 7.0, a.sin() * 5.5)
-        })
-        .collect();
-    let tip = points[points.len() - 1];
-    p.add(egui::Shape::line(points, s));
-    p.add(arrow_head(
-        tip,
-        egui::vec2(0.6, 1.0).normalized(),
-        3.5,
-        color,
-    ));
+    paint_icon(p, c, crate::iconify::Icon::Repeat, color);
 }
 
-/// Two chain links.
 fn paint_linkage(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    let dir = egui::vec2(1.0, -1.0).normalized();
-    for offset in [-3.2, 3.2] {
-        let center = c + dir * offset;
-        let half = dir * 3.0;
-        let side = egui::vec2(-dir.y, dir.x) * 2.6;
-        let link: Vec<egui::Pos2> = (0..=16)
-            .map(|i| {
-                let a = std::f32::consts::TAU * i as f32 / 16.0;
-                center + half * a.cos() * 1.3 + side * a.sin()
-            })
-            .collect();
-        p.add(egui::Shape::line(link, s));
-    }
+    paint_icon(p, c, crate::iconify::Icon::Link2, color);
 }
 
-/// A playhead over a frame: the player follows the pointer.
 fn paint_preview_axis(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    p.rect_stroke(
-        egui::Rect::from_center_size(c + egui::vec2(0.0, 1.5), egui::vec2(14.0, 10.0)),
-        1.5,
-        s,
-        egui::StrokeKind::Inside,
-    );
-    p.line_segment(
-        [c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 8.0)],
-        egui::Stroke::new(1.2, color),
-    );
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            c + egui::vec2(-3.0, -8.0),
-            c + egui::vec2(3.0, -8.0),
-            c + egui::vec2(0.0, -5.0),
-        ],
-        color,
-        egui::Stroke::NONE,
-    ));
+    paint_icon(p, c, crate::iconify::Icon::ScanLine, color);
 }
 
-/// A magnifier with "+" or "-".
 fn paint_zoom(p: &egui::Painter, c: egui::Pos2, color: egui::Color32, zoom_in: bool) {
-    let s = stroke(color);
-    let lens = c + egui::vec2(-1.5, -1.5);
-    p.circle_stroke(lens, 5.0, s);
-    p.line_segment(
-        [lens + egui::vec2(3.6, 3.6), c + egui::vec2(6.5, 6.5)],
-        egui::Stroke::new(2.0, color),
-    );
-    p.line_segment(
-        [lens - egui::vec2(2.5, 0.0), lens + egui::vec2(2.5, 0.0)],
-        egui::Stroke::new(1.2, color),
-    );
-    if zoom_in {
-        p.line_segment(
-            [lens - egui::vec2(0.0, 2.5), lens + egui::vec2(0.0, 2.5)],
-            egui::Stroke::new(1.2, color),
-        );
-    }
+    let icon = if zoom_in {
+        crate::iconify::Icon::ZoomIn
+    } else {
+        crate::iconify::Icon::ZoomOut
+    };
+    paint_icon(p, c, icon, color);
 }
 
-/// Arrows pushing out to the edges: the whole timeline fits the view.
 fn paint_fit(p: &egui::Painter, c: egui::Pos2, color: egui::Color32) {
-    let s = stroke(color);
-    for dir in [-1.0f32, 1.0] {
-        p.line_segment(
-            [
-                c + egui::vec2(dir * 8.0, -6.0),
-                c + egui::vec2(dir * 8.0, 6.0),
-            ],
-            s,
-        );
-        p.line_segment(
-            [
-                c + egui::vec2(dir * 1.5, 0.0),
-                c + egui::vec2(dir * 5.0, 0.0),
-            ],
-            s,
-        );
-        p.add(arrow_head(
-            c + egui::vec2(dir * 6.5, 0.0),
-            egui::vec2(dir, 0.0),
-            3.0,
-            color,
-        ));
-    }
+    paint_icon(p, c, crate::iconify::Icon::UnfoldHorizontal, color);
 }
 
 pub(crate) fn paint_tool_icon(
@@ -751,235 +555,75 @@ pub(crate) fn paint_tool_icon(
     tool: TimelineTool,
     color: egui::Color32,
 ) {
-    let s = stroke(color);
-    match tool {
-        TimelineTool::Select => {
-            let tip = c + egui::vec2(-3.5, -7.0);
-            let outline = [
-                (0.0, 0.0),
-                (0.0, 12.0),
-                (3.0, 9.2),
-                (5.2, 13.8),
-                (7.2, 12.9),
-                (5.0, 8.4),
-                (8.8, 8.4),
-            ]
-            .map(|(x, y)| tip + egui::vec2(x, y));
-            p.add(egui::Shape::closed_line(outline.to_vec(), s));
-        }
-        TimelineTool::Blade => {
-            p.line_segment([c + egui::vec2(-6.0, 7.0), c + egui::vec2(6.0, -7.0)], s);
-            p.line_segment(
-                [c + egui::vec2(-1.0, 3.0), c + egui::vec2(3.0, 5.0)],
-                egui::Stroke::new(2.5, color),
-            );
-            p.circle_stroke(
-                c + egui::vec2(-5.0, -5.0),
-                2.2,
-                egui::Stroke::new(1.2, color),
-            );
-            p.line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(5.0, 6.0)], s);
-        }
-        TimelineTool::SelectLeft | TimelineTool::SelectRight => {
-            let towards = if tool == TimelineTool::SelectLeft {
-                1.0
-            } else {
-                -1.0
-            };
-            let x = c.x - towards * 6.0;
-            p.add(egui::Shape::line(
-                vec![
-                    egui::pos2(x + towards * 4.0, c.y - 7.0),
-                    egui::pos2(x, c.y - 7.0),
-                    egui::pos2(x, c.y + 7.0),
-                    egui::pos2(x + towards * 4.0, c.y + 7.0),
-                ],
-                egui::Stroke::new(2.0, color),
-            ));
-            let tip = c + egui::vec2(-towards * 8.0, 0.0);
-            p.line_segment([tip, c + egui::vec2(towards * 2.0, 0.0)], s);
-            p.add(arrow_head(tip, egui::vec2(-towards, 0.0), 4.0, color));
-        }
-        TimelineTool::Range => {
-            // Two marks with the span between them.
-            for x in [c.x - 7.0, c.x + 7.0] {
-                p.line_segment([egui::pos2(x, c.y - 7.0), egui::pos2(x, c.y + 7.0)], s);
-            }
-            p.rect_filled(
-                egui::Rect::from_center_size(c, egui::vec2(10.0, 6.0)),
-                1.0,
-                color.gamma_multiply(0.6),
-            );
-        }
-        TimelineTool::Ripple => {
-            // A bracket with the clips after it pushed along.
-            p.add(egui::Shape::line(
-                vec![
-                    egui::pos2(c.x - 3.0, c.y - 7.0),
-                    egui::pos2(c.x - 7.0, c.y - 7.0),
-                    egui::pos2(c.x - 7.0, c.y + 7.0),
-                    egui::pos2(c.x - 3.0, c.y + 7.0),
-                ],
-                s,
-            ));
-            p.line_segment([c + egui::vec2(-1.0, 0.0), c + egui::vec2(6.0, 0.0)], s);
-            p.add(arrow_head(
-                c + egui::vec2(8.0, 0.0),
-                egui::vec2(1.0, 0.0),
-                3.5,
-                color,
-            ));
-        }
-        TimelineTool::Slip => {
-            for (x, towards) in [(c.x - 7.0, 1.0), (c.x + 7.0, -1.0)] {
-                p.add(egui::Shape::line(
-                    vec![
-                        egui::pos2(x + towards * 3.0, c.y - 6.0),
-                        egui::pos2(x, c.y - 6.0),
-                        egui::pos2(x, c.y + 6.0),
-                        egui::pos2(x + towards * 3.0, c.y + 6.0),
-                    ],
-                    s,
-                ));
-            }
-            p.line_segment([c - egui::vec2(3.0, 0.0), c + egui::vec2(3.0, 0.0)], s);
-            for dir in [-1.0f32, 1.0] {
-                p.add(arrow_head(
-                    c + egui::vec2(dir * 4.5, 0.0),
-                    egui::vec2(dir, 0.0),
-                    3.0,
-                    color,
-                ));
-            }
-        }
-    }
+    let icon = match tool {
+        TimelineTool::Select => crate::iconify::Icon::MousePointer2,
+        TimelineTool::Blade => crate::iconify::Icon::Scissors,
+        TimelineTool::SelectLeft => crate::iconify::Icon::ArrowLeftToLine,
+        TimelineTool::SelectRight => crate::iconify::Icon::ArrowRightToLine,
+        TimelineTool::Range => crate::iconify::Icon::Brackets,
+        TimelineTool::Ripple => crate::iconify::Icon::ArrowRightFromLine,
+        TimelineTool::Slip => crate::iconify::Icon::MoveHorizontal,
+    };
+    paint_icon(p, c, icon, color);
 }
 
-/// Camera: the track holds picture.
 pub(crate) fn paint_camera_icon(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
-    let c = rect.center();
-    let body = egui::Rect::from_center_size(c + egui::vec2(-1.5, 0.0), egui::vec2(10.0, 8.0));
-    p.rect_stroke(body, 1.5, stroke(color), egui::StrokeKind::Inside);
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            c + egui::vec2(4.0, -1.0),
-            c + egui::vec2(8.0, -4.0),
-            c + egui::vec2(8.0, 4.0),
-            c + egui::vec2(4.0, 1.0),
-        ],
-        color,
-        egui::Stroke::NONE,
-    ));
+    crate::iconify::paint(p, rect, crate::iconify::Icon::Video, color);
 }
 
-/// Music note: the track holds sound.
 pub(crate) fn paint_note_icon(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
-    let c = rect.center();
-    p.circle_filled(c + egui::vec2(-2.5, 4.5), 2.8, color);
-    p.line_segment(
-        [c + egui::vec2(0.0, 4.0), c + egui::vec2(0.0, -6.0)],
-        stroke(color),
-    );
-    p.add(egui::Shape::line(
-        vec![
-            c + egui::vec2(0.0, -6.0),
-            c + egui::vec2(5.0, -4.0),
-            c + egui::vec2(5.0, -1.0),
-        ],
-        stroke(color),
-    ));
+    crate::iconify::paint(p, rect, crate::iconify::Icon::Music, color);
 }
 
 pub(crate) fn paint_text_icon(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
-    p.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "T",
-        egui::FontId::proportional(15.0),
+    crate::iconify::paint(p, rect, crate::iconify::Icon::Type, color);
+}
+
+pub(crate) fn paint_pencil_icon(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
+    crate::iconify::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0)),
+        crate::iconify::Icon::Pencil,
         color,
     );
 }
 
-/// A pencil.
-pub(crate) fn paint_pencil_icon(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
-    let c = rect.center();
-    let s = stroke(color);
-    let tip = c + egui::vec2(-5.5, 5.5);
-    p.add(egui::Shape::closed_line(
-        vec![
-            tip,
-            c + egui::vec2(-5.5, 2.5),
-            c + egui::vec2(3.0, -6.0),
-            c + egui::vec2(6.0, -3.0),
-            c + egui::vec2(-2.5, 5.5),
-        ],
-        s,
-    ));
-    p.line_segment([c + egui::vec2(0.5, -3.0), c + egui::vec2(3.5, 0.0)], s);
-}
-
-/// An eye, crossed out when the layer is hidden.
 pub(crate) fn paint_eye_icon(
     p: &egui::Painter,
     rect: egui::Rect,
     visible: bool,
     color: egui::Color32,
 ) {
-    let c = rect.center();
-    let s = stroke(color);
-    let upper: Vec<egui::Pos2> = (0..=12)
-        .map(|i| {
-            let x = -7.0 + 14.0 * (i as f32 / 12.0);
-            c + egui::vec2(x, -4.5 * (1.0 - (x / 7.0).powi(2)))
-        })
-        .collect();
-    let lower: Vec<egui::Pos2> = upper
-        .iter()
-        .map(|pt| egui::pos2(pt.x, 2.0 * c.y - pt.y))
-        .collect();
-    p.add(egui::Shape::line(upper, s));
-    p.add(egui::Shape::line(lower, s));
-    p.circle_filled(c, 2.0, color);
-    if !visible {
-        p.line_segment([c + egui::vec2(-6.0, 6.0), c + egui::vec2(6.0, -6.0)], s);
-    }
+    let icon = if visible {
+        crate::iconify::Icon::Eye
+    } else {
+        crate::iconify::Icon::EyeOff
+    };
+    crate::iconify::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(15.0)),
+        icon,
+        color,
+    );
 }
 
-/// A speaker, crossed out when muted.
 pub(crate) fn paint_speaker_icon(
     p: &egui::Painter,
     rect: egui::Rect,
     audible: bool,
     color: egui::Color32,
 ) {
-    use std::f32::consts::PI;
-    let c = rect.center();
-    let s = stroke(color);
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            c + egui::vec2(-7.0, -2.5),
-            c + egui::vec2(-4.0, -2.5),
-            c + egui::vec2(0.0, -6.0),
-            c + egui::vec2(0.0, 6.0),
-            c + egui::vec2(-4.0, 2.5),
-            c + egui::vec2(-7.0, 2.5),
-        ],
-        color,
-        egui::Stroke::NONE,
-    ));
-    if audible {
-        p.add(egui::Shape::line(
-            arc(c + egui::vec2(0.0, 0.0), 4.0, -PI * 0.28, PI * 0.28),
-            s,
-        ));
-        p.add(egui::Shape::line(
-            arc(c + egui::vec2(0.0, 0.0), 7.0, -PI * 0.28, PI * 0.28),
-            s,
-        ));
+    let icon = if audible {
+        crate::iconify::Icon::Volume2
     } else {
-        p.line_segment([c + egui::vec2(2.5, -3.0), c + egui::vec2(7.5, 3.0)], s);
-        p.line_segment([c + egui::vec2(2.5, 3.0), c + egui::vec2(7.5, -3.0)], s);
-    }
+        crate::iconify::Icon::VolumeX
+    };
+    crate::iconify::paint(
+        p,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(15.0)),
+        icon,
+        color,
+    );
 }
 
 /// Thick bracket on a clip edge while the pointer is over its trim handle.

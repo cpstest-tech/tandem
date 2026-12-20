@@ -721,7 +721,7 @@ fn effects(
             hover = t!("mixer.normalize_failed", error = error).into_owned();
         }
         let (fill, text) = if effect.enabled {
-            (crate::theme::ACCENT_FILL, egui::Color32::WHITE)
+            (crate::theme::ACCENT, crate::theme::ON_ACCENT)
         } else {
             (
                 egui::Color32::from_gray(45),

@@ -45,7 +45,7 @@ const TRAILING_MARGIN_SECS: f64 = 5.0;
 const GROUP_DIVIDER_HEIGHT: f32 = 8.0;
 /// Fixed column on the left of the timeline (track label + remove),
 /// not involved in the horizontal scroll — see `draw_track_headers`.
-pub(crate) const TRACK_HEADER_WIDTH: f32 = 120.0;
+pub(crate) const TRACK_HEADER_WIDTH: f32 = 136.0;
 const MIN_PANE_HEIGHT: f32 = 20.0;
 /// Minimum "new track" zone past the last track when the box
 /// scrolls: without it, with many tracks there would be nowhere to drag a new one.
@@ -474,7 +474,7 @@ const TRIM_HANDLE_PX: f32 = 8.0;
 /// adjacent clips; the trim zone starts right after, towards the inside.
 const ROLL_HANDLE_PX: f32 = 4.0;
 /// Radius of the dot drawn for the fade-in/fade-out handle.
-const FADE_HANDLE_RADIUS: f32 = 4.0;
+const FADE_HANDLE_RADIUS: f32 = 3.0;
 /// Half-width of the clickable zone around the handle: wider than the
 /// drawn dot, so it can be grabbed without aiming at the pixel.
 const FADE_HANDLE_HIT_RADIUS: f32 = 9.0;
@@ -1263,74 +1263,57 @@ fn paint_lock_icon(painter: &egui::Painter, rect: egui::Rect, locked: bool) {
     } else {
         egui::Color32::from_gray(110)
     };
-    let c = rect.center();
-    let body = egui::Rect::from_min_max(c + egui::vec2(-5.0, -1.0), c + egui::vec2(5.0, 6.0));
-    painter.rect_filled(body, 1.5, color);
-    // When open, the right leg of the arc does not reach the body.
-    let right_leg_end = if locked { -1.0 } else { -4.0 };
-    let mut points = vec![c + egui::vec2(-3.5, -1.0), c + egui::vec2(-3.5, -3.5)];
-    points.extend((0..=8).map(|i| {
-        let a = std::f32::consts::PI * (1.0 + i as f32 / 8.0);
-        c + egui::vec2(3.5 * a.cos(), -3.5 + 3.5 * a.sin())
-    }));
-    points.push(c + egui::vec2(3.5, right_leg_end));
-    painter.add(egui::Shape::line(points, egui::Stroke::new(1.6, color)));
+    let icon = if locked {
+        crate::iconify::Icon::Lock
+    } else {
+        crate::iconify::Icon::LockOpen
+    };
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0)),
+        icon,
+        color,
+    );
 }
 
-/// Icons are hand-drawn: Unicode symbols are missing from egui's fonts on
-/// some platforms (Asahi, see the link icon in `paint_clip_overlay`).
 pub(crate) fn paint_fx_icon(
     painter: &egui::Painter,
     center: egui::Pos2,
     size: f32,
     color: egui::Color32,
 ) {
-    painter.text(
-        center,
-        egui::Align2::CENTER_CENTER,
-        "fx",
-        egui::FontId::proportional(size),
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(size)),
+        crate::iconify::Icon::Sparkles,
         color,
     );
 }
 
-/// Three sliders with staggered knobs: saved settings.
 pub(crate) fn paint_preset_icon(
     painter: &egui::Painter,
     center: egui::Pos2,
     radius: f32,
     color: egui::Color32,
 ) {
-    let stroke = egui::Stroke::new(radius * 0.16, color);
-    for (row, knob) in [(-1.0, -0.35), (0.0, 0.45), (1.0, -0.1)] {
-        let y = center.y + row * radius * 0.6;
-        painter.hline(center.x - radius..=center.x + radius, y, stroke);
-        painter.circle_filled(
-            egui::pos2(center.x + knob * radius, y),
-            radius * 0.27,
-            color,
-        );
-    }
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0)),
+        crate::iconify::Icon::SlidersHorizontal,
+        color,
+    );
 }
 
-/// Clip A overlapping clip B diagonally.
 pub(crate) fn paint_transition_icon(
     painter: &egui::Painter,
     center: egui::Pos2,
     radius: f32,
     color: egui::Color32,
 ) {
-    let size = egui::vec2(radius * 1.3, radius);
-    let offset = egui::vec2(radius * 0.35, radius * 0.3);
-    painter.rect_stroke(
-        egui::Rect::from_center_size(center - offset, size),
-        1.0,
-        egui::Stroke::new(1.6, color),
-        egui::StrokeKind::Middle,
-    );
-    painter.rect_filled(
-        egui::Rect::from_center_size(center + offset, size),
-        1.0,
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0)),
+        crate::iconify::Icon::Blend,
         color,
     );
 }
@@ -5744,17 +5727,17 @@ fn clip_color_label(color: vv_core::ClipColor) -> Cow<'static, str> {
 
 const DISABLED_BADGE_SIZE: f32 = 12.0;
 
-/// Small crossed-out square in front of the name of a disabled clip.
 fn paint_disabled_badge(painter: &egui::Painter, top_left: egui::Pos2) {
     let rect = egui::Rect::from_min_size(
         top_left + egui::vec2(0.0, 1.0),
         egui::vec2(DISABLED_BADGE_SIZE, DISABLED_BADGE_SIZE),
     );
     painter.rect_filled(rect, 2.0, egui::Color32::from_gray(60));
-    let inner = rect.shrink(3.0);
-    painter.line_segment(
-        [inner.left_bottom(), inner.right_top()],
-        egui::Stroke::new(1.5, egui::Color32::WHITE),
+    crate::iconify::paint(
+        painter,
+        rect.shrink(1.5),
+        crate::iconify::Icon::Ban,
+        egui::Color32::WHITE,
     );
 }
 
@@ -5764,11 +5747,10 @@ fn paint_warning_badge(painter: &egui::Painter, top_left: egui::Pos2) -> egui::R
         egui::vec2(DISABLED_BADGE_SIZE, DISABLED_BADGE_SIZE),
     );
     painter.rect_filled(rect, 2.0, crate::theme::ERROR);
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "!",
-        egui::FontId::proportional(DISABLED_BADGE_SIZE - 1.0),
+    crate::iconify::paint(
+        painter,
+        rect.shrink(1.5),
+        crate::iconify::Icon::TriangleAlert,
         egui::Color32::WHITE,
     );
     rect

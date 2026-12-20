@@ -9,10 +9,11 @@ use std::time::{Duration, SystemTime};
 use super::*;
 use crate::projects::{self, Aspect, ProjectFsError, ProjectSummary};
 
-const CARD_WIDTH: f32 = 220.0;
-const COVER_HEIGHT: f32 = CARD_WIDTH * 9.0 / 16.0;
-const CARD_HEIGHT: f32 = COVER_HEIGHT + 78.0;
-const CARD_GAP: f32 = 16.0;
+const CARD_MIN_WIDTH: f32 = 260.0;
+const CARD_GAP: f32 = theme::SPACE_4;
+const CARD_META_HEIGHT: f32 = 66.0;
+const HOME_MAX_WIDTH: f32 = 1200.0;
+const HOME_HEADER_HEIGHT: f32 = 56.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum HomeSort {
@@ -62,6 +63,7 @@ enum HomeAction {
     NewProject,
     ImportProject,
     ChooseFolder,
+    OpenSettings,
     Open(PathBuf),
     Rename(PathBuf),
     Duplicate(PathBuf),
@@ -195,27 +197,50 @@ impl VenturiApp {
         self.home.poll(&ctx);
 
         let mut action = None;
-        egui::Panel::top("home_bar").show(ui, |ui| self.home_bar(ui, root.as_deref(), &mut action));
-        egui::CentralPanel::default()
+        egui::Panel::top("home_bar")
+            .exact_size(HOME_HEADER_HEIGHT)
             .frame(
                 egui::Frame::NONE
                     .fill(theme::BG_WINDOW)
-                    .inner_margin(egui::Margin::same(theme::SPACE_4 as i8)),
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_4 as i8, 0))
+                    .stroke(egui::Stroke::NONE),
             )
             .show(ui, |ui| {
-                paint_home_backdrop(ui);
-                if home_banner(ui) {
-                    action = Some(HomeAction::NewProject);
-                }
-                ui.add_space(theme::SPACE_4);
-                ui.label(
-                    egui::RichText::new(t!("home.projects_section"))
-                        .size(theme::FONT_SECTION)
-                        .strong()
-                        .color(theme::TEXT_PRIMARY),
+                let rect = ui.max_rect();
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom(),
+                    egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
                 );
-                ui.add_space(theme::SPACE_2);
-                self.home_grid(ui, &mut action);
+                self.home_bar(ui, &mut action);
+            });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme::BG_WINDOW))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let avail_w = ui.available_width();
+                        let pad_x = if avail_w > 900.0 {
+                            theme::SPACE_6
+                        } else {
+                            theme::SPACE_4
+                        };
+                        let content_w = (avail_w - pad_x * 2.0).clamp(260.0, HOME_MAX_WIDTH);
+                        let side = ((avail_w - content_w) * 0.5).max(pad_x);
+                        ui.add_space(theme::SPACE_5);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            ui.add_space(side);
+                            ui.vertical(|ui| {
+                                ui.set_width(content_w);
+                                self.home_hero(ui, root.as_deref(), &mut action);
+                                ui.add_space(theme::SPACE_5);
+                                self.home_grid(ui, &mut action);
+                            });
+                        });
+                        ui.add_space(theme::SPACE_5);
+                    });
             });
         self.show_rename_dialog(&ctx);
         self.show_delete_dialog(&ctx);
@@ -224,100 +249,291 @@ impl VenturiApp {
         }
     }
 
-    fn home_bar(
+    fn home_bar(&mut self, ui: &mut egui::Ui, action: &mut Option<HomeAction>) {
+        let narrow = ui.available_width() < 760.0;
+        let logo = self.about_icon(ui.ctx());
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+            let (mark_rect, _) =
+                ui.allocate_exact_size(egui::Vec2::splat(28.0), egui::Sense::hover());
+            if let Some(texture) = &logo {
+                egui::Image::new(egui::load::SizedTexture::from_handle(texture))
+                    .corner_radius(theme::RADIUS_CONTROL)
+                    .paint_at(ui, mark_rect);
+            } else {
+                ui.painter()
+                    .rect_filled(mark_rect, theme::RADIUS_CONTROL, theme::ACCENT);
+                ui.painter().text(
+                    mark_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "T",
+                    egui::FontId::proportional(15.0),
+                    theme::ON_ACCENT,
+                );
+            }
+            ui.label(
+                egui::RichText::new("Tandem")
+                    .size(theme::FONT_MODAL_TITLE)
+                    .strong()
+                    .color(theme::TEXT_PRIMARY),
+            );
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                if crate::ui_kit::icon_button(
+                    ui,
+                    36.0,
+                    false,
+                    crate::ui_kit::icons::gear,
+                    &t!("settings.title"),
+                )
+                .clicked()
+                {
+                    *action = Some(HomeAction::OpenSettings);
+                }
+
+                let aspect = &mut self.home.aspect;
+                egui::ComboBox::from_id_salt("home_format")
+                    .height(theme::FIELD_HEIGHT)
+                    .selected_text(aspect_label(*aspect))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(aspect, None, aspect_label(None));
+                        for option in Aspect::ALL {
+                            ui.selectable_value(aspect, Some(option), aspect_label(Some(option)));
+                        }
+                    });
+
+                let sort = &mut self.home.sort;
+                egui::ComboBox::from_id_salt("home_sort")
+                    .height(theme::FIELD_HEIGHT)
+                    .selected_text(sort.label())
+                    .show_ui(ui, |ui| {
+                        for option in HomeSort::ALL {
+                            ui.selectable_value(sort, option, option.label());
+                        }
+                    });
+
+                if !narrow {
+                    let search_w = (ui.available_width() - theme::SPACE_4).clamp(180.0, 260.0);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(search_w, theme::FIELD_HEIGHT),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            crate::ui_kit::search_field(
+                                ui,
+                                &mut self.home.search,
+                                "home_search",
+                                &t!("home.search_hint"),
+                                None,
+                            );
+                        },
+                    );
+                }
+            });
+        });
+    }
+
+    fn home_hero(
         &mut self,
         ui: &mut egui::Ui,
         root: Option<&Path>,
         action: &mut Option<HomeAction>,
     ) {
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.heading(t!("home.title"));
-            ui.add_space(12.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut self.home.search)
-                    .hint_text(t!("home.search_hint"))
-                    .desired_width(220.0),
-            );
-            let sort = &mut self.home.sort;
-            egui::ComboBox::from_id_salt("home_sort")
-                .selected_text(t!("home.sort", order = sort.label()))
-                .show_ui(ui, |ui| {
-                    for option in HomeSort::ALL {
-                        ui.selectable_value(sort, option, option.label());
-                    }
-                });
-            let aspect = &mut self.home.aspect;
-            egui::ComboBox::from_id_salt("home_format")
-                .selected_text(t!("home.format", format = aspect_label(*aspect)))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(aspect, None, aspect_label(None));
-                    for option in Aspect::ALL {
-                        ui.selectable_value(aspect, Some(option), aspect_label(Some(option)));
-                    }
-                });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .button(t!("home.import_project"))
-                    .on_hover_text(t!("home.import_project_hint"))
-                    .clicked()
-                {
-                    *action = Some(HomeAction::ImportProject);
-                }
-            });
-        });
-        ui.horizontal(|ui| {
-            let folder = root.map_or_else(
-                || t!("home.no_folder").into_owned(),
-                |root| root.display().to_string(),
-            );
-            ui.weak(t!("home.folder", folder = folder));
-            if ui.small_button(t!("home.change_folder")).clicked() {
-                *action = Some(HomeAction::ChooseFolder);
+        let count = self.home.cards.len();
+        let folder = root.map_or_else(
+            || t!("home.no_folder").into_owned(),
+            abbreviate_home,
+        );
+        let summary = if count == 1 {
+            t!("home.count_one", folder = folder)
+        } else {
+            t!("home.count_many", count = count, folder = folder)
+        };
+        let stacked = ui.available_width() < 640.0;
+        let render_buttons = |ui: &mut egui::Ui, action: &mut Option<HomeAction>| {
+            if crate::ui_kit::primary_icon_button(
+                ui,
+                crate::ui_kit::icons::plus,
+                t!("home.new_project").into_owned(),
+                true,
+                40.0,
+            )
+            .clicked()
+            {
+                *action = Some(HomeAction::NewProject);
             }
-        });
-        ui.add_space(6.0);
+            if home_secondary_cta(ui, &t!("home.import_project"), 40.0)
+                .on_hover_text(t!("home.import_project_hint"))
+                .clicked()
+            {
+                *action = Some(HomeAction::ImportProject);
+            }
+        };
+        let render_title = |ui: &mut egui::Ui, action: &mut Option<HomeAction>| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = theme::SPACE_1;
+                ui.label(
+                    egui::RichText::new(t!("home.hero_title"))
+                        .size(theme::FONT_PAGE_TITLE)
+                        .strong()
+                        .color(theme::TEXT_PRIMARY),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(
+                        egui::RichText::new(summary.as_ref())
+                            .size(theme::FONT_BODY)
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    ui.label(
+                        egui::RichText::new("·")
+                            .size(theme::FONT_BODY)
+                            .color(theme::TEXT_DISABLED),
+                    );
+                    let link = ui
+                        .add(
+                            egui::Label::new(
+                                egui::RichText::new(t!("home.change_folder_link"))
+                                    .size(theme::FONT_BODY)
+                                    .color(theme::ACCENT_TEXT),
+                            )
+                            .sense(egui::Sense::click()),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if link.clicked() {
+                        *action = Some(HomeAction::ChooseFolder);
+                    }
+                });
+            });
+        };
+        if stacked {
+            render_title(ui, action);
+            ui.add_space(theme::SPACE_3);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                render_buttons(ui, action);
+            });
+        } else {
+            ui.horizontal(|ui| {
+                render_title(ui, action);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                    render_buttons(ui, action);
+                });
+            });
+        }
     }
 
     fn home_grid(&mut self, ui: &mut egui::Ui, action: &mut Option<HomeAction>) {
         if let Some(error) = &self.home.error {
-            ui.colored_label(theme::ERROR, error);
+            crate::ui_kit::inset_card(ui, theme::SPACE_3, |ui| {
+                ui.horizontal(|ui| {
+                    crate::ui_kit::status_pill(
+                        ui,
+                        crate::ui_kit::Tone::Error,
+                        &t!("home.unreadable"),
+                        true,
+                    );
+                    ui.label(egui::RichText::new(error).color(theme::ERROR));
+                });
+            });
+            ui.add_space(theme::SPACE_3);
         }
-        let home = &self.home;
-        let shown = visible(&home.cards, &home.search, home.sort, home.aspect);
+        let shown = visible(
+            &self.home.cards,
+            &self.home.search,
+            self.home.sort,
+            self.home.aspect,
+        );
         if shown.is_empty() {
-            if home.scan.is_some() {
-                ui.centered_and_justified(|ui| ui.spinner());
+            if self.home.scan.is_some() {
+                ui.add_space(theme::SPACE_6 * 2.0);
+                ui.vertical_centered(|ui| {
+                    ui.spinner();
+                    ui.add_space(theme::SPACE_2);
+                    ui.label(
+                        egui::RichText::new(t!("home.loading"))
+                            .size(theme::FONT_BODY)
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                });
                 return;
             }
+            let cards_empty = self.home.cards.is_empty();
+            ui.add_space(theme::SPACE_6);
             ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() / 3.0);
-                if home.cards.is_empty() {
-                    ui.heading(t!("home.empty"));
+                if cards_empty {
+                    let max_w = ui.available_width().min(420.0);
+                    ui.allocate_ui(egui::vec2(max_w, 0.0), |ui| {
+                        crate::ui_kit::card(ui, theme::SPACE_5, |ui| {
+                            ui.vertical_centered(|ui| {
+                                let (ir, _) = ui.allocate_exact_size(
+                                    egui::Vec2::splat(36.0),
+                                    egui::Sense::hover(),
+                                );
+                                crate::ui_kit::icons::film(ui.painter(), ir, theme::TEXT_DISABLED);
+                                ui.add_space(theme::SPACE_2);
+                                ui.label(
+                                    egui::RichText::new(t!("home.empty_title"))
+                                        .size(theme::FONT_MODAL_TITLE)
+                                        .strong()
+                                        .color(theme::TEXT_PRIMARY),
+                                );
+                                ui.add_space(theme::SPACE_1);
+                                ui.label(
+                                    egui::RichText::new(t!("home.empty_hint"))
+                                        .size(theme::FONT_BODY)
+                                        .color(theme::TEXT_SECONDARY),
+                                );
+                                ui.add_space(theme::SPACE_4);
+                                if crate::ui_kit::primary_icon_button(
+                                    ui,
+                                    crate::ui_kit::icons::plus,
+                                    t!("home.new_project").into_owned(),
+                                    true,
+                                    theme::CTA_HEIGHT,
+                                )
+                                .clicked()
+                                {
+                                    *action = Some(HomeAction::NewProject);
+                                }
+                            });
+                        });
+                    });
                 } else {
-                    ui.label(t!("home.no_match"));
+                    ui.label(
+                        egui::RichText::new(t!("home.no_match"))
+                            .size(theme::FONT_SECTION)
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    ui.add_space(theme::SPACE_2);
+                    if crate::ui_kit::ghost_button(ui, t!("home.clear_filters")).clicked() {
+                        self.home.search.clear();
+                        self.home.aspect = None;
+                    }
                 }
             });
             return;
         }
-        let columns = ((ui.available_width() + CARD_GAP) / (CARD_WIDTH + CARD_GAP))
+        let home = &self.home;
+        let avail_w = ui.available_width();
+        let columns = ((avail_w + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP))
             .floor()
             .max(1.0) as usize;
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for row in shown.chunks(columns) {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = CARD_GAP;
-                        for &index in row {
-                            if let Some(chosen) = card_ui(ui, &home.cards[index]) {
-                                *action = Some(chosen);
-                            }
-                        }
-                    });
-                    ui.add_space(CARD_GAP);
+        let card_w = ((avail_w - CARD_GAP * columns.saturating_sub(1) as f32) / columns as f32)
+            .max(CARD_MIN_WIDTH);
+        let today = local_day_number(SystemTime::now());
+        for row in shown.chunks(columns) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = CARD_GAP;
+                for &index in row {
+                    if let Some(chosen) = card_ui(ui, &home.cards[index], card_w, today) {
+                        *action = Some(chosen);
+                    }
                 }
             });
+            ui.add_space(CARD_GAP);
+        }
     }
 
     fn run_home_action(&mut self, action: HomeAction) {
@@ -332,6 +548,9 @@ impl VenturiApp {
             }
             HomeAction::ChooseFolder => {
                 self.spawn_file_dialog(DialogKind::ProjectsFolder, |dlg| dlg.pick_folder());
+            }
+            HomeAction::OpenSettings => {
+                self.open_settings(settings_dialog::Section::General);
             }
             HomeAction::Open(file) => self.request_project_switch(ProjectSwitch::OpenPath(file)),
             HomeAction::Rename(file) => {
@@ -365,29 +584,50 @@ impl VenturiApp {
         let Some(dialog) = self.home.rename.as_mut() else {
             return;
         };
-        let mut confirm = false;
+        let mut open = true;
+        let mut footer_confirm = false;
+        let mut body_confirm = false;
         let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::new("home_rename")).show(ctx, |ui| {
-            ui.heading(t!("home.rename_title"));
-            ui.add_space(4.0);
-            let edit = ui.add(egui::TextEdit::singleline(&mut dialog.name).desired_width(280.0));
-            edit.request_focus();
-            confirm = ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if let Some(error) = &dialog.error {
-                ui.colored_label(theme::ERROR, error);
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                confirm |= ui.button(t!("home.rename")).clicked();
-                cancel = ui.button(t!("common.cancel")).clicked();
+        let mut footer = |ui: &mut egui::Ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                footer_confirm |=
+                    crate::ui_kit::primary_button(ui, t!("home.rename"), true).clicked();
+                cancel |= crate::ui_kit::secondary_button(ui, t!("common.cancel"), true).clicked();
             });
-        });
+        };
+        crate::ui_kit::modal_shell(
+            ctx,
+            "home_rename",
+            &t!("home.rename_title"),
+            egui::vec2(420.0, 190.0),
+            &mut open,
+            Some(&mut footer),
+            |ui| {
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut dialog.name)
+                        .desired_width(ui.available_width()),
+                );
+                if ui.ctx().memory(|m| m.focused().is_none()) {
+                    edit.request_focus();
+                }
+                if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    body_confirm = true;
+                }
+                if let Some(error) = &dialog.error {
+                    ui.add_space(theme::SPACE_2);
+                    ui.label(
+                        egui::RichText::new(error)
+                            .size(theme::FONT_BODY)
+                            .color(theme::ERROR),
+                    );
+                }
+            },
+        );
+        let confirm = footer_confirm || body_confirm;
         let mut renamed = false;
         if confirm && ai_busy {
-            dialog.error = Some(
-                "Wait for AI generation to finish or cancel its jobs before renaming the project"
-                    .into(),
-            );
+            dialog.error = Some(t!("home.rename_busy_ai").into_owned());
         } else if confirm {
             match projects::rename_project(&dialog.file, &dialog.name) {
                 Ok(_) => renamed = true,
@@ -398,7 +638,7 @@ impl VenturiApp {
             let path = dialog.file.clone();
             self.release_ai_project(&path);
         }
-        if renamed || cancel || modal.should_close() {
+        if renamed || cancel || !open {
             self.home.rename = None;
         }
         if renamed {
@@ -410,29 +650,34 @@ impl VenturiApp {
         let Some(file) = self.home.confirm_delete.clone() else {
             return;
         };
+        let mut open = true;
         let mut confirm = false;
         let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::new("home_delete")).show(ctx, |ui| {
-            ui.heading(t!(
-                "home.delete_title",
-                name = projects::project_name(&file)
-            ));
-            ui.label(t!("home.delete_detail"));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let delete = egui::Button::new(
-                    egui::RichText::new(t!("home.delete")).color(egui::Color32::WHITE),
-                )
-                .fill(theme::ERROR);
-                confirm = ui.add(delete).clicked();
-                cancel = ui.button(t!("common.cancel")).clicked();
+        let title = t!("home.delete_title", name = projects::project_name(&file)).into_owned();
+        let mut footer = |ui: &mut egui::Ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                confirm |= crate::ui_kit::destructive_button(ui, t!("home.delete")).clicked();
+                cancel |= crate::ui_kit::secondary_button(ui, t!("common.cancel"), true).clicked();
             });
-        });
+        };
+        crate::ui_kit::modal_shell(
+            ctx,
+            "home_delete",
+            &title,
+            egui::vec2(440.0, 190.0),
+            &mut open,
+            Some(&mut footer),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(t!("home.delete_detail"))
+                        .size(theme::FONT_BODY)
+                        .color(theme::TEXT_SECONDARY),
+                );
+            },
+        );
         if confirm && self.ai_project_busy(&file) {
-            self.home.error = Some(
-                "Wait for AI generation to finish or cancel its jobs before deleting the project"
-                    .into(),
-            );
+            self.home.error = Some(t!("home.delete_busy_ai").into_owned());
         } else if confirm {
             self.release_ai_project(&file);
             match projects::delete_project(&file) {
@@ -440,7 +685,7 @@ impl VenturiApp {
                 Err(e) => self.home.error = Some(fs_error_message(&e)),
             }
         }
-        if confirm || cancel || modal.should_close() {
+        if confirm || cancel || !open {
             self.home.confirm_delete = None;
         }
     }
@@ -532,14 +777,29 @@ impl VenturiApp {
         let Some(name) = self.recovered_project.clone() else {
             return;
         };
+        let mut open = true;
         let mut close = false;
-        let modal = egui::Modal::new(egui::Id::new("recovered_project")).show(ctx, |ui| {
-            ui.heading(t!("project.recovered_title"));
-            ui.label(t!("project.recovered", name = name));
-            ui.add_space(8.0);
-            close = ui.button(t!("common.close")).clicked();
-        });
-        if close || modal.should_close() {
+        let mut footer = |ui: &mut egui::Ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close = crate::ui_kit::primary_button(ui, t!("common.close"), true).clicked();
+            });
+        };
+        crate::ui_kit::modal_shell(
+            ctx,
+            "recovered_project",
+            &t!("project.recovered_title"),
+            egui::vec2(420.0, 180.0),
+            &mut open,
+            Some(&mut footer),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(t!("project.recovered", name = name))
+                        .size(theme::FONT_BODY)
+                        .color(theme::TEXT_SECONDARY),
+                );
+            },
+        );
+        if close || !open {
             self.recovered_project = None;
         }
     }
@@ -592,197 +852,345 @@ impl VenturiApp {
     }
 }
 
-const BANNER_HEIGHT: f32 = 145.0;
-const BANNER_FROM: egui::Color32 = egui::Color32::from_rgb(0x26, 0xc6, 0xda);
-const BANNER_TO: egui::Color32 = egui::Color32::from_rgb(0x8f, 0xe3, 0xf0);
-const BANNER_TEXT: egui::Color32 = egui::Color32::from_rgb(0x10, 0x20, 0x24);
-const HOME_GLOW: egui::Color32 = egui::Color32::from_rgb(0x0b, 0x16, 0x18);
-
-fn paint_home_backdrop(ui: &egui::Ui) {
-    let full = ui.max_rect();
-    let rect = egui::Rect::from_min_size(
-        full.min - egui::vec2(theme::SPACE_4, theme::SPACE_4),
-        egui::vec2(full.width() + 2.0 * theme::SPACE_4, 220.0),
-    );
-    let mut mesh = egui::Mesh::default();
-    let (top, bottom) = (HOME_GLOW, theme::BG_WINDOW);
-    mesh.colored_vertex(rect.left_top(), top);
-    mesh.colored_vertex(rect.right_top(), top);
-    mesh.colored_vertex(rect.right_bottom(), bottom);
-    mesh.colored_vertex(rect.left_bottom(), bottom);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    ui.painter().add(egui::Shape::mesh(mesh));
-}
-
-fn home_banner(ui: &mut egui::Ui) -> bool {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), BANNER_HEIGHT),
-        egui::Sense::click(),
-    );
-    const STRIPS: usize = 48;
-    let radius = theme::RADIUS_MODAL as u8;
-    let painter = ui.painter();
-    for i in 0..STRIPS {
-        let (x0, x1) = (
-            rect.left() + rect.width() * i as f32 / STRIPS as f32,
-            rect.left() + rect.width() * (i + 1) as f32 / STRIPS as f32 + 0.5,
-        );
-        let color = BANNER_FROM.lerp_to_gamma(BANNER_TO, i as f32 / (STRIPS - 1) as f32);
-        let color = if response.hovered() {
-            color
-                .gamma_multiply(1.0)
-                .lerp_to_gamma(egui::Color32::WHITE, 0.1)
-        } else {
-            color
-        };
-        let corner = egui::CornerRadius {
-            nw: if i == 0 { radius } else { 0 },
-            sw: if i == 0 { radius } else { 0 },
-            ne: if i == STRIPS - 1 { radius } else { 0 },
-            se: if i == STRIPS - 1 { radius } else { 0 },
-        };
-        painter.rect_filled(
-            egui::Rect::from_x_y_ranges(x0..=x1, rect.y_range()),
-            corner,
-            color,
-        );
+pub(crate) fn abbreviate_home(path: &Path) -> String {
+    let raw = path.display().to_string();
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        let home_str = PathBuf::from(home).display().to_string();
+        let trimmed = home_str.trim_end_matches('/');
+        if !trimmed.is_empty() {
+            if raw == trimmed {
+                return "~".to_owned();
+            }
+            if let Some(rest) = raw.strip_prefix(trimmed)
+                && rest.starts_with('/')
+            {
+                return format!("~{rest}");
+            }
+        }
     }
-    let center = rect.center();
-    let plus = egui::Rect::from_center_size(
-        egui::pos2(center.x - 78.0, center.y),
-        egui::Vec2::splat(26.0),
-    );
-    painter.rect_filled(plus, theme::RADIUS_CONTROL, BANNER_TEXT);
-    let stroke = egui::Stroke::new(2.0, BANNER_FROM);
-    painter.line_segment(
-        [
-            plus.center() - egui::vec2(6.0, 0.0),
-            plus.center() + egui::vec2(6.0, 0.0),
-        ],
-        stroke,
-    );
-    painter.line_segment(
-        [
-            plus.center() - egui::vec2(0.0, 6.0),
-            plus.center() + egui::vec2(0.0, 6.0),
-        ],
-        stroke,
-    );
-    painter.text(
-        egui::pos2(plus.right() + theme::SPACE_3, center.y),
-        egui::Align2::LEFT_CENTER,
-        t!("home.new_project"),
-        egui::FontId::proportional(20.0),
-        BANNER_TEXT,
-    );
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+    raw
 }
 
-fn card_ui(ui: &mut egui::Ui, card: &HomeCard) -> Option<HomeAction> {
-    let summary = &card.summary;
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(CARD_WIDTH, CARD_HEIGHT), egui::Sense::click());
-    let visuals = ui.visuals().clone();
-    let fill = if response.hovered() {
-        visuals.widgets.hovered.weak_bg_fill
+fn home_secondary_cta(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
+    let font = egui::FontId::proportional(theme::FONT_BODY);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, theme::TEXT_PRIMARY);
+    let size = egui::vec2(galley.size().x + theme::SPACE_4 * 2.0, height);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fill = if response.is_pointer_button_down_on() {
+        theme::BG_SELECTED
+    } else if response.hovered() {
+        theme::BG_RAISED_HOVER
     } else {
-        egui::Color32::TRANSPARENT
+        theme::BG_RAISED
     };
-    ui.painter().rect_filled(rect, theme::RADIUS_PANEL, fill);
-    let cover_rect = egui::Rect::from_min_size(rect.min, egui::vec2(CARD_WIDTH, COVER_HEIGHT));
+    let stroke = if response.hovered() {
+        theme::BORDER_STRONG
+    } else {
+        theme::BORDER_SUBTLE
+    };
+    ui.painter().rect(
+        rect,
+        theme::RADIUS_CONTROL,
+        fill,
+        egui::Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
     ui.painter()
-        .rect_filled(cover_rect, theme::RADIUS_CLIP, egui::Color32::BLACK);
+        .galley(rect.center() - galley.size() * 0.5, galley, theme::TEXT_PRIMARY);
+    response
+}
+
+fn paint_cover_pill(
+    painter: &egui::Painter,
+    anchor: egui::Pos2,
+    align: egui::Align2,
+    text: &str,
+) {
+    let font = egui::FontId::proportional(theme::FONT_SMALL);
+    let galley = painter.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE);
+    let pad = egui::vec2(6.0, 2.0);
+    let size = galley.size() + pad * 2.0;
+    let min = egui::pos2(
+        match align.x() {
+            egui::Align::Min => anchor.x,
+            egui::Align::Center => anchor.x - size.x * 0.5,
+            egui::Align::Max => anchor.x - size.x,
+        },
+        match align.y() {
+            egui::Align::Min => anchor.y,
+            egui::Align::Center => anchor.y - size.y * 0.5,
+            egui::Align::Max => anchor.y - size.y,
+        },
+    );
+    let rect = egui::Rect::from_min_size(min, size);
+    painter.rect_filled(
+        rect,
+        theme::RADIUS_TAG,
+        egui::Color32::from_rgba_unmultiplied(0, 0, 0, 148),
+    );
+    painter.galley(rect.min + pad, galley, egui::Color32::WHITE);
+}
+
+fn ratio_badge_text(aspect: Aspect) -> Option<Cow<'static, str>> {
+    match aspect {
+        Aspect::Wide => Some("16:9".into()),
+        Aspect::Vertical => Some("9:16".into()),
+        Aspect::Square => Some("1:1".into()),
+        Aspect::Classic => Some("4:3".into()),
+        Aspect::Other => None,
+        Aspect::Undefined => Some(t!("home.ratio_empty")),
+    }
+}
+
+fn paint_cover_texture(
+    ui: &egui::Ui,
+    cover_rect: egui::Rect,
+    texture: &egui::TextureHandle,
+    corner: egui::CornerRadius,
+) {
+    let size = texture.size_vec2();
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return;
+    }
+    let cover_ratio = cover_rect.width() / cover_rect.height();
+    let tex_ratio = size.x / size.y;
+    let sized = egui::load::SizedTexture::from_handle(texture);
+    if tex_ratio < cover_ratio * 0.88 || tex_ratio > cover_ratio * 1.15 {
+        // Fill the frame with a dimmed cropped backdrop so vertical covers never sit in flat black bars.
+        let fill_scale = (cover_rect.width() / size.x).max(cover_rect.height() / size.y);
+        let draw_size = size * fill_scale;
+        let uv_w = (cover_rect.width() / draw_size.x).clamp(0.0, 1.0);
+        let uv_h = (cover_rect.height() / draw_size.y).clamp(0.0, 1.0);
+        let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), egui::vec2(uv_w, uv_h));
+        egui::Image::new(sized)
+            .uv(uv)
+            .tint(egui::Color32::from_rgba_unmultiplied(255, 255, 255, 68))
+            .corner_radius(corner)
+            .paint_at(ui, cover_rect);
+        let fit_scale = (cover_rect.width() / size.x).min(cover_rect.height() / size.y);
+        let fit_rect = egui::Rect::from_center_size(cover_rect.center(), size * fit_scale);
+        egui::Image::new(sized).paint_at(ui, fit_rect);
+    } else {
+        let fill_scale = (cover_rect.width() / size.x).max(cover_rect.height() / size.y);
+        let draw_size = size * fill_scale;
+        let uv_w = (cover_rect.width() / draw_size.x).clamp(0.0, 1.0);
+        let uv_h = (cover_rect.height() / draw_size.y).clamp(0.0, 1.0);
+        let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), egui::vec2(uv_w, uv_h));
+        egui::Image::new(sized)
+            .uv(uv)
+            .corner_radius(corner)
+            .paint_at(ui, cover_rect);
+    }
+}
+
+fn card_ui(
+    ui: &mut egui::Ui,
+    card: &HomeCard,
+    card_w: f32,
+    today: i64,
+) -> Option<HomeAction> {
+    let summary = &card.summary;
+    let cover_h = (card_w * 9.0 / 16.0).round();
+    let card_h = cover_h + CARD_META_HEIGHT;
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(card_w, card_h), egui::Sense::click());
+    let hovered = response.hovered();
+    let menu_id = ui.id().with(("home_card_menu", &summary.file));
+    let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id);
+
+    let bg = if hovered {
+        theme::BG_RAISED
+    } else {
+        theme::BG_PANEL
+    };
+    let border = if hovered {
+        theme::BORDER_STRONG
+    } else {
+        theme::BORDER_SUBTLE
+    };
+    let radius = theme::RADIUS_MODAL as u8;
+    let cover_corner = egui::CornerRadius {
+        nw: radius,
+        ne: radius,
+        sw: 0,
+        se: 0,
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, theme::RADIUS_MODAL, bg);
+
+    let cover_rect = egui::Rect::from_min_size(rect.min, egui::vec2(card_w, cover_h));
+    painter.rect_filled(cover_rect, cover_corner, theme::BG_INSET);
     match &card.cover {
         Some(texture) => {
-            let size = texture.size_vec2();
-            let scale = (cover_rect.width() / size.x).min(cover_rect.height() / size.y);
-            ui.painter().image(
-                texture.id(),
-                egui::Rect::from_center_size(cover_rect.center(), size * scale),
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
+            paint_cover_texture(ui, cover_rect, texture, cover_corner);
         }
         None => {
-            ui.painter().text(
-                cover_rect.center(),
+            let icon_rect = egui::Rect::from_center_size(
+                cover_rect.center() - egui::vec2(0.0, 8.0),
+                egui::Vec2::splat(22.0),
+            );
+            crate::ui_kit::icons::film(painter, icon_rect, theme::TEXT_DISABLED);
+            painter.text(
+                cover_rect.center() + egui::vec2(0.0, 14.0),
                 egui::Align2::CENTER_CENTER,
-                t!("home.no_preview"),
-                egui::FontId::proportional(13.0),
-                visuals.weak_text_color(),
+                t!("home.no_media"),
+                egui::FontId::proportional(theme::FONT_SMALL),
+                theme::TEXT_DISABLED,
             );
         }
+    }
+    painter.hline(
+        cover_rect.x_range(),
+        cover_rect.bottom(),
+        egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+    );
+
+    if card.cover.is_some()
+        && let Some(ratio_label) = ratio_badge_text(summary.aspect)
+    {
+        paint_cover_pill(
+            painter,
+            cover_rect.left_top() + egui::vec2(theme::SPACE_2, theme::SPACE_2),
+            egui::Align2::LEFT_TOP,
+            &ratio_label,
+        );
+    }
+    if let Some(duration) = summary.duration_secs {
+        paint_cover_pill(
+            painter,
+            cover_rect.right_bottom() - egui::vec2(theme::SPACE_2, theme::SPACE_2),
+            egui::Align2::RIGHT_BOTTOM,
+            &format_duration(duration),
+        );
     }
 
     let mut chosen = None;
     let menu_rect = egui::Rect::from_min_size(
-        egui::pos2(cover_rect.right() - 34.0, cover_rect.top() + 6.0),
-        egui::vec2(28.0, 22.0),
+        egui::pos2(
+            cover_rect.right() - theme::SPACE_2 - 26.0,
+            cover_rect.top() + theme::SPACE_2,
+        ),
+        egui::vec2(26.0, 22.0),
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(menu_rect), |ui| {
-        ui.menu_button("…", |ui| card_menu(ui, &summary.file, &mut chosen))
-            .response
-            .on_hover_text(t!("home.card_menu"));
-    });
+    let pointer_in_card = ui
+        .input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| rect.contains(p));
+    let show_menu_btn = hovered || menu_open || pointer_in_card;
+    let menu_resp = ui
+        .interact(menu_rect, menu_id.with("btn"), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(t!("home.card_menu"));
+    if show_menu_btn || menu_resp.hovered() {
+        let menu_bg = if menu_resp.hovered() || menu_open {
+            egui::Color32::from_rgba_unmultiplied(0, 0, 0, 195)
+        } else {
+            egui::Color32::from_rgba_unmultiplied(0, 0, 0, 148)
+        };
+        ui.painter().rect_filled(menu_rect, theme::RADIUS_TAG, menu_bg);
+        crate::ui_kit::icons::more(
+            ui.painter(),
+            egui::Rect::from_center_size(menu_rect.center(), egui::Vec2::splat(13.0)),
+            egui::Color32::WHITE,
+        );
+    }
+    egui::Popup::menu(&menu_resp)
+        .id(menu_id)
+        .show(|ui| card_menu(ui, &summary.file, &mut chosen));
     response.context_menu(|ui| card_menu(ui, &summary.file, &mut chosen));
 
+    // Explicit vertical stack avoids egui inheriting horizontal flow from the grid row.
     let text_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + 8.0, cover_rect.bottom() + 6.0),
-        rect.max - egui::vec2(8.0, 4.0),
+        egui::pos2(rect.left() + 14.0, cover_rect.bottom() + 12.0),
+        egui::pos2(rect.right() - 14.0, rect.bottom() - 12.0),
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(&summary.name)
-                    .strong()
-                    .size(theme::FONT_BODY)
-                    .color(theme::TEXT_PRIMARY),
-            )
-            .truncate()
-            .selectable(false),
-        );
-        let duration = summary
-            .duration_secs
-            .map_or_else(|| "—".to_owned(), format_duration);
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(format!("{} | {duration}", format_size(summary.size_bytes)))
-                    .small()
-                    .weak(),
-            )
-            .truncate()
-            .selectable(false),
-        );
+    let mut text_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    text_ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.horizontal(|ui| {
+            let date_text = summary
+                .modified
+                .map(|m| format_relative_date(m, today))
+                .unwrap_or_default();
+            let date_font = egui::FontId::proportional(theme::FONT_BODY);
+            let date_w = if date_text.is_empty() {
+                0.0
+            } else {
+                ui.painter()
+                    .layout_no_wrap(date_text.clone(), date_font.clone(), theme::TEXT_DISABLED)
+                    .size()
+                    .x
+                    + theme::SPACE_2
+            };
+            let name_w = (ui.available_width() - date_w).max(40.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(name_w, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&summary.name)
+                                .strong()
+                                .size(theme::FONT_SECTION)
+                                .color(theme::TEXT_PRIMARY),
+                        )
+                        .truncate()
+                        .selectable(false),
+                    );
+                },
+            );
+            if !date_text.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(date_text)
+                                .size(theme::FONT_BODY)
+                                .color(theme::TEXT_DISABLED),
+                        )
+                        .selectable(false),
+                    );
+                });
+            }
+        });
         match &summary.error {
             Some(error) => {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(t!("home.unreadable"))
-                            .small()
-                            .color(theme::ERROR),
-                    )
-                    .selectable(false),
+                crate::ui_kit::status_pill(
+                    ui,
+                    crate::ui_kit::Tone::Error,
+                    &t!("home.unreadable"),
+                    true,
                 )
                 .on_hover_text(error);
             }
             None => {
-                if let Some(modified) = summary.modified {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(format_date(modified)).small().weak())
-                            .truncate()
-                            .selectable(false),
-                    );
-                }
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format_size(summary.size_bytes))
+                            .size(theme::FONT_BODY)
+                            .color(theme::TEXT_SECONDARY),
+                    )
+                    .truncate()
+                    .selectable(false),
+                );
             }
         }
     });
 
+    ui.painter().rect_stroke(
+        rect,
+        theme::RADIUS_MODAL,
+        egui::Stroke::new(1.0, border),
+        egui::StrokeKind::Inside,
+    );
+
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if chosen.is_none() && response.clicked() {
+    if chosen.is_none() && response.clicked() && !menu_resp.clicked() && !menu_resp.hovered() {
         chosen = Some(HomeAction::Open(summary.file.clone()));
     }
     chosen
@@ -847,20 +1255,51 @@ fn format_duration(secs: f64) -> String {
     }
 }
 
-fn format_date(time: SystemTime) -> String {
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = year - i64::from(month <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = month as i64;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn local_day_number(time: SystemTime) -> i64 {
     let secs = time
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
-    let (year, month, day, hour, minute) = local_time(secs);
-    t!(
-        "home.date",
-        day = format!("{day:02}"),
-        month = format!("{month:02}"),
-        year = year,
-        hour = format!("{hour:02}"),
-        minute = format!("{minute:02}")
-    )
-    .into_owned()
+    let (y, m, d, _, _) = local_time(secs);
+    days_from_civil(y, m, d)
+}
+
+fn format_relative_date(time: SystemTime, today: i64) -> String {
+    let secs = time
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs()) as i64;
+    let (year, month, day, _, _) = local_time(secs);
+    let day_num = days_from_civil(year, month, day);
+    if day_num == today {
+        t!("home.today").into_owned()
+    } else if day_num == today - 1 {
+        t!("home.yesterday").into_owned()
+    } else {
+        let month_name = match month {
+            1 => t!("home.month_short_1"),
+            2 => t!("home.month_short_2"),
+            3 => t!("home.month_short_3"),
+            4 => t!("home.month_short_4"),
+            5 => t!("home.month_short_5"),
+            6 => t!("home.month_short_6"),
+            7 => t!("home.month_short_7"),
+            8 => t!("home.month_short_8"),
+            9 => t!("home.month_short_9"),
+            10 => t!("home.month_short_10"),
+            11 => t!("home.month_short_11"),
+            _ => t!("home.month_short_12"),
+        };
+        format!("{day} {month_name}")
+    }
 }
 
 #[cfg(unix)]

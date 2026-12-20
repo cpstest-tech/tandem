@@ -157,6 +157,23 @@ impl Workspace {
         }
     }
 
+    pub fn close(&mut self, block: Block) {
+        self.undock(block);
+    }
+
+    pub fn is_tabbed(&self, block: Block) -> bool {
+        let Some(pane) = self.tree.tiles.find_pane(&block) else {
+            return false;
+        };
+        self.tree.tiles.tiles().any(|tile| {
+            matches!(
+                tile,
+                Tile::Container(Container::Tabs(tabs))
+                    if tabs.children.len() > 1 && tabs.children.contains(&pane)
+            )
+        })
+    }
+
     pub fn detach(&mut self, block: Block, size: egui::Vec2) {
         if !self.undock(block) {
             return;
@@ -311,11 +328,28 @@ impl egui_tiles::Behavior<Block> for LayoutBehavior {
         let Some(&block) = tiles.get_pane(&active) else {
             return;
         };
-        if ui
-            .small_button("🗗")
-            .on_hover_text(t!("workspace.detach"))
-            .clicked()
-        {
+        let size_px = 22.0;
+        let (rect, response) =
+            ui.allocate_exact_size(egui::Vec2::splat(size_px), egui::Sense::click());
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.hovered() {
+            ui.painter().rect_filled(
+                rect,
+                crate::theme::RADIUS_TAG,
+                crate::theme::BG_RAISED_HOVER,
+            );
+        }
+        let icon_rect = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(13.0));
+        crate::ui_kit::icons::detach(
+            ui.painter(),
+            icon_rect,
+            if response.hovered() {
+                crate::theme::TEXT_PRIMARY
+            } else {
+                crate::theme::TEXT_SECONDARY
+            },
+        );
+        if response.on_hover_text(t!("workspace.detach")).clicked() {
             let size = tiles.rect(active).map_or(egui::Vec2::ZERO, |r| r.size());
             self.detach = Some((block, size));
         }
@@ -382,7 +416,8 @@ impl egui_tiles::Behavior<Block> for LayoutBehavior {
 
     fn simplification_options(&self) -> egui_tiles::SimplificationOptions {
         egui_tiles::SimplificationOptions {
-            all_panes_must_have_tabs: true,
+            all_panes_must_have_tabs: false,
+            prune_single_child_tabs: true,
             ..Default::default()
         }
     }
@@ -390,7 +425,7 @@ impl egui_tiles::Behavior<Block> for LayoutBehavior {
     // On top: the blocks are drawn after the tree, over its own layer.
     fn paint_drag_preview(
         &self,
-        visuals: &egui::Visuals,
+        _visuals: &egui::Visuals,
         painter: &egui::Painter,
         parent_rect: Option<egui::Rect>,
         preview_rect: egui::Rect,
@@ -399,14 +434,19 @@ impl egui_tiles::Behavior<Block> for LayoutBehavior {
             egui::Order::Foreground,
             egui::Id::new("workspace_drag_preview"),
         ));
-        let stroke = egui::Stroke::new(1.0, visuals.selection.stroke.color);
+        let stroke = egui::Stroke::new(1.5, crate::theme::ACCENT);
         if let Some(parent_rect) = parent_rect {
-            painter.rect_stroke(parent_rect, 1.0, stroke, egui::StrokeKind::Inside);
+            painter.rect_stroke(
+                parent_rect,
+                crate::theme::RADIUS_PANEL,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
         }
         painter.rect(
             preview_rect,
-            1.0,
-            visuals.selection.bg_fill.gamma_multiply(0.5),
+            crate::theme::RADIUS_PANEL,
+            crate::theme::ACCENT_SOFT,
             stroke,
             egui::StrokeKind::Inside,
         );

@@ -912,7 +912,7 @@ impl VenturiApp {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(theme::ACCENT, t!("ai_clips.key_missing"));
                 if ui.button(t!("ai_clips.open_settings")).clicked() {
-                    self.open_settings(settings_dialog::Section::Integrations);
+                    self.open_settings(settings_dialog::Section::AiProviders);
                 }
             });
         }

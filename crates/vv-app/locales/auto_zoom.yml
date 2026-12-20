@@ -4,8 +4,8 @@ auto_zoom.title:
   en: "Auto zoom"
   it: "Zoom automatici"
 auto_zoom.sub_tab:
-  en: "Auto zoom"
-  it: "Zoom auto"
+  en: "Auto-zoom"
+  it: "Auto-zoom"
 auto_zoom.button_hint:
   en: "Punch-in zooms on the emphasised words of the selected clip"
   it: "Punch-in sulle parole enfatizzate della clip selezionata"

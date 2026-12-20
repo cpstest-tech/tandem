@@ -29,10 +29,21 @@ pub(super) fn paint_clip_overlay(
         label_pos.x += DISABLED_BADGE_SIZE + 4.0;
         rect
     });
+    // Dark top scrim behind labels on video/thumbnail clips so text stays crisp.
+    if visual.clip.display_color.is_none() && !visual.muted {
+        let scrim_h = (LABEL_FONT_SIZE + 6.0).min(clip_rect.height());
+        let scrim = egui::Rect::from_min_size(
+            egui::pos2(clip_rect.left(), clip_rect.top() + label_offset_y - 2.0),
+            egui::vec2(clip_rect.width(), scrim_h),
+        );
+        painter.rect_filled(scrim, 0.0, egui::Color32::from_black_alpha(115));
+    }
     let label_color = if visual.muted {
         egui::Color32::from_gray(185)
+    } else if visual.clip.display_color.is_some() && color_is_light(visual.color) {
+        egui::Color32::from_rgb(11, 13, 17)
     } else {
-        egui::Color32::BLACK
+        crate::theme::TEXT_PRIMARY
     };
     let show_link_icon = visual.clip.linked_group.is_some() && clip_rect.width() > LINK_ICON_WIDTH;
     let reserved_right = if show_link_icon { LINK_ICON_WIDTH } else { 4.0 };
@@ -44,17 +55,13 @@ pub(super) fn paint_clip_overlay(
         label_color,
     );
     if show_link_icon {
-        // Two hand-drawn rings: on some platforms (Asahi) egui's fonts do not
-        // have 🔗.
         let center = clip_rect.right_top() + egui::vec2(-9.0, 8.0);
-        let ring_color = if visual.muted {
-            egui::Color32::from_gray(185)
-        } else {
-            egui::Color32::BLACK
-        };
-        let ring_stroke = egui::Stroke::new(1.3, ring_color);
-        painter.circle_stroke(center + egui::vec2(-2.5, 0.0), 3.5, ring_stroke);
-        painter.circle_stroke(center + egui::vec2(2.5, 0.0), 3.5, ring_stroke);
+        crate::iconify::paint(
+            painter,
+            egui::Rect::from_center_size(center, egui::Vec2::splat(13.0)),
+            crate::iconify::Icon::Link2,
+            label_color,
+        );
     }
     paint_keyframe_diamonds(painter, clip_rect, &visual.clip);
     if visual.locked {
@@ -67,7 +74,14 @@ pub(super) fn paint_clip_overlay(
     warning_badge
 }
 
-/// The marker of a transition: a colored band at the bottom of the clip from the
+fn color_is_light(color: egui::Color32) -> bool {
+    let luma = 0.2126 * f32::from(color.r())
+        + 0.7152 * f32::from(color.g())
+        + 0.0722 * f32::from(color.b());
+    luma > 150.0
+}
+
+/// Marker of a transition: a colored band at the bottom of the clip from the
 /// edge to `x`. A single edge (`is_crossing: false`) shows a
 /// dot on the fixed side (the real edge of the clip, against
 /// transparency) and a bracket on the end `x` (the draggable side) —

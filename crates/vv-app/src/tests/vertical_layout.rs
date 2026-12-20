@@ -58,25 +58,54 @@ fn opening_a_drawer_closes_the_other_when_both_do_not_fit() {
 }
 
 #[test]
-fn the_window_shape_suggests_the_layout_once_until_it_changes() {
+fn the_window_shape_suggests_tablet_or_desktop_once_until_it_changes() {
     let mut state = State::default();
     let narrow = egui::vec2(800.0, 1000.0);
     let wide = egui::vec2(1600.0, 900.0);
     assert_eq!(suggested(LayoutMode::Desktop, wide), None);
+    assert_eq!(suggested(LayoutMode::Vertical, narrow), None);
     assert_eq!(
         state.proposal(LayoutMode::Desktop, narrow),
-        Some(LayoutMode::Vertical)
+        Some(LayoutMode::Tablet)
     );
-    state.dismiss(LayoutMode::Vertical);
+    state.dismiss(LayoutMode::Tablet);
     assert_eq!(state.proposal(LayoutMode::Desktop, narrow), None);
     assert_eq!(state.proposal(LayoutMode::Desktop, wide), None);
     assert_eq!(
         state.proposal(LayoutMode::Desktop, narrow),
-        Some(LayoutMode::Vertical)
+        Some(LayoutMode::Tablet)
     );
     assert_eq!(
-        state.proposal(LayoutMode::Vertical, wide),
+        state.proposal(LayoutMode::Tablet, wide),
         Some(LayoutMode::Desktop)
     );
-    assert_eq!(state.proposal(LayoutMode::Vertical, narrow), None);
+    assert_eq!(state.proposal(LayoutMode::Tablet, narrow), None);
+}
+
+#[test]
+fn vertical_916_places_full_height_player_on_the_right() {
+    let full = area(1920.0, 1000.0);
+    let rects = vertical_916_rects(full);
+    assert_eq!(rects.len(), 4);
+    no_overlap(&rects);
+    let player = rects[&Block::Player];
+    let library = rects[&Block::Library];
+    let props = rects[&Block::Properties];
+    let timeline = rects[&Block::Timeline];
+    assert_eq!(player.top(), full.top());
+    assert_eq!(player.bottom(), full.bottom());
+    assert_eq!(player.right(), full.right());
+    assert!(library.right() <= props.left());
+    assert!(props.right() <= player.left());
+    assert!(timeline.top() >= library.bottom());
+    assert!(timeline.right() <= player.left());
+}
+
+#[test]
+fn bottom_nav_sits_below_timeline_without_overlap() {
+    let (bar, rects) = rects_bottom_nav(area(640.0, 1000.0), false, false);
+    assert_eq!(bar.height(), theme::BOTTOM_NAV_HEIGHT);
+    assert!(rects[&Block::Timeline].bottom() <= bar.top());
+    assert!(rects[&Block::Player].bottom() <= rects[&Block::Timeline].top());
+    no_overlap(&rects);
 }

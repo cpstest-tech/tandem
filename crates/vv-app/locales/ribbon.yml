@@ -240,3 +240,47 @@ ribbon.editor_back:
 ribbon.sticker_download_hint:
   en: "Click to download and preview"
   it: "Clicca per scaricare e vedere l'anteprima"
+
+ribbon.hub_graphics:
+  en: "Graphics"
+  it: "Grafica"
+
+ribbon.sub_project:
+  en: "Project"
+  it: "Progetto"
+
+ribbon.sub_sfx:
+  en: "SFX"
+  it: "SFX"
+
+ribbon.sub_titles:
+  en: "Titles"
+  it: "Titoli"
+
+ribbon.sub_curves:
+  en: "Curves"
+  it: "Curve"
+
+ribbon.sub_ai_create:
+  en: "Create"
+  it: "Crea"
+
+ribbon.sub_ai_suggest:
+  en: "Suggest"
+  it: "Suggerisci"
+
+ribbon.sub_ai_clips:
+  en: "Viral Clips"
+  it: "Clip Virali"
+
+ribbon.hub_ai_infographic:
+  en: "AI Infographics"
+  it: "Infografica AI"
+
+ribbon.hub_ai_suggestions:
+  en: "AI Suggestions"
+  it: "Suggerimenti AI"
+
+ribbon.hub_ai_clips:
+  en: "Viral Clips"
+  it: "Clip Virali"

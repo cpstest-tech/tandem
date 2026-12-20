@@ -42,9 +42,109 @@ pub(crate) enum RibbonTab {
     Color,
 }
 
-const SIDEBAR_WIDTH: f32 = 112.0;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Hub {
+    Media,
+    Audio,
+    Text,
+    Stickers,
+    Styles,
+    Effects,
+    Transitions,
+    Color,
+    Mixer,
+    AiInfographic,
+    AiSuggestions,
+    AiClips,
+}
+
+impl Hub {
+    pub(crate) const ALL: [Hub; 12] = [
+        Self::Media,
+        Self::Audio,
+        Self::Text,
+        Self::Stickers,
+        Self::Styles,
+        Self::Effects,
+        Self::Transitions,
+        Self::Color,
+        Self::Mixer,
+        Self::AiInfographic,
+        Self::AiSuggestions,
+        Self::AiClips,
+    ];
+
+    pub(crate) fn is_ai(self) -> bool {
+        matches!(
+            self,
+            Self::AiInfographic | Self::AiSuggestions | Self::AiClips
+        )
+    }
+
+    pub(crate) fn from_active(
+        tab: RibbonTab,
+        editor: Option<RibbonTab>,
+        _library_tab: library_ui::PoolTab,
+        ai_suggestions: bool,
+    ) -> Self {
+        match editor {
+            Some(RibbonTab::Mixer) => return Self::Mixer,
+            Some(RibbonTab::Color | RibbonTab::Curves) => return Self::Color,
+            _ => {}
+        }
+        match tab {
+            RibbonTab::Media => Self::Media,
+            RibbonTab::Audio => Self::Audio,
+            RibbonTab::Text | RibbonTab::Subtitles | RibbonTab::Transcript => Self::Text,
+            RibbonTab::Sticker => Self::Stickers,
+            RibbonTab::Styles => Self::Styles,
+            RibbonTab::Effects | RibbonTab::Filters => Self::Effects,
+            RibbonTab::Transitions => Self::Transitions,
+            RibbonTab::Color | RibbonTab::Curves => Self::Color,
+            RibbonTab::Mixer => Self::Mixer,
+            RibbonTab::AiSequence if ai_suggestions => Self::AiSuggestions,
+            RibbonTab::AiSequence => Self::AiInfographic,
+            RibbonTab::AiClips => Self::AiClips,
+        }
+    }
+
+    pub(crate) fn icon(self) -> ui_kit::IconFn {
+        match self {
+            Self::Media => ui_kit::icons::film,
+            Self::Audio => ui_kit::icons::wave,
+            Self::Text => ui_kit::icons::subtitles,
+            Self::Stickers => ui_kit::icons::smile,
+            Self::Styles => ui_kit::icons::layers,
+            Self::Effects => ui_kit::icons::wand,
+            Self::Transitions => ui_kit::icons::transition,
+            Self::Color => ui_kit::icons::palette,
+            Self::Mixer => ui_kit::icons::sliders,
+            Self::AiInfographic => ui_kit::icons::spark,
+            Self::AiSuggestions => ui_kit::icons::lightbulb,
+            Self::AiClips => ui_kit::icons::scissors,
+        }
+    }
+
+    pub(crate) fn label(self) -> Cow<'static, str> {
+        match self {
+            Self::Media => t!("ribbon.tab_media"),
+            Self::Audio => t!("ribbon.tab_audio"),
+            Self::Text => t!("ribbon.tab_text"),
+            Self::Stickers => t!("ribbon.tab_sticker"),
+            Self::Styles => t!("style_pack.tab"),
+            Self::Effects => t!("toolbar.effects"),
+            Self::Transitions => t!("fx.tab_transitions"),
+            Self::Color => t!("toolbar.color"),
+            Self::Mixer => t!("toolbar.mixer"),
+            Self::AiInfographic => t!("ribbon.hub_ai_infographic"),
+            Self::AiSuggestions => t!("ribbon.hub_ai_suggestions"),
+            Self::AiClips => t!("ribbon.hub_ai_clips"),
+        }
+    }
+}
 
 impl RibbonTab {
+    #[cfg(test)]
     const ALL: [RibbonTab; 15] = [
         Self::Media,
         Self::Audio,
@@ -66,26 +166,6 @@ impl RibbonTab {
     /// Opens an editor over the library instead of a list.
     pub(crate) fn is_editor(self) -> bool {
         matches!(self, Self::Curves | Self::Mixer | Self::Color)
-    }
-
-    fn label(self) -> Cow<'static, str> {
-        match self {
-            Self::Media => t!("ribbon.tab_media"),
-            Self::Audio => t!("ribbon.tab_audio"),
-            Self::Text => t!("ribbon.tab_text"),
-            Self::Sticker => t!("ribbon.tab_sticker"),
-            Self::Effects => t!("toolbar.effects"),
-            Self::Filters => t!("fx.tab_filters"),
-            Self::Transitions => t!("fx.tab_transitions"),
-            Self::Subtitles => t!("ribbon.tab_subtitles"),
-            Self::Transcript => t!("transcript.tab"),
-            Self::Styles => t!("style_pack.tab"),
-            Self::AiClips => "AI Clips".into(),
-            Self::AiSequence => t!("ai_sequence.tab"),
-            Self::Curves => t!("toolbar.keyframe_editor"),
-            Self::Mixer => t!("toolbar.mixer"),
-            Self::Color => t!("toolbar.color"),
-        }
     }
 
     /// Favorites first.
@@ -277,8 +357,6 @@ pub(crate) struct RibbonState {
     pub editor: Option<RibbonTab>,
     pub editor_commands: Vec<crate::properties_panel::BoxedCommand>,
     pub editor_playhead: Option<vv_core::FrameIdx>,
-    /// Scroll offset and its maximum of the tab strip, as last drawn.
-    tab_strip: (f32, f32),
 }
 
 impl RibbonState {
@@ -478,189 +556,6 @@ pub(crate) fn preview_image_in(
     egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
 }
 
-const TAB_WIDTH: f32 = 54.0;
-const TAB_HEIGHT: f32 = 40.0;
-const TAB_STRIP_STEP: f32 = 3.0 * TAB_WIDTH;
-
-/// «‹» or «›» beside the tab strip; dimmed at the end of the scroll.
-fn tab_strip_arrow(ui: &mut egui::Ui, left: bool, enabled: bool) -> egui::Response {
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(theme::ICON_SIZE, TAB_HEIGHT), sense);
-    let color = if !enabled {
-        theme::TEXT_DISABLED
-    } else if response.hovered() {
-        theme::TEXT_PRIMARY
-    } else {
-        theme::TEXT_SECONDARY
-    };
-    if enabled && response.hovered() {
-        ui.painter()
-            .rect_filled(rect, theme::RADIUS_CONTROL, theme::BG_RAISED_HOVER);
-    }
-    let c = rect.center();
-    let dx = if left { 3.0 } else { -3.0 };
-    ui.painter().add(egui::Shape::line(
-        vec![
-            c + egui::vec2(dx, -6.0),
-            c + egui::vec2(-dx, 0.0),
-            c + egui::vec2(dx, 6.0),
-        ],
-        egui::Stroke::new(theme::ICON_STROKE, color),
-    ));
-    response
-}
-
-fn ribbon_tab_button(ui: &mut egui::Ui, tab: RibbonTab, selected: bool) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(TAB_WIDTH, TAB_HEIGHT), egui::Sense::click());
-    let color = if selected {
-        theme::ACCENT
-    } else if response.hovered() {
-        egui::Color32::WHITE
-    } else {
-        theme::TEXT_SECONDARY
-    };
-    let center = egui::pos2(rect.center().x, rect.top() + 12.0);
-    paint_tab_icon(ui.painter(), tab, center, color);
-    ui.painter().text(
-        egui::pos2(rect.center().x, rect.bottom() - 6.0),
-        egui::Align2::CENTER_CENTER,
-        tab.label(),
-        egui::FontId::proportional(theme::FONT_SMALL),
-        color,
-    );
-    response
-}
-
-/// 20 px line icons in the style of Lucide, drawn by hand.
-fn paint_tab_icon(painter: &egui::Painter, tab: RibbonTab, c: egui::Pos2, color: egui::Color32) {
-    let stroke = egui::Stroke::new(theme::ICON_STROKE, color);
-    let v = |x: f32, y: f32| c + egui::vec2(x, y);
-    let line = |a: egui::Pos2, b: egui::Pos2| painter.line_segment([a, b], stroke);
-    let square = egui::Rect::from_center_size(c, egui::Vec2::splat(15.0));
-    match tab {
-        RibbonTab::Media => {
-            painter.rect_stroke(square, 2.0, stroke, egui::StrokeKind::Middle);
-            painter.add(egui::Shape::closed_line(
-                vec![v(-2.0, -3.5), v(3.5, 0.0), v(-2.0, 3.5)],
-                stroke,
-            ));
-        }
-        RibbonTab::Audio => {
-            painter.circle_stroke(v(-3.0, 4.5), 2.8, stroke);
-            line(v(-0.2, 4.5), v(-0.2, -6.0));
-            painter.add(egui::Shape::line(
-                vec![v(-0.2, -6.0), v(2.5, -5.0), v(5.0, -2.5)],
-                stroke,
-            ));
-        }
-        RibbonTab::Text => {
-            line(v(-5.5, -5.5), v(5.5, -5.5));
-            line(v(0.0, -5.5), v(0.0, 6.0));
-            line(v(-2.0, 6.0), v(2.0, 6.0));
-        }
-        RibbonTab::Sticker => {
-            painter.circle_stroke(c, 7.5, stroke);
-            painter.circle_filled(v(-2.6, -2.0), 0.9, color);
-            painter.circle_filled(v(2.6, -2.0), 0.9, color);
-            painter.add(egui::Shape::line(
-                vec![v(-3.5, 2.0), v(-1.5, 3.8), v(1.5, 3.8), v(3.5, 2.0)],
-                stroke,
-            ));
-        }
-        RibbonTab::Effects => {
-            painter.add(egui::Shape::closed_line(
-                vec![
-                    v(0.0, -7.5),
-                    v(1.8, -1.8),
-                    v(7.5, 0.0),
-                    v(1.8, 1.8),
-                    v(0.0, 7.5),
-                    v(-1.8, 1.8),
-                    v(-7.5, 0.0),
-                    v(-1.8, -1.8),
-                ],
-                stroke,
-            ));
-        }
-        RibbonTab::Filters => {
-            painter.circle_stroke(v(-2.5, -1.5), 5.0, stroke);
-            painter.circle_stroke(v(2.5, -1.5), 5.0, stroke);
-            painter.circle_stroke(v(0.0, 2.5), 5.0, stroke);
-        }
-        RibbonTab::Transitions => {
-            let a = egui::Rect::from_center_size(v(-3.5, 0.0), egui::vec2(8.0, 12.0));
-            let b = egui::Rect::from_center_size(v(3.5, 0.0), egui::vec2(8.0, 12.0));
-            painter.rect_stroke(a, 1.5, stroke, egui::StrokeKind::Inside);
-            painter.rect_stroke(b, 1.5, stroke, egui::StrokeKind::Inside);
-        }
-        RibbonTab::Subtitles => {
-            let body = egui::Rect::from_center_size(c, egui::vec2(15.0, 11.0));
-            painter.rect_stroke(body, 2.0, stroke, egui::StrokeKind::Inside);
-            line(v(-4.5, 1.5), v(-1.0, 1.5));
-            line(v(1.0, 1.5), v(4.5, 1.5));
-            line(v(-4.5, -1.5), v(2.5, -1.5));
-        }
-        RibbonTab::Transcript => {
-            for (y, w) in [(-5.0, 14.0), (-1.5, 10.0), (2.0, 14.0), (5.5, 8.0)] {
-                line(v(-7.0, y), v(-7.0 + w, y));
-            }
-        }
-        RibbonTab::Styles => {
-            painter.circle_stroke(v(-3.0, -3.0), 4.0, stroke);
-            painter.rect_stroke(
-                egui::Rect::from_center_size(v(3.0, 3.0), egui::vec2(8.0, 8.0)),
-                1.5,
-                stroke,
-                egui::StrokeKind::Middle,
-            );
-        }
-        RibbonTab::AiClips => {
-            painter.rect_stroke(square, 2.0, stroke, egui::StrokeKind::Middle);
-            line(v(-4.0, -4.0), v(4.0, 0.0));
-            line(v(4.0, 0.0), v(-4.0, 4.0));
-        }
-        RibbonTab::AiSequence => {
-            painter.rect_stroke(square, 2.0, stroke, egui::StrokeKind::Middle);
-            line(v(-4.0, 4.0), v(-4.0, 0.0));
-            line(v(0.0, 4.0), v(0.0, -4.0));
-            line(v(4.0, 4.0), v(4.0, -1.5));
-        }
-        RibbonTab::Curves => {
-            let points = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    let eased = t * t * (3.0 - 2.0 * t);
-                    v(-7.0 + 14.0 * t, 6.0 - 12.0 * eased)
-                })
-                .collect();
-            painter.add(egui::Shape::line(points, stroke));
-            painter.circle_filled(v(-7.0, 6.0), 1.4, color);
-            painter.circle_filled(v(7.0, -6.0), 1.4, color);
-        }
-        RibbonTab::Mixer => {
-            for (x, knob) in [(-5.0, -2.0), (0.0, 3.0), (5.0, -4.0)] {
-                line(v(x, -7.0), v(x, 7.0));
-                painter.rect_filled(
-                    egui::Rect::from_center_size(v(x, knob), egui::vec2(5.0, 3.0)),
-                    1.0,
-                    color,
-                );
-            }
-        }
-        RibbonTab::Color => {
-            painter.circle_stroke(c, 7.5, stroke);
-            for (x, y) in [(-3.0, -2.5), (2.0, -3.5), (3.8, 1.5), (-1.0, 3.0)] {
-                painter.circle_filled(v(x, y), 1.1, color);
-            }
-        }
-    }
-}
-
 pub(crate) fn paint_star(
     painter: &egui::Painter,
     center: egui::Pos2,
@@ -668,28 +563,17 @@ pub(crate) fn paint_star(
     filled: bool,
     color: egui::Color32,
 ) {
-    let points: Vec<egui::Pos2> = (0..10)
-        .map(|i| {
-            let r = if i % 2 == 0 { radius } else { radius * 0.45 };
-            let angle = std::f32::consts::TAU * i as f32 / 10.0 - std::f32::consts::FRAC_PI_2;
-            center + egui::vec2(angle.cos(), angle.sin()) * r
-        })
-        .collect();
-    if filled {
-        let mut mesh = egui::Mesh::default();
-        mesh.colored_vertex(center, color);
-        for point in &points {
-            mesh.colored_vertex(*point, color);
-        }
-        for i in 0..10u32 {
-            mesh.add_triangle(0, 1 + i, 1 + (i + 1) % 10);
-        }
-        painter.add(egui::Shape::mesh(mesh));
-    }
-    painter.add(egui::Shape::closed_line(
-        points,
-        egui::Stroke::new(1.2, color),
-    ));
+    let icon = if filled {
+        crate::iconify::Icon::StarFilled
+    } else {
+        crate::iconify::Icon::Star
+    };
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0)),
+        icon,
+        color,
+    );
 }
 
 pub(crate) fn paint_plus(
@@ -698,20 +582,11 @@ pub(crate) fn paint_plus(
     radius: f32,
     color: egui::Color32,
 ) {
-    let stroke = egui::Stroke::new(1.8, color);
-    painter.line_segment(
-        [
-            center - egui::vec2(radius, 0.0),
-            center + egui::vec2(radius, 0.0),
-        ],
-        stroke,
-    );
-    painter.line_segment(
-        [
-            center - egui::vec2(0.0, radius),
-            center + egui::vec2(0.0, radius),
-        ],
-        stroke,
+    crate::iconify::paint(
+        painter,
+        egui::Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0)),
+        crate::iconify::Icon::Plus,
+        color,
     );
 }
 
@@ -811,17 +686,57 @@ pub(crate) fn empty_state(ui: &mut egui::Ui, text: &str) -> bool {
 }
 
 impl VenturiApp {
-    /// The ribbon: tabs, categories and the content of the chosen one.
+    /// Creator Flow left rail (48px) + focused drawer card with 7 hubs mapping all 15 tabs.
     pub(crate) fn show_ribbon(&mut self, ui: &mut egui::Ui, preview_action: &mut Option<Browsed>) {
         let area = ui.available_rect_before_wrap();
         self.library_ribbon.area = Some(area);
         if !egui::DragAndDrop::has_any_payload(ui.ctx()) {
             self.library_ribbon.dragged_template = None;
         }
-        self.show_ribbon_tabs(ui);
+        let vertical = self.tablet_layout();
+        let drawer_rect = if vertical {
+            area
+        } else {
+            let rail_w = theme::RAIL_WIDTH.min((area.width() * 0.25).max(40.0));
+            let rail_rect = area.with_max_x(area.left() + rail_w);
+            let mut rail_ui = ui.new_child(egui::UiBuilder::new().max_rect(rail_rect));
+            self.show_icon_rail(&mut rail_ui, rail_rect);
+            area.with_min_x(rail_rect.right() + theme::PANEL_GAP)
+        };
+
+        if !vertical {
+            ui.painter().rect(
+                drawer_rect,
+                theme::panel_radius(),
+                theme::BG_PANEL,
+                egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+                egui::StrokeKind::Inside,
+            );
+        }
+
+        let mut drawer_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("library_drawer")
+                .max_rect(drawer_rect),
+        );
+        drawer_ui.set_clip_rect(drawer_rect.intersect(ui.clip_rect()));
+
+        let hub = Hub::from_active(
+            self.library_ribbon.tab,
+            self.library_ribbon.editor,
+            self.library_ui.tab,
+            self.ai_sequence_is_suggestions(),
+        );
+        self.show_drawer_header(&mut drawer_ui, hub);
+        self.show_hub_sub_nav(&mut drawer_ui, hub);
+
+        let content_rect = drawer_ui.available_rect_before_wrap();
+        let mut content_ui = drawer_ui.new_child(egui::UiBuilder::new().max_rect(content_rect));
+        content_ui.shrink_clip_rect(content_rect);
+        let ui = &mut content_ui;
+
         if let Some(editor) = self.library_ribbon.editor {
             self.show_ribbon_editor(ui, editor);
-            ui.allocate_rect(area, egui::Sense::hover());
             return;
         }
         let tab = self.library_ribbon.tab;
@@ -832,115 +747,474 @@ impl VenturiApp {
                     RibbonTab::Filters => vv_render::assets::AssetKind::Filter,
                     _ => vv_render::assets::AssetKind::Transition,
                 };
-                self.show_fx_tab(ui, kind);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_fx_tab(ui, kind));
                 return;
             }
             RibbonTab::Subtitles => {
-                self.show_subtitles_tab(ui);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_subtitles_tab(ui));
                 return;
             }
             RibbonTab::Transcript => {
-                self.show_transcript_tab(ui);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_transcript_tab(ui));
                 return;
             }
             RibbonTab::Styles => {
-                self.show_style_packs_tab(ui);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_style_packs_tab(ui));
                 return;
             }
             RibbonTab::AiClips => {
-                self.show_ai_clips_tab(ui);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_ai_clips_tab(ui));
                 return;
             }
             RibbonTab::AiSequence => {
-                self.show_ai_sequence_tab(ui);
-                ui.allocate_rect(area, egui::Sense::hover());
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_ai_sequence_tab(ui));
                 return;
             }
             _ => {}
         }
-        let side_width = SIDEBAR_WIDTH.min(area.width() * 0.4);
-        let rest = ui.available_rect_before_wrap();
-        let side_rect = rest.with_max_x(rest.left() + side_width);
-        let content_rect = rest.with_min_x(side_rect.right() + theme::SPACE_2);
-        let mut side_ui = ui.new_child(egui::UiBuilder::new().max_rect(side_rect));
-        let category = self.show_category_sidebar(&mut side_ui);
-        let mut content_ui = ui.new_child(egui::UiBuilder::new().max_rect(content_rect));
-        // The pool's background interaction spans the clip rect: inherited
-        // unclipped, it would swallow clicks on the sidebar rows.
-        content_ui.shrink_clip_rect(content_rect);
-        let ui = &mut content_ui;
-        if let Some(destination) = tab.download_destination(category) {
-            self.show_download_bar(ui, destination);
+
+        let category = self.library_ribbon.category();
+        if matches!(tab, RibbonTab::Text | RibbonTab::Sticker) {
+            self.show_category_chips(ui, tab);
         }
         match (tab, category) {
             (RibbonTab::Media, Category::Project) => self.show_media_pool(ui, preview_action),
             (RibbonTab::Media, _) => self.show_media_favorites(ui, preview_action),
-            (RibbonTab::Text, category) => self.show_text_tab(ui, category),
-            (RibbonTab::Sticker, category) => self.show_sticker_tab(ui, category),
-            (_, category) => self.show_asset_category(ui, tab, category, preview_action),
+            (RibbonTab::Text, category) => {
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_text_tab(ui, category));
+            }
+            (RibbonTab::Sticker, category) => {
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .show(ui, |ui| self.show_sticker_tab(ui, category));
+            }
+            (_, category) => {
+                if let Some(destination) = tab.download_destination(category) {
+                    self.show_download_jobs_only(ui, destination);
+                }
+                self.show_asset_category(ui, tab, category, preview_action);
+            }
         }
-        ui.allocate_rect(area, egui::Sense::hover());
     }
 
-    /// One row of tabs: when the block is too narrow it scrolls, with an
-    /// arrow on each side.
-    fn show_ribbon_tabs(&mut self, ui: &mut egui::Ui) {
+    fn show_icon_rail(&mut self, ui: &mut egui::Ui, rail_rect: egui::Rect) {
+        ui.painter().rect(
+            rail_rect,
+            theme::panel_radius(),
+            theme::BG_PANEL,
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+            egui::StrokeKind::Inside,
+        );
+        let active_hub = Hub::from_active(
+            self.library_ribbon.tab,
+            self.library_ribbon.editor,
+            self.library_ui.tab,
+            self.ai_sequence_is_suggestions(),
+        );
+        let mut clicked = None;
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(0, theme::SPACE_2 as i8))
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = theme::SPACE_1;
+                    for hub in Hub::ALL {
+                        if hub == Hub::AiInfographic {
+                            ui.add_space(theme::SPACE_1);
+                            let (div, _) = ui.allocate_exact_size(
+                                egui::vec2(24.0, 1.0),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect_filled(div, 0.0, theme::BORDER_SUBTLE);
+                            ui.add_space(theme::SPACE_1);
+                        }
+                        let btn_size = 34.0_f32.min((rail_rect.width() - 8.0).max(28.0));
+                        let tip = hub.label();
+                        let active = hub == active_hub;
+                        let resp =
+                            ui_kit::rail_button(ui, btn_size, active, hub.icon(), tip.as_ref());
+                        if resp.clicked() {
+                            clicked = Some(hub);
+                        }
+                    }
+                });
+            });
+        if let Some(hub) = clicked {
+            self.select_hub(hub);
+        }
+    }
+
+    pub(crate) fn select_hub(&mut self, hub: Hub) {
+        match hub {
+            Hub::Media => {
+                self.library_ribbon.editor = None;
+                self.library_ui.tab = library_ui::PoolTab::Project;
+                self.select_ribbon_tab(RibbonTab::Media);
+            }
+            Hub::Audio => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::Audio);
+            }
+            Hub::Text => {
+                self.library_ribbon.editor = None;
+                if !matches!(
+                    self.library_ribbon.tab,
+                    RibbonTab::Text | RibbonTab::Subtitles | RibbonTab::Transcript
+                ) {
+                    self.select_ribbon_tab(RibbonTab::Text);
+                }
+            }
+            Hub::Stickers => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::Sticker);
+            }
+            Hub::Styles => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::Styles);
+            }
+            Hub::Effects => {
+                self.library_ribbon.editor = None;
+                if !matches!(
+                    self.library_ribbon.tab,
+                    RibbonTab::Effects | RibbonTab::Filters
+                ) {
+                    self.select_ribbon_tab(RibbonTab::Effects);
+                }
+            }
+            Hub::Transitions => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::Transitions);
+            }
+            Hub::Color => {
+                if !matches!(
+                    self.library_ribbon.editor,
+                    Some(RibbonTab::Color | RibbonTab::Curves)
+                ) {
+                    self.open_ribbon_editor(RibbonTab::Color);
+                }
+            }
+            Hub::Mixer => {
+                self.open_ribbon_editor(RibbonTab::Mixer);
+            }
+            Hub::AiInfographic => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::AiSequence);
+                self.set_ai_sequence_suggestions(false);
+            }
+            Hub::AiSuggestions => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::AiSequence);
+                self.set_ai_sequence_suggestions(true);
+            }
+            Hub::AiClips => {
+                self.library_ribbon.editor = None;
+                self.select_ribbon_tab(RibbonTab::AiClips);
+            }
+        }
+    }
+
+    fn show_drawer_header(&mut self, ui: &mut egui::Ui, hub: Hub) {
+        let title = match hub {
+            Hub::Media if self.library_ribbon.category() == Category::Favorites => {
+                t!("ribbon.favorites")
+            }
+            Hub::Media => t!("ribbon.project_media"),
+            _ => hub.label(),
+        };
         let importable = self.ribbon_import_visible() && self.library_ribbon.editor.is_none();
         let mut import = false;
-        let mut clicked = None;
-        let (offset, max_offset) = self.library_ribbon.tab_strip;
-        let overflows = max_offset > 0.5;
-        let mut scroll_to = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_1;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if importable {
-                    import = ui.button(t!("ribbon.import")).clicked();
-                }
-                if overflows && tab_strip_arrow(ui, false, offset < max_offset - 0.5).clicked() {
-                    scroll_to = Some(offset + TAB_STRIP_STEP);
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    if overflows && tab_strip_arrow(ui, true, offset > 0.5).clicked() {
-                        scroll_to = Some(offset - TAB_STRIP_STEP);
+        let mut open_ai_settings = false;
+        let hdr = egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, 0))
+            .show(ui, |ui| {
+                ui.set_height(theme::PANEL_HEADER_HEIGHT);
+                ui.horizontal_centered(|ui| {
+                    if hub.is_ai() {
+                        let (icon_rect, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
+                        (hub.icon())(ui.painter(), icon_rect, theme::ACCENT_TEXT);
                     }
-                    let mut area = egui::ScrollArea::horizontal()
-                        .id_salt("ribbon_tab_strip")
-                        .scroll_bar_visibility(
-                            egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
-                        );
-                    if let Some(x) = scroll_to {
-                        area = area.horizontal_scroll_offset(x.clamp(0.0, max_offset));
+                    ui.label(
+                        egui::RichText::new(title)
+                            .size(theme::FONT_SECTION)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SPACE_1;
+                        self.panel_menu_button(ui, Block::Library);
+                        if hub.is_ai() {
+                            let chip_text = match self.settings.ai_provider {
+                                crate::ai_sequence::Provider::Antigravity => "Antigravity",
+                                crate::ai_sequence::Provider::Claude => "Claude",
+                                crate::ai_sequence::Provider::OpenCode => "OpenCode",
+                                crate::ai_sequence::Provider::Codex => "Codex",
+                                crate::ai_sequence::Provider::Gemini => "Gemini",
+                            };
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new(chip_text)
+                                            .size(theme::FONT_SMALL)
+                                            .color(theme::ACCENT_TEXT),
+                                    )
+                                    .fill(theme::ACCENT_SOFT)
+                                    .stroke(egui::Stroke::new(1.0, theme::ACCENT_BORDER))
+                                    .corner_radius(egui::CornerRadius::same(99)),
+                                )
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text(t!("ai_sequence.change_provider"))
+                                .clicked()
+                            {
+                                open_ai_settings = true;
+                            }
+                        } else if importable {
+                            let label = format!("+ {}", t!("ribbon.import"));
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new(label)
+                                            .size(theme::FONT_BODY)
+                                            .color(theme::ACCENT_TEXT),
+                                    )
+                                    .fill(theme::ACCENT_SOFT)
+                                    .stroke(egui::Stroke::new(1.0, theme::ACCENT_BORDER))
+                                    .corner_radius(theme::control_radius()),
+                                )
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                import = true;
+                            }
+                        }
+                    });
+                });
+            })
+            .response;
+        ui.painter().hline(
+            hdr.rect.x_range(),
+            hdr.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
+        if open_ai_settings {
+            self.open_settings(settings_dialog::Section::AiProviders);
+        }
+        if import {
+            if self.library_ribbon.tab == RibbonTab::Media {
+                self.import_media_dialog();
+            } else if let Some(category) = self.ribbon_import_category() {
+                self.import_to_category_dialog(category);
+            }
+        }
+    }
+
+    fn show_hub_sub_nav(&mut self, ui: &mut egui::Ui, hub: Hub) {
+        if matches!(
+            hub,
+            Hub::Stickers
+                | Hub::Styles
+                | Hub::Transitions
+                | Hub::Mixer
+                | Hub::AiInfographic
+                | Hub::AiSuggestions
+                | Hub::AiClips
+        ) {
+            return;
+        }
+        let resp = egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+            .show(ui, |ui| match hub {
+                Hub::Media => {
+                    #[derive(Clone, Copy, PartialEq, Eq)]
+                    enum Sub {
+                        Project,
+                        Favorites,
                     }
-                    let output = area.show(ui, |ui| {
+                    let mut current = if self.library_ribbon.category() == Category::Favorites {
+                        Sub::Favorites
+                    } else {
+                        Sub::Project
+                    };
+                    let l_proj = t!("ribbon.sub_project");
+                    let l_fav = t!("ribbon.favorites");
+                    let items = [
+                        (Sub::Project, l_proj.as_ref()),
+                        (Sub::Favorites, l_fav.as_ref()),
+                    ];
+                    if ui_kit::segmented_control(ui, "hub_media_sub", &items, &mut current) {
+                        self.library_ribbon.editor = None;
+                        self.media_pool_state.clear();
+                        self.library_ui.pool.clear();
+                        self.library_ui.tab = library_ui::PoolTab::Project;
+                        match current {
+                            Sub::Project => {
+                                self.library_ribbon
+                                    .selected
+                                    .insert(RibbonTab::Media, Category::Project);
+                            }
+                            Sub::Favorites => {
+                                self.library_ribbon
+                                    .selected
+                                    .insert(RibbonTab::Media, Category::Favorites);
+                            }
+                        }
+                    }
+                }
+                Hub::Audio => {
+                    #[derive(Clone, Copy, PartialEq, Eq)]
+                    enum Sub {
+                        Music,
+                        Sfx,
+                        Favorites,
+                    }
+                    let mut current = match self.library_ribbon.category() {
+                        Category::Sfx => Sub::Sfx,
+                        Category::Favorites => Sub::Favorites,
+                        _ => Sub::Music,
+                    };
+                    let l_music = t!("ribbon.audio_music");
+                    let l_sfx = t!("ribbon.sub_sfx");
+                    let l_fav = t!("ribbon.favorites");
+                    let items = [
+                        (Sub::Music, l_music.as_ref()),
+                        (Sub::Sfx, l_sfx.as_ref()),
+                        (Sub::Favorites, l_fav.as_ref()),
+                    ];
+                    if ui_kit::segmented_control(ui, "hub_audio_sub", &items, &mut current) {
+                        let cat = match current {
+                            Sub::Music => Category::Music,
+                            Sub::Sfx => Category::Sfx,
+                            Sub::Favorites => Category::Favorites,
+                        };
+                        self.library_ribbon.show(RibbonTab::Audio, cat);
+                    }
+                }
+                Hub::Text => {
+                    let mut current = self.library_ribbon.tab;
+                    let l_titles = t!("ribbon.sub_titles");
+                    let l_subs = t!("ribbon.tab_subtitles");
+                    let l_tr = t!("transcript.tab");
+                    let items = [
+                        (RibbonTab::Text, l_titles.as_ref()),
+                        (RibbonTab::Subtitles, l_subs.as_ref()),
+                        (RibbonTab::Transcript, l_tr.as_ref()),
+                    ];
+                    if ui_kit::segmented_control(ui, "hub_text_sub", &items, &mut current) {
+                        self.select_ribbon_tab(current);
+                    }
+                }
+                Hub::Effects => {
+                    let mut current = self.library_ribbon.tab;
+                    let l_fx = t!("toolbar.effects");
+                    let l_fl = t!("fx.tab_filters");
+                    let items = [
+                        (RibbonTab::Effects, l_fx.as_ref()),
+                        (RibbonTab::Filters, l_fl.as_ref()),
+                    ];
+                    if ui_kit::segmented_control(ui, "hub_fx_sub", &items, &mut current) {
+                        self.select_ribbon_tab(current);
+                    }
+                }
+                Hub::Color => {
+                    let mut current = self.library_ribbon.editor.unwrap_or(RibbonTab::Color);
+                    let l_col = t!("toolbar.color");
+                    let l_cur = t!("ribbon.sub_curves");
+                    let items = [
+                        (RibbonTab::Color, l_col.as_ref()),
+                        (RibbonTab::Curves, l_cur.as_ref()),
+                    ];
+                    if ui_kit::segmented_control(ui, "hub_color_sub", &items, &mut current) {
+                        self.open_ribbon_editor(current);
+                    }
+                }
+                Hub::Stickers
+                | Hub::Styles
+                | Hub::Transitions
+                | Hub::Mixer
+                | Hub::AiInfographic
+                | Hub::AiSuggestions
+                | Hub::AiClips => {}
+            })
+            .response;
+        ui.painter().hline(
+            resp.rect.x_range(),
+            resp.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
+    }
+
+    fn show_category_chips(&mut self, ui: &mut egui::Ui, tab: RibbonTab) {
+        let categories = tab.categories();
+        let current = self.library_ribbon.category();
+        let mut chosen = current;
+        let resp = egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_1 as i8))
+            .show(ui, |ui| {
+                egui::ScrollArea::horizontal()
+                    .id_salt(("cat_chips", tab as u8))
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = theme::SPACE_1;
-                            for tab in RibbonTab::ALL {
-                                let selected = match self.library_ribbon.editor {
-                                    Some(editor) => editor == tab,
-                                    None => self.library_ribbon.tab == tab,
+                            for cat in categories {
+                                let on = cat == current;
+                                let label = cat.label();
+                                let fg = if on {
+                                    theme::ACCENT_TEXT
+                                } else {
+                                    theme::TEXT_SECONDARY
                                 };
-                                if ribbon_tab_button(ui, tab, selected).clicked() && !selected {
-                                    clicked = Some(tab);
+                                let galley = ui.painter().layout_no_wrap(
+                                    label.into_owned(),
+                                    egui::FontId::proportional(theme::FONT_SMALL),
+                                    fg,
+                                );
+                                let size = egui::vec2(galley.size().x + 14.0, 22.0);
+                                let (r, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+                                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if on {
+                                    ui.painter().rect(
+                                        r,
+                                        6.0,
+                                        theme::ACCENT_SOFT,
+                                        egui::Stroke::new(1.0, theme::ACCENT_BORDER),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                } else if resp.hovered() {
+                                    ui.painter()
+                                        .rect_filled(r, 6.0, theme::BG_RAISED_HOVER);
+                                }
+                                ui.painter()
+                                    .galley(r.center() - galley.size() * 0.5, galley, fg);
+                                if resp.clicked() {
+                                    chosen = cat;
                                 }
                             }
                         });
                     });
-                    let max = (output.content_size.x - output.inner_rect.width()).max(0.0);
-                    self.library_ribbon.tab_strip = (output.state.offset.x.min(max), max);
-                });
-            });
-        });
-        if let Some(tab) = clicked {
-            self.select_ribbon_tab(tab);
-        }
-        if import {
-            self.import_media_dialog();
+            })
+            .response;
+        ui.painter().hline(
+            resp.rect.x_range(),
+            resp.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
+        if chosen != current {
+            self.library_ribbon.selected.insert(tab, chosen);
+            self.library_ribbon.pool.clear();
         }
     }
 
@@ -964,63 +1238,6 @@ impl VenturiApp {
             ribbon.tab,
             RibbonTab::Media | RibbonTab::Audio | RibbonTab::Sticker
         ) && ribbon.category() != Category::Favorites
-    }
-
-    fn show_category_sidebar(&mut self, ui: &mut egui::Ui) -> Category {
-        let tab = self.library_ribbon.tab;
-        let current = self.library_ribbon.category();
-        let mut chosen = current;
-        let categories = tab.categories();
-        let group = match tab {
-            RibbonTab::Media => Some(t!("ribbon.group_media")),
-            RibbonTab::Sticker => Some(t!("ribbon.group_stickers")),
-            _ => None,
-        };
-        let mut row = |ui: &mut egui::Ui, category: Category| {
-            let selected = current == category;
-            let text = egui::RichText::new(category.label()).color(if selected {
-                theme::ACCENT
-            } else {
-                theme::TEXT_PRIMARY
-            });
-            if ui
-                .add_sized(
-                    [ui.available_width(), theme::CONTROL_HEIGHT],
-                    egui::Button::selectable(selected, text),
-                )
-                .clicked()
-            {
-                chosen = category;
-            }
-        };
-        egui::ScrollArea::vertical()
-            .id_salt("ribbon_sidebar")
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                row(ui, categories[0]);
-                match group {
-                    Some(title) => {
-                        egui::CollapsingHeader::new(title)
-                            .id_salt(("ribbon_group", tab as u8))
-                            .default_open(true)
-                            .show(ui, |ui| {
-                                for &category in &categories[1..] {
-                                    row(ui, category);
-                                }
-                            });
-                    }
-                    None => {
-                        for &category in &categories[1..] {
-                            row(ui, category);
-                        }
-                    }
-                }
-            });
-        if chosen != current {
-            self.library_ribbon.selected.insert(tab, chosen);
-            self.library_ribbon.pool.clear();
-        }
-        chosen
     }
 
     /// Audio category that files imported now would join: the one shown, or
@@ -1537,6 +1754,7 @@ impl VenturiApp {
             (true, _) => t!("ribbon.favorites_empty"),
             _ => t!("ribbon.audio_empty"),
         };
+        let dl_dest = tab.download_destination(category);
         let events = pool_view::show_pool(
             ui,
             &mut self.library_ribbon.pool,
@@ -1548,6 +1766,7 @@ impl VenturiApp {
                 layout: &mut self.settings.panels.library_layout,
                 item_hint: t!("ribbon.item_hint"),
                 empty_hint: Some(empty_hint),
+                download_enabled: dl_dest.is_some(),
             },
         );
         for event in events {
@@ -1559,6 +1778,11 @@ impl VenturiApp {
                 PoolEvent::Open(id) => *preview_action = Some(Browsed::Asset(id)),
                 PoolEvent::ToggleFavorite(id) => self.toggle_favorite_key(&asset_key(&id)),
                 PoolEvent::Insert(id) => self.insert_assets_at_playhead(&[id], false),
+                PoolEvent::DownloadLink(url) => {
+                    if let Some(dest) = dl_dest {
+                        self.submit_download_link(&ui.ctx().clone(), &url, dest);
+                    }
+                }
                 PoolEvent::Action(RibbonAction::Remove) => {
                     let ids: Vec<String> =
                         self.library_ribbon.pool.selected.iter().cloned().collect();
@@ -1740,6 +1964,7 @@ impl VenturiApp {
                 layout: &mut self.settings.panels.media_pool_layout,
                 item_hint: t!("ribbon.item_hint"),
                 empty_hint: Some(t!("ribbon.favorites_empty")),
+                download_enabled: false,
             },
         );
         for event in events {

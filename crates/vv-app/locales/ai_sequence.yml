@@ -775,3 +775,7 @@ ai_sequence.material_needed:
 ai_sequence.material_waiting:
   en: "Infographic ready: %{count} spaces wait for your photos or videos. Select the clip to fill them."
   it: "Infografica pronta: %{count} spazi aspettano le tue foto o i tuoi video. Seleziona la clip per riempirli."
+
+ai_sequence.technical_details:
+  en: "Technical details"
+  it: "Dettagli tecnici"

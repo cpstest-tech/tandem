@@ -19,7 +19,6 @@ const BROWSERS: [&str; 6] = ["", "firefox", "chrome", "chromium", "brave", "edge
 #[derive(Default)]
 pub(crate) struct DownloadState {
     downloader: Option<Downloader>,
-    bar_text: String,
     dialog: Option<Dialog>,
 }
 
@@ -120,14 +119,7 @@ fn format_speed(bytes_per_second: f64) -> String {
 }
 
 fn primary_button(ui: &mut egui::Ui, text: impl Into<String>, enabled: bool) -> egui::Response {
-    let button = egui::Button::new(
-        egui::RichText::new(text.into())
-            .color(theme::ON_ACCENT)
-            .size(theme::FONT_BODY),
-    )
-    .fill(theme::ACCENT_FILL)
-    .min_size(egui::vec2(0.0, theme::FIELD_HEIGHT));
-    ui.add_enabled(enabled, button)
+    ui_kit::primary_button(ui, text, enabled)
 }
 
 fn row(ui: &mut egui::Ui, label: impl Into<String>, add: impl FnOnce(&mut egui::Ui)) {
@@ -225,51 +217,34 @@ impl VenturiApp {
         });
     }
 
-    /// The link field on top of Music, SFX and the project media, with the
-    /// jobs headed there below it.
-    pub(crate) fn show_download_bar(&mut self, ui: &mut egui::Ui, destination: Destination) {
-        let mut submit = false;
-        egui::Frame::new()
-            .fill(theme::BG_INSET)
-            .stroke(egui::Stroke::new(1.0, theme::BORDER_SUBTLE))
-            .corner_radius(theme::RADIUS_CONTROL)
-            .inner_margin(egui::Margin::symmetric(6, 3))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("⬇").color(theme::ACCENT));
-                    let button_width = 96.0;
-                    let edit = egui::TextEdit::singleline(&mut self.downloads.bar_text)
-                        .hint_text(t!("downloader.bar_hint"))
-                        .frame(egui::Frame::NONE)
-                        .desired_width(ui.available_width() - button_width);
-                    let response = ui.add(edit);
-                    if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        submit = true;
-                    }
-                    let ready = source::parse(&self.downloads.bar_text).is_some();
-                    if primary_button(ui, t!("downloader.get"), ready)
-                        .on_hover_text(t!("downloader.get_hint"))
-                        .clicked()
-                    {
-                        submit = true;
-                    }
-                });
-            });
-        if submit {
-            match source::parse(&self.downloads.bar_text) {
-                Some(link) => {
-                    self.downloads.bar_text.clear();
-                    self.open_download_dialog(&ui.ctx().clone(), link, destination);
-                }
-                None => self.toast(t!("downloader.not_a_link")),
+    pub(crate) fn submit_download_link(
+        &mut self,
+        ctx: &egui::Context,
+        text: &str,
+        destination: Destination,
+    ) -> bool {
+        match source::parse(text) {
+            Some(link) => {
+                self.open_download_dialog(ctx, link, destination);
+                true
+            }
+            None => {
+                self.toast(t!("downloader.not_a_link"));
+                false
             }
         }
+    }
+
+    pub(crate) fn show_download_jobs_only(
+        &mut self,
+        ui: &mut egui::Ui,
+        destination: Destination,
+    ) {
         let group = |d: Destination| match destination {
             Destination::Project => d == Destination::Project,
             _ => d != Destination::Project,
         };
         self.show_download_jobs(ui, group);
-        ui.add_space(theme::SPACE_1);
     }
 
     fn show_download_jobs(&mut self, ui: &mut egui::Ui, show: impl Fn(Destination) -> bool) {
@@ -361,6 +336,13 @@ impl VenturiApp {
                 downloader.retry(id, env);
             }
         }
+    }
+
+    pub(crate) fn has_active_downloads(&self) -> bool {
+        self.downloads
+            .downloader
+            .as_ref()
+            .is_some_and(|d| d.jobs().iter().any(|j| j.is_active()))
     }
 
     /// Next to the other background activity of the toolbar; a click shows
@@ -486,7 +468,10 @@ impl VenturiApp {
         }
         let mut close = false;
         let mut start = false;
-        let modal = egui::Modal::new(egui::Id::new("download_dialog")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("download_dialog"))
+            .backdrop_color(theme::MODAL_SCRIM)
+            .frame(crate::ui_kit::modal_frame())
+            .show(ctx, |ui| {
             ui.set_width(DIALOG_WIDTH);
             ui.label(egui::RichText::new(t!("downloader.title")).size(theme::FONT_MODAL_TITLE));
             ui.add_space(theme::SPACE_3);

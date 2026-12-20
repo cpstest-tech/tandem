@@ -2,7 +2,7 @@ use super::*;
 use crate::ai_sequence::setup::{self, Setup};
 use crate::ai_sequence::{Composition, Job, Placement, Provider, Queue, Request, Stage};
 use crate::ai_sequence_cards::{
-    Art, card_strip, choice_card, improvement_card, section_title, tab_bar,
+    Art, card_strip, choice_card, improvement_card, section_title,
 };
 use vv_core::Id;
 
@@ -196,14 +196,7 @@ fn placement_key(placement: Placement) -> &'static str {
 }
 
 fn accent_button(ui: &mut egui::Ui, text: String, enabled: bool) -> egui::Response {
-    let button = egui::Button::new(
-        egui::RichText::new(text)
-            .color(theme::ON_ACCENT)
-            .size(theme::FONT_SECTION),
-    )
-    .fill(theme::ACCENT_FILL)
-    .min_size(egui::vec2(ui.available_width(), theme::FIELD_HEIGHT));
-    ui.add_enabled(enabled, button)
+    ui_kit::primary_button_tall(ui, text, enabled)
 }
 
 struct Range {
@@ -331,6 +324,18 @@ impl VenturiApp {
         }
     }
 
+    pub(crate) fn ai_sequence_is_suggestions(&self) -> bool {
+        self.ai_sequences.tab == PanelTab::Suggestions
+    }
+
+    pub(crate) fn set_ai_sequence_suggestions(&mut self, suggestions: bool) {
+        self.ai_sequences.tab = if suggestions {
+            PanelTab::Suggestions
+        } else {
+            PanelTab::Generate
+        };
+    }
+
     pub(crate) fn show_ai_sequence_tab(&mut self, ui: &mut egui::Ui) {
         // The tab keeps its scroll offset while hidden; reopening must start from the top.
         let frame = ui.ctx().cumulative_frame_nr();
@@ -339,26 +344,10 @@ impl VenturiApp {
         self.ensure_ai_runtime(false);
         self.open_ai_queue();
 
-        ui.add_space(theme::SPACE_2);
-        ui.heading(t!("ai_sequence.title"));
-        ui.add_space(theme::SPACE_1);
-        let generate_label = t!("ai_sequence.tab_generate");
-        let suggestions_label = t!("ai_sequence.tab_suggestions");
-        let current = self.ai_sequences.tab as usize;
-        let clicked = tab_bar(ui, &[&generate_label, &suggestions_label], current)
-            .filter(|index| *index != current);
-        if let Some(index) = clicked {
-            self.ai_sequences.tab = if index == 0 {
-                PanelTab::Generate
-            } else {
-                PanelTab::Suggestions
-            };
-        }
-        ui.add_space(theme::SPACE_1);
         let mut area = egui::ScrollArea::vertical()
             .id_salt(("ai_sequence_tab", self.ai_sequences.tab as usize))
             .auto_shrink([false, false]);
-        if reopened || clicked.is_some() {
+        if reopened {
             area = area.vertical_scroll_offset(0.0);
         }
         area.show(ui, |ui| {
@@ -562,61 +551,155 @@ impl VenturiApp {
                 }
                 for job in queue.jobs.iter().rev() {
                     ui.push_id(&job.id, |ui| {
-                        ui.group(|ui| {
+                        ui_kit::inset_card(ui, theme::SPACE_3, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.horizontal_wrapped(|ui| {
+                            let tone = match job.stage {
+                                Stage::Completed => ui_kit::Tone::Success,
+                                Stage::Failed => ui_kit::Tone::Error,
+                                Stage::Cancelled => ui_kit::Tone::Neutral,
+                                _ => ui_kit::Tone::Accent,
+                            };
+                            ui.horizontal(|ui| {
                                 if !job.stage.terminal() {
                                     ui.spinner();
                                 }
-                                ui.label(job.request.prompt.chars().take(60).collect::<String>());
+                                let stage_label = job.stage.label();
+                                let prompt_text =
+                                    job.request.prompt.chars().take(60).collect::<String>();
+                                let left_w = (ui.available_width() - 96.0).max(60.0);
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(left_w, 20.0),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(prompt_text)
+                                                    .size(theme::FONT_BODY)
+                                                    .color(theme::TEXT_PRIMARY),
+                                            )
+                                            .truncate(),
+                                        );
+                                    },
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui_kit::status_pill(ui, tone, stage_label.as_ref(), true);
+                                    },
+                                );
                             });
+                            ui.add_space(theme::SPACE_2);
                             ui.horizontal_wrapped(|ui| {
-                                ui.weak(job.stage.label());
+                                ui.spacing_mut().item_spacing.x = theme::SPACE_1;
                                 if queue.is_cancelling(&job.id) {
-                                    ui.weak(t!("ai_sequence.cancelling"));
+                                    ui.label(
+                                        egui::RichText::new(t!("ai_sequence.cancelling"))
+                                            .size(theme::FONT_SMALL)
+                                            .color(theme::TEXT_SECONDARY),
+                                    );
                                 } else if !job.stage.terminal()
-                                    && ui.small_button(t!("ai_sequence.cancel")).clicked()
+                                    && ui_kit::ghost_button(ui, t!("ai_sequence.cancel")).clicked()
                                 {
                                     queue.cancel(&job.id);
                                 }
                                 if job.stage == Stage::Completed {
-                                    if ui.small_button(t!("ai_sequence.import")).clicked() {
+                                    if ui_kit::secondary_button(ui, t!("ai_sequence.import"), true)
+                                        .clicked()
+                                    {
                                         import = Some(job.clone());
                                     }
-                                    if ui.small_button(t!("ai_sequence.revise")).clicked() {
+                                    if ui_kit::ghost_button(ui, t!("ai_sequence.revise")).clicked()
+                                    {
                                         revise = Some(job.id.clone());
                                     }
                                 } else if job.stage.terminal()
-                                    && ui.small_button(t!("ai_sequence.retry")).clicked()
+                                    && ui_kit::secondary_button(ui, t!("ai_sequence.retry"), true)
+                                        .clicked()
                                 {
                                     retry = Some(job.request.clone());
                                 }
                             });
-                            if let Some(error) = &job.error {
-                                ui.collapsing(t!("ai_sequence.error_details"), |ui| {
-                                    ui.label(error);
-                                });
-                            }
-                            if !job.events.is_empty() {
-                                ui.collapsing(t!("ai_sequence.provider_events"), |ui| {
-                                    for event in &job.events {
-                                        ui.label(event);
+                            let has_details = job.error.is_some()
+                                || !job.events.is_empty()
+                                || !job.usage_history.is_empty()
+                                || job.usage.is_some();
+                            if has_details {
+                                ui.add_space(theme::SPACE_2);
+                                egui::CollapsingHeader::new(
+                                    egui::RichText::new(t!("ai_sequence.technical_details"))
+                                        .size(theme::FONT_SMALL)
+                                        .color(theme::TEXT_SECONDARY),
+                                )
+                                .id_salt(("job_tech_details", &job.id))
+                                .default_open(false)
+                                .show(ui, |ui| {
+                                    if let Some(error) = &job.error {
+                                        ui.label(
+                                            egui::RichText::new(t!("ai_sequence.error_details"))
+                                                .size(theme::FONT_SMALL)
+                                                .strong()
+                                                .color(theme::ERROR),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(error)
+                                                .size(theme::FONT_SMALL)
+                                                .color(theme::TEXT_SECONDARY),
+                                        );
                                     }
-                                });
-                            }
-                            if !job.usage_history.is_empty() {
-                                ui.collapsing(t!("ai_sequence.usage_requests"), |ui| {
-                                    for (index, usage) in job.usage_history.iter().enumerate() {
-                                        ui.label(format!("{}: {}", index + 1, usage));
+                                    if !job.events.is_empty() {
+                                        ui.add_space(theme::SPACE_1);
+                                        ui.label(
+                                            egui::RichText::new(t!("ai_sequence.provider_events"))
+                                                .size(theme::FONT_SMALL)
+                                                .strong()
+                                                .color(theme::TEXT_SECONDARY),
+                                        );
+                                        for event in &job.events {
+                                            ui.label(
+                                                egui::RichText::new(event)
+                                                    .size(theme::FONT_SMALL)
+                                                    .color(theme::TEXT_DISABLED),
+                                            );
+                                        }
                                     }
-                                });
-                            } else if let Some(usage) = &job.usage {
-                                ui.collapsing(t!("ai_sequence.usage"), |ui| {
-                                    ui.label(usage.to_string());
+                                    if !job.usage_history.is_empty() {
+                                        ui.add_space(theme::SPACE_1);
+                                        ui.label(
+                                            egui::RichText::new(t!("ai_sequence.usage_requests"))
+                                                .size(theme::FONT_SMALL)
+                                                .strong()
+                                                .color(theme::TEXT_SECONDARY),
+                                        );
+                                        for (index, usage) in job.usage_history.iter().enumerate() {
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "{}: {}",
+                                                    index + 1,
+                                                    usage
+                                                ))
+                                                .size(theme::FONT_SMALL)
+                                                .color(theme::TEXT_DISABLED),
+                                            );
+                                        }
+                                    } else if let Some(usage) = &job.usage {
+                                        ui.add_space(theme::SPACE_1);
+                                        ui.label(
+                                            egui::RichText::new(t!("ai_sequence.usage"))
+                                                .size(theme::FONT_SMALL)
+                                                .strong()
+                                                .color(theme::TEXT_SECONDARY),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(usage.to_string())
+                                                .size(theme::FONT_SMALL)
+                                                .color(theme::TEXT_DISABLED),
+                                        );
+                                    }
                                 });
                             }
                         });
                     });
+                    ui.add_space(theme::SPACE_2);
                 }
             });
 
@@ -1827,9 +1910,19 @@ impl VenturiApp {
             )
             .clicked();
             if let Some(usage) = &self.ai_sequences.analysis_usage {
-                ui.collapsing(t!("ai_sequence.analysis_usage"), |ui| {
-                    ui.label(usage.to_string());
-                });
+                ui.add_space(theme::SPACE_2);
+                ui.collapsing(
+                    egui::RichText::new(t!("ai_sequence.technical_details"))
+                        .size(theme::FONT_SMALL)
+                        .color(theme::TEXT_SECONDARY),
+                    |ui| {
+                        ui.label(
+                            egui::RichText::new(usage.to_string())
+                                .size(theme::FONT_SMALL)
+                                .color(theme::TEXT_DISABLED),
+                        );
+                    },
+                );
             }
         }
 

@@ -71,3 +71,15 @@ top_bar.saving:
 top_bar.save_failed:
   en: "Save failed"
   it: "Salvataggio non riuscito"
+
+top_bar.search_placeholder:
+  en: "Search actions, effects, AI…"
+  it: "Cerca azioni, effetti, AI…"
+
+top_bar.command_palette:
+  en: "Command palette…"
+  it: "Cerca comandi…"
+
+workspace.close_panel:
+  en: "Close panel"
+  it: "Chiudi pannello"

@@ -238,6 +238,10 @@ pool.search:
   en: "Search…"
   it: "Cerca…"
 
+pool.search_or_link:
+  en: "Search or paste link…"
+  it: "Cerca o incolla link…"
+
 pool.search_clear:
   en: "Clear search"
   it: "Cancella ricerca"
@@ -293,6 +297,10 @@ pool.bin_images:
 pool.bin_unused:
   en: "Unused"
   it: "Non usati"
+
+pool.bin_used:
+  en: "Used"
+  it: "Usati"
 
 pool.bin_favorites:
   en: "Favorites"

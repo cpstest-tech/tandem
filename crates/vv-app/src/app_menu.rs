@@ -3,7 +3,7 @@
 use super::*;
 
 const DISCORD_INVITE: &str = "https://discord.gg/3v2xjXFnZv";
-const TOP_BAR_TITLE_MIN_WIDTH: f32 = 760.0;
+const TOP_BAR_PALETTE_MIN_WIDTH: f32 = 980.0;
 
 impl VenturiApp {
     pub(crate) fn handle_shortcuts(&mut self, ui: &mut egui::Ui) {
@@ -421,49 +421,91 @@ impl VenturiApp {
         response
     }
 
-    /// Displays the top bar in `ui` and dispatches the chosen actions.
+    /// Displays the Creator Flow 48px top bar and dispatches the chosen actions.
     pub(crate) fn show_top_bar(&mut self, ui: &mut egui::Ui) {
         let keymap = self.settings.keymap.clone();
         let mut set_fullscreen = None;
         let mut go_home = false;
-        egui::Panel::top("menu_bar")
+        let mut open_settings = false;
+        let mut open_palette = false;
+        let mut open_export = false;
+
+        let panel_resp = egui::Panel::top("menu_bar")
+            .exact_size(theme::TOP_BAR_HEIGHT)
             .frame(
                 egui::Frame::NONE
                     .fill(theme::BG_WINDOW)
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, 6)),
+                    .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, 0)),
             )
             .show(ui, |ui| {
-                let row = ui
-                    .horizontal(|ui| {
-                        go_home = ui.button("🏠").on_hover_text(t!("top_bar.home")).clicked();
-                        self.show_menus(ui, &keymap, &mut set_fullscreen);
-                    })
-                    .response
-                    .rect;
-                let row = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), row.y_range());
-                // On a narrow window the title would cover the menus.
-                if row.width() >= TOP_BAR_TITLE_MIN_WIDTH {
-                    self.show_top_bar_center(ui, row);
+                let row = ui.max_rect();
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+                    go_home = ui_kit::icon_button(
+                        ui,
+                        32.0,
+                        false,
+                        ui_kit::icons::home,
+                        &t!("top_bar.home"),
+                    )
+                    .clicked();
+                    top_bar_divider(ui);
+                    self.show_menus(ui, &keymap, &mut set_fullscreen);
+                });
+
+                if row.width() >= TOP_BAR_PALETTE_MIN_WIDTH {
+                    open_palette = self.show_command_palette_trigger(ui, row);
                 }
+
                 let mut right = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(row)
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
-                let export = egui::Button::new(
-                    egui::RichText::new(t!("top_bar.export"))
-                        .color(theme::ON_ACCENT)
-                        .size(theme::FONT_BODY),
+                right.spacing_mut().item_spacing.x = theme::SPACE_2;
+                if ui_kit::primary_icon_button(
+                    &mut right,
+                    ui_kit::icons::upload,
+                    t!("top_bar.export"),
+                    true,
+                    32.0,
                 )
-                .fill(theme::ACCENT)
-                .corner_radius(theme::RADIUS_CONTROL);
-                if right.add(export).clicked() {
-                    self.open_export_modal();
+                .clicked()
+                {
+                    open_export = true;
                 }
-            });
+                let settings_hint = keymap.menu_label(&t!("menu.settings"), Action::OpenSettings);
+                if ui_kit::icon_button(
+                    &mut right,
+                    32.0,
+                    false,
+                    ui_kit::icons::gear,
+                    &settings_hint,
+                )
+                .clicked()
+                {
+                    open_settings = true;
+                }
+            })
+            .response;
+
+        ui.painter().hline(
+            panel_resp.rect.x_range(),
+            panel_resp.rect.bottom(),
+            egui::Stroke::new(1.0, theme::BORDER_SUBTLE),
+        );
 
         if go_home {
             self.request_project_switch(ProjectSwitch::Home);
+        }
+        if open_settings {
+            self.open_settings(settings_dialog::Section::General);
+        }
+        if open_palette {
+            self.palette.open = true;
+        }
+        if open_export {
+            self.open_export_modal();
         }
         if let Some(true) = set_fullscreen.take() {
             self.viewer_fullscreen = true;
@@ -472,33 +514,131 @@ impl VenturiApp {
         }
     }
 
-    /// The project name, clickable to rename it, and whether it is saved;
-    /// centred on the bar.
-    fn show_top_bar_center(&mut self, ui: &mut egui::Ui, row: egui::Rect) {
-        let width = self.top_bar_center_width.max(1.0);
-        let rect = egui::Rect::from_center_size(row.center(), egui::vec2(width, row.height()));
-        let mut center = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    fn show_command_palette_trigger(&mut self, ui: &mut egui::Ui, row: egui::Rect) -> bool {
+        let width = (row.width() * 0.24).clamp(220.0, 340.0);
+        let height = 30.0;
+        let rect = egui::Rect::from_center_size(row.center(), egui::vec2(width, height));
+        let response = ui
+            .interact(rect, ui.id().with("cmd_palette_pill"), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let fill = if response.hovered() {
+            theme::BG_RAISED_HOVER
+        } else {
+            theme::BG_RAISED
+        };
+        let stroke = if response.hovered() {
+            theme::BORDER_STRONG
+        } else {
+            theme::BORDER_SUBTLE
+        };
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            theme::RADIUS_CONTROL,
+            fill,
+            egui::Stroke::new(1.0, stroke),
+            egui::StrokeKind::Inside,
         );
-        // Measured to centre it next frame: wrapping would shrink it for good.
-        center.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        self.show_project_title(&mut center);
-        let drawn = center.min_rect().width();
-        if (drawn - self.top_bar_center_width).abs() > 0.5 {
-            self.top_bar_center_width = drawn;
-            ui.ctx().request_repaint();
+        let icon_rect = egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 14.0, rect.center().y),
+            egui::Vec2::splat(13.0),
+        );
+        ui_kit::icons::search(
+            painter,
+            icon_rect,
+            if response.hovered() {
+                theme::TEXT_SECONDARY
+            } else {
+                theme::TEXT_DISABLED
+            },
+        );
+        let hint = t!("top_bar.search_placeholder");
+        painter.text(
+            egui::pos2(rect.left() + 28.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            hint,
+            egui::FontId::proportional(theme::FONT_BODY),
+            if response.hovered() {
+                theme::TEXT_PRIMARY
+            } else {
+                theme::TEXT_SECONDARY
+            },
+        );
+        let keycap_galley = painter.layout_no_wrap(
+            "Ctrl K".to_owned(),
+            egui::FontId::proportional(theme::FONT_SMALL),
+            theme::TEXT_DISABLED,
+        );
+        let keycap_size = keycap_galley.size() + egui::vec2(10.0, 4.0);
+        let keycap_rect = egui::Rect::from_min_size(
+            egui::pos2(
+                rect.right() - keycap_size.x - 6.0,
+                rect.center().y - keycap_size.y * 0.5,
+            ),
+            keycap_size,
+        );
+        painter.rect_filled(keycap_rect, theme::RADIUS_TAG, theme::BG_INSET);
+        painter.galley(
+            keycap_rect.center() - keycap_galley.size() * 0.5,
+            keycap_galley,
+            theme::TEXT_DISABLED,
+        );
+        response.clicked()
+    }
+
+    pub(crate) fn panel_menu_button(&mut self, ui: &mut egui::Ui, block: Block) {
+        if self.workspace.is_tabbed(block) || self.managed_layout() {
+            return;
         }
+        let (rect, response) =
+            ui.allocate_exact_size(egui::Vec2::splat(24.0), egui::Sense::click());
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.hovered() {
+            ui.painter()
+                .rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
+        }
+        ui_kit::icons::more(
+            ui.painter(),
+            egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0)),
+            if response.hovered() {
+                theme::TEXT_PRIMARY
+            } else {
+                theme::TEXT_SECONDARY
+            },
+        );
+        egui::Popup::menu(&response)
+            .align(egui::RectAlign::BOTTOM_END)
+            .show(|ui| {
+                ui.set_min_width(180.0);
+                if ui.button(t!("workspace.detach")).clicked() {
+                    let size = egui::vec2(800.0, 500.0);
+                    self.workspace.detach(block, size);
+                    ui.close();
+                }
+                if ui.button(t!("workspace.close_panel")).clicked() {
+                    self.workspace.close(block);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button(t!("workspace.reset")).clicked() {
+                    self.workspace.reset();
+                    ui.close();
+                }
+            });
     }
 
     fn show_project_title(&mut self, ui: &mut egui::Ui) {
         let Some(path) = self.session.path().map(Path::to_path_buf) else {
-            ui.strong(self.project_label());
+            ui.label(
+                egui::RichText::new(self.project_label())
+                    .size(theme::FONT_BODY)
+                    .strong()
+                    .color(theme::TEXT_PRIMARY),
+            );
             return;
         };
         if let Some(name) = self.project_name_edit.as_mut() {
-            let edit = ui.add(egui::TextEdit::singleline(name).desired_width(220.0));
+            let edit = ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
             if !edit.has_focus() && !edit.lost_focus() {
                 edit.request_focus();
             }
@@ -512,27 +652,33 @@ impl VenturiApp {
         } else {
             let name = projects::project_name(&path);
             let title = ui
-                .add(egui::Button::new(egui::RichText::new(&name).strong()).frame(false))
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new(&name)
+                            .size(theme::FONT_BODY)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    )
+                    .frame(false),
+                )
                 .on_hover_text(t!("top_bar.rename_hint"));
             if title.clicked() {
                 self.project_name_edit = Some(name);
             }
         }
-        let (text, color, detail) = match self.save_status() {
-            autosave::SaveStatus::Saved => {
-                (t!("top_bar.saved"), ui.visuals().weak_text_color(), None)
-            }
-            autosave::SaveStatus::Saving => {
-                (t!("top_bar.saving"), ui.visuals().weak_text_color(), None)
-            }
-            autosave::SaveStatus::Failed(error) => {
-                (t!("top_bar.save_failed"), theme::ERROR, Some(error))
-            }
+        let (tooltip, dot_color) = match self.save_status() {
+            autosave::SaveStatus::Saved => (t!("top_bar.saved").into_owned(), theme::SUCCESS),
+            autosave::SaveStatus::Saving => (t!("top_bar.saving").into_owned(), theme::WARNING),
+            autosave::SaveStatus::Failed(error) => (
+                format!("{}: {error}", t!("top_bar.save_failed")),
+                theme::ERROR,
+            ),
         };
-        let status = ui.label(egui::RichText::new(text).small().color(color));
-        if let Some(detail) = detail {
-            status.on_hover_text(detail);
-        }
+        let (dot_rect, dot_resp) =
+            ui.allocate_exact_size(egui::Vec2::splat(10.0), egui::Sense::hover());
+        ui.painter()
+            .circle_filled(dot_rect.center(), 3.0, dot_color);
+        dot_resp.on_hover_text(tooltip);
     }
 
     fn show_menus(
@@ -542,6 +688,16 @@ impl VenturiApp {
         set_fullscreen: &mut Option<bool>,
     ) {
         egui::MenuBar::new().ui(ui, |ui| {
+            // Flat ghost menu buttons matching Creator Flow top bar chrome.
+            let w = &mut ui.visuals_mut().widgets;
+            w.inactive.bg_fill = egui::Color32::TRANSPARENT;
+            w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+            w.inactive.bg_stroke = egui::Stroke::NONE;
+            w.inactive.fg_stroke = egui::Stroke::new(1.0, theme::TEXT_SECONDARY);
+            w.hovered.bg_stroke = egui::Stroke::NONE;
+            w.open.bg_stroke = egui::Stroke::NONE;
+            ui.spacing_mut().button_padding = egui::vec2(theme::SPACE_2, theme::SPACE_1);
+
             let mut bar_menus = Vec::new();
             let export_disabled =
                 self.timeline_id.is_none() || self.export.is_some() || self.export_modal.is_some();
@@ -619,6 +775,10 @@ impl VenturiApp {
                         ui.close();
                     }
                     ui.separator();
+                    if ui.button(t!("menu.project_settings")).clicked() {
+                        self.project_settings_open = true;
+                        ui.close();
+                    }
                     if ui
                         .button(keymap.menu_label(&t!("menu.settings"), Action::OpenSettings))
                         .clicked()
@@ -657,8 +817,6 @@ impl VenturiApp {
                         )
                         .clicked()
                     {
-                        // Also writes the placeholder to the system clipboard, see
-                        // `handle_clipboard_events`.
                         self.handle_clipboard_events(ui, &[egui::Event::Copy]);
                         ui.close();
                     }
@@ -677,8 +835,6 @@ impl VenturiApp {
                         .on_hover_text(t!("menu.paste_hint"))
                         .clicked()
                     {
-                        // Another instance may have copied: only the
-                        // system clipboard knows.
                         self.menu_paste_pending = true;
                         ui.ctx()
                             .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
@@ -689,12 +845,10 @@ impl VenturiApp {
                         .add_enabled(
                             !self.timeline_state.clipboard.is_empty()
                                 && !self.timeline_state.selected.is_empty(),
-                            egui::Button::new(
-                                keymap.menu_label(
-                                    &t!("menu.paste_attributes"),
-                                    Action::PasteAttributes,
-                                ),
-                            ),
+                            egui::Button::new(keymap.menu_label(
+                                &t!("menu.paste_attributes"),
+                                Action::PasteAttributes,
+                            )),
                         )
                         .on_hover_text(t!("menu.paste_attributes_hint"))
                         .clicked()
@@ -737,14 +891,15 @@ impl VenturiApp {
                         self.split_at_playhead();
                         ui.close();
                     }
-                })
-                .response,
-            );
-
-            bar_menus.push(
-                ui.menu_button(t!("menu.project"), |ui| {
-                    if ui.button(t!("menu.project_settings")).clicked() {
-                        self.project_settings_open = true;
+                    ui.separator();
+                    if ui
+                        .button(keymap.menu_label(
+                            &t!("top_bar.command_palette"),
+                            Action::CommandPalette,
+                        ))
+                        .clicked()
+                    {
+                        self.palette.open = true;
                         ui.close();
                     }
                 })
@@ -753,8 +908,6 @@ impl VenturiApp {
 
             bar_menus.push(
                 ui.menu_button(t!("menu.timeline"), |ui| {
-                    // Checkboxes: they stay open on click, unlike the
-                    // action buttons elsewhere in the menus.
                     ui.checkbox(
                         &mut self.selection_follows_playhead,
                         t!("menu.selection_follows_playhead"),
@@ -780,12 +933,10 @@ impl VenturiApp {
                     ui.label(t!("menu.zoom_hint"));
                     ui.separator();
                     if ui
-                        .button(
-                            keymap.menu_label(
-                                &t!("timeline.retime_controls"),
-                                Action::RetimeControls,
-                            ),
-                        )
+                        .button(keymap.menu_label(
+                            &t!("timeline.retime_controls"),
+                            Action::RetimeControls,
+                        ))
                         .clicked()
                     {
                         self.toggle_retime_controls();
@@ -861,7 +1012,7 @@ impl VenturiApp {
             );
 
             bar_menus.push(
-                ui.menu_button(t!("menu.playback"), |ui| {
+                ui.menu_button(t!("menu.view"), |ui| {
                     if ui
                         .checkbox(&mut self.settings.proxy_enabled, t!("menu.use_proxy"))
                         .on_hover_text(t!("menu.use_proxy_hint"))
@@ -890,55 +1041,45 @@ impl VenturiApp {
                         self.open_settings(settings_dialog::Section::Playback);
                         ui.close();
                     }
-                })
-                .response,
-            );
-
-            bar_menus.push(
-                ui.menu_button(t!("menu.view"), |ui| {
+                    ui.separator();
                     ui.checkbox(&mut self.audiometer_enabled, t!("menu.audiometer"))
                         .on_hover_text(t!("menu.audiometer_hint"));
-                    ui.separator();
                     if ui
-                        .button(
-                            keymap.menu_label(
-                                &t!("menu.fullscreen_player"),
-                                Action::FullscreenViewer,
-                            ),
-                        )
+                        .button(keymap.menu_label(
+                            &t!("menu.fullscreen_player"),
+                            Action::FullscreenViewer,
+                        ))
                         .clicked()
                     {
                         *set_fullscreen = Some(true);
                         ui.close();
                     }
-                })
-                .response,
-            );
-
-            bar_menus.push(
-                ui.menu_button(t!("menu.layout"), |ui| self.layout_menu(ui))
-                    .response,
-            );
-
-            bar_menus.push(
-                ui.menu_button(t!("menu.help"), |ui| {
-                    if ui.button(t!("menu.discord")).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(DISCORD_INVITE));
-                        ui.close();
-                    }
-                    if ui.button(t!("update.check_menu")).clicked() {
-                        self.start_update_check(ui.ctx(), true);
-                        ui.close();
-                    }
                     ui.separator();
-                    if ui.button(t!("menu.about")).clicked() {
-                        self.about_open = true;
-                        ui.close();
-                    }
+                    ui.menu_button(t!("menu.layout"), |ui| self.layout_menu(ui));
+                    ui.separator();
+                    ui.menu_button(t!("menu.help"), |ui| {
+                        if ui.button(t!("menu.discord")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(DISCORD_INVITE));
+                            ui.close();
+                        }
+                        if ui.button(t!("update.check_menu")).clicked() {
+                            self.start_update_check(ui.ctx(), true);
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.button(t!("menu.about")).clicked() {
+                            self.about_open = true;
+                            ui.close();
+                        }
+                    });
                 })
                 .response,
             );
             switch_bar_menu_on_hover(ui.ctx(), &bar_menus);
+            ui.add_space(theme::SPACE_1);
+            top_bar_divider(ui);
+            ui.add_space(theme::SPACE_1);
+            self.show_project_title(ui);
         });
     }
 
@@ -948,6 +1089,7 @@ impl VenturiApp {
         for (mode, label) in [
             (LayoutMode::Desktop, t!("layout.mode_desktop")),
             (LayoutMode::Vertical, t!("layout.mode_vertical")),
+            (LayoutMode::Tablet, t!("layout.mode_tablet")),
         ] {
             if ui.radio(current == mode, label).clicked() {
                 self.set_layout(mode);
@@ -999,30 +1141,54 @@ impl VenturiApp {
     }
 
     pub(crate) fn show_about_dialog(&mut self, ctx: &egui::Context) {
+        if !self.about_open {
+            return;
+        }
         let icon = self.about_icon(ctx);
-        egui::Window::new(t!("about.title"))
-            .open(&mut self.about_open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
+        let title = t!("about.title").into_owned();
+        let mut open = self.about_open;
+        ui_kit::modal_shell(
+            ctx,
+            "about_dialog",
+            &title,
+            egui::vec2(380.0, 270.0),
+            &mut open,
+            None,
+            |ui| {
                 ui.vertical_centered(|ui| {
                     if let Some(texture) = &icon {
-                        ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(96.0, 96.0)));
+                        ui.add(egui::Image::new(texture).fit_to_exact_size(egui::vec2(88.0, 88.0)));
                     }
-                    ui.heading("Tandem video editor");
-                    ui.label(t!("about.version", version = env!("VV_VERSION")));
-                    ui.add_space(8.0);
-                    ui.label(t!(
-                        "about.author",
-                        author = "Moreno Razzoli a.k.a. Morrolinux"
-                    ));
+                    ui.add_space(theme::SPACE_2);
+                    ui.label(
+                        egui::RichText::new("Tandem video editor")
+                            .size(theme::FONT_MODAL_TITLE)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui.add_space(theme::SPACE_1);
+                    ui.label(
+                        egui::RichText::new(t!("about.version", version = env!("VV_VERSION")))
+                            .size(theme::FONT_BODY)
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    ui.add_space(theme::SPACE_2);
+                    ui.label(
+                        egui::RichText::new(t!(
+                            "about.author",
+                            author = "Moreno Razzoli a.k.a. Morrolinux"
+                        ))
+                        .size(theme::FONT_SMALL)
+                        .color(theme::TEXT_DISABLED),
+                    );
                 });
-            });
+            },
+        );
+        self.about_open = open;
     }
 
-    /// App icon texture, loaded the first time the about box is opened.
-    fn about_icon(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    /// App icon texture, loaded the first time the Home bar or about box asks for it.
+    pub(crate) fn about_icon(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
         if self.about_icon.is_none() {
             let icon = app_icon()?;
             let image = egui::ColorImage::from_rgba_unmultiplied(
@@ -1062,45 +1228,70 @@ impl VenturiApp {
     }
 
     pub(crate) fn show_project_settings(&mut self, ctx: &egui::Context) {
+        if !self.project_settings_open {
+            return;
+        }
         use vv_core::ProcessingPrecision::{High, Standard};
         let current = self.session.project.precision;
         let float_work = self.compositor.float_work_supported();
         let mut chosen = None;
-        egui::Window::new(t!("project.settings_title"))
-            .open(&mut self.project_settings_open)
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(egui::RichText::new(t!("project.precision")).strong());
-                ui.label(egui::RichText::new(t!("project.precision_hint")).weak());
-                for (precision, label, hint) in [
-                    (
-                        High,
-                        t!("project.precision_high"),
-                        t!("project.precision_high_hint"),
-                    ),
-                    (
-                        Standard,
-                        t!("project.precision_standard"),
-                        t!("project.precision_standard_hint"),
-                    ),
-                ] {
-                    if ui
-                        .radio(precision == current, label)
-                        .on_hover_text(hint)
-                        .clicked()
-                        && precision != current
-                    {
-                        chosen = Some(precision);
-                    }
-                }
-                if !float_work {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        t!("project.precision_unsupported"),
+        let title = t!("project.settings_title").into_owned();
+        let mut open = self.project_settings_open;
+        ui_kit::modal_shell(
+            ctx,
+            "project_settings_dialog",
+            &title,
+            egui::vec2(480.0, 260.0),
+            &mut open,
+            None,
+            |ui| {
+                ui_kit::inset_card(ui, theme::SPACE_4, |ui| {
+                    ui.label(
+                        egui::RichText::new(t!("project.precision"))
+                            .size(theme::FONT_SECTION)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
                     );
-                }
-            });
+                    ui.add_space(theme::SPACE_1);
+                    ui.label(
+                        egui::RichText::new(t!("project.precision_hint"))
+                            .size(theme::FONT_SMALL)
+                            .color(theme::TEXT_SECONDARY),
+                    );
+                    ui.add_space(theme::SPACE_2);
+                    for (precision, label, hint) in [
+                        (
+                            High,
+                            t!("project.precision_high"),
+                            t!("project.precision_high_hint"),
+                        ),
+                        (
+                            Standard,
+                            t!("project.precision_standard"),
+                            t!("project.precision_standard_hint"),
+                        ),
+                    ] {
+                        if ui
+                            .radio(precision == current, label)
+                            .on_hover_text(hint)
+                            .clicked()
+                            && precision != current
+                        {
+                            chosen = Some(precision);
+                        }
+                    }
+                    if !float_work {
+                        ui.add_space(theme::SPACE_2);
+                        ui.label(
+                            egui::RichText::new(t!("project.precision_unsupported"))
+                                .size(theme::FONT_SMALL)
+                                .color(theme::WARNING),
+                        );
+                    }
+                });
+            },
+        );
+        self.project_settings_open = open;
         if let Some(precision) = chosen {
             self.session
                 .apply(Box::new(vv_core::SetProcessingPrecision::new(precision)));
@@ -1255,6 +1446,12 @@ fn switch_bar_menu_on_hover(ctx: &egui::Context, bar_menus: &[egui::Response]) {
         egui::Popup::open_id(ctx, popup_id(hovered));
         ctx.request_repaint();
     }
+}
+
+fn top_bar_divider(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(1.0, 16.0), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 0.0, theme::BORDER_SUBTLE);
 }
 
 #[cfg(test)]

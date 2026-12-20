@@ -15,37 +15,16 @@ impl VenturiApp {
             && self.block_shown(workspace::Block::Library)
     }
 
-    /// Header with the title and «←», then the editor. Its commands are
-    /// applied with the Properties ones, so a gesture stays one undo step.
+    /// Draws the active embedded editor (Curves, Mixer or Color) below the hub header.
     pub(crate) fn show_ribbon_editor(&mut self, ui: &mut egui::Ui, editor: RibbonTab) {
-        let title = match editor {
-            RibbonTab::Curves => t!("keyframes.title"),
-            RibbonTab::Mixer => t!("mixer.title"),
-            _ => t!("color.title"),
-        };
-        ui.horizontal(|ui| {
-            let back = ui
-                .add(
-                    egui::Button::new(egui::RichText::new("←").size(theme::FONT_SECTION))
-                        .min_size(egui::vec2(theme::CONTROL_HEIGHT, theme::CONTROL_HEIGHT)),
-                )
-                .on_hover_text(t!("ribbon.editor_back"));
-            if back.clicked() {
-                self.library_ribbon.editor = None;
-            }
-            ui.label(
-                egui::RichText::new(title)
-                    .size(theme::FONT_SECTION)
-                    .color(theme::TEXT_PRIMARY),
-            );
-        });
-        ui.separator();
         let (video_targets, audio_targets) = self.selection_targets();
-        match editor {
-            RibbonTab::Curves => self.show_curves_editor(ui, &video_targets, &audio_targets),
-            RibbonTab::Mixer => self.show_mixer_editor(ui),
-            _ => self.show_color_editor(ui, &video_targets),
-        }
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+            .show(ui, |ui| match editor {
+                RibbonTab::Curves => self.show_curves_editor(ui, &video_targets, &audio_targets),
+                RibbonTab::Mixer => self.show_mixer_editor(ui),
+                _ => self.show_color_editor(ui, &video_targets),
+            });
     }
 
     fn show_curves_editor(

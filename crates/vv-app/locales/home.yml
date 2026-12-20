@@ -13,16 +13,16 @@ home.new_project_prefix:
   it: "Progetto"
 
 home.import_project:
-  en: "Import project…"
-  it: "Importa progetto…"
+  en: "Import…"
+  it: "Importa…"
 
 home.import_project_hint:
-  en: "Copies a .vvproj saved elsewhere into the projects folder and opens it"
-  it: "Copia un .vvproj salvato altrove nella cartella dei progetti e lo apre"
+  en: "Copies a .tandem saved elsewhere into the projects folder and opens it"
+  it: "Copia un file .tandem salvato altrove nella cartella dei progetti e lo apre"
 
 home.search_hint:
-  en: "Search by name"
-  it: "Cerca per nome"
+  en: "Search projects…"
+  it: "Cerca progetto…"
 
 home.sort:
   en: "Sort: %{order}"
@@ -147,3 +147,96 @@ home.date:
 home.projects_section:
   en: Projects
   it: Progetti
+
+home.hero_title:
+  en: "Your projects"
+  it: "I tuoi progetti"
+
+home.count_one:
+  en: "1 project in %{folder}"
+  it: "1 progetto in %{folder}"
+
+home.count_many:
+  en: "%{count} projects in %{folder}"
+  it: "%{count} progetti in %{folder}"
+
+home.change_folder_link:
+  en: "Change folder"
+  it: "Cambia cartella"
+
+home.no_media:
+  en: "No media"
+  it: "Nessun media"
+
+home.ratio_empty:
+  en: "Empty"
+  it: "Vuoto"
+
+home.loading:
+  en: "Loading projects…"
+  it: "Caricamento progetti…"
+
+home.empty_title:
+  en: "No projects yet"
+  it: "Nessun progetto ancora"
+
+home.empty_hint:
+  en: "Create your first video or import a .tandem file"
+  it: "Crea il tuo primo video o importa un file .tandem"
+
+home.clear_filters:
+  en: "Clear filters"
+  it: "Azzera filtri"
+
+home.today:
+  en: "Today"
+  it: "Oggi"
+
+home.yesterday:
+  en: "Yesterday"
+  it: "Ieri"
+
+home.month_short_1:
+  en: "Jan"
+  it: "gen"
+home.month_short_2:
+  en: "Feb"
+  it: "feb"
+home.month_short_3:
+  en: "Mar"
+  it: "mar"
+home.month_short_4:
+  en: "Apr"
+  it: "apr"
+home.month_short_5:
+  en: "May"
+  it: "mag"
+home.month_short_6:
+  en: "Jun"
+  it: "giu"
+home.month_short_7:
+  en: "Jul"
+  it: "lug"
+home.month_short_8:
+  en: "Aug"
+  it: "ago"
+home.month_short_9:
+  en: "Sep"
+  it: "set"
+home.month_short_10:
+  en: "Oct"
+  it: "ott"
+home.month_short_11:
+  en: "Nov"
+  it: "nov"
+home.month_short_12:
+  en: "Dec"
+  it: "dic"
+
+home.rename_busy_ai:
+  en: "Wait for AI generation to finish or cancel its jobs before renaming the project"
+  it: "Attendi la fine della generazione AI o annulla le attività prima di rinominare il progetto"
+
+home.delete_busy_ai:
+  en: "Wait for AI generation to finish or cancel its jobs before deleting the project"
+  it: "Attendi la fine della generazione AI o annulla le attività prima di eliminare il progetto"
