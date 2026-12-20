@@ -2297,6 +2297,22 @@ pub fn set_clip_remove_background(
     )
 }
 
+pub fn set_clip_cutout_settings(
+    timeline: TimelineId,
+    track_index: usize,
+    clip_id: ClipId,
+    value: crate::CutoutSettings,
+) -> SetClipValue<crate::CutoutSettings> {
+    SetClipValue::new(
+        timeline,
+        track_index,
+        clip_id,
+        CommandLabel::RemoveBackground,
+        value,
+        |c| &mut c.effects.cutout,
+    )
+}
+
 /// The background behind the clip (see `EffectStack::canvas`).
 pub fn set_clip_canvas(
     timeline: TimelineId,

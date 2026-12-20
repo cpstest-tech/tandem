@@ -261,7 +261,85 @@ impl VenturiApp {
                     }
                     if on {
                         let hash = item.content_hash;
-                        self.cutout_status(ui, hash, item.meta.is_image());
+                        let image = item.meta.is_image();
+                        let range = crate::matte_worker::clip_matte_range(clip, item);
+                        let mut cutout = clip.effects.cutout;
+                        let ids: Vec<_> = media
+                            .iter()
+                            .map(|(t, _)| (t.timeline, t.track_index, t.clip_id))
+                            .collect();
+                        self.cutout_status(ui, hash, image, range);
+                        ui.add_space(crate::theme::SPACE_2);
+                        let mut changed = false;
+                        changed |= crate::properties_panel::param_row(
+                            ui,
+                            &t!("props.cutout_threshold"),
+                            None,
+                            |ui| {
+                                crate::properties_panel::slider_field(
+                                    ui,
+                                    &mut cutout.threshold,
+                                    -100.0..=100.0,
+                                    1.0,
+                                    0,
+                                )
+                            },
+                        )
+                        .changed;
+                        changed |= crate::properties_panel::param_row(
+                            ui,
+                            &t!("props.cutout_softness"),
+                            None,
+                            |ui| {
+                                crate::properties_panel::slider_field(
+                                    ui,
+                                    &mut cutout.softness,
+                                    0.0..=100.0,
+                                    1.0,
+                                    0,
+                                )
+                            },
+                        )
+                        .changed;
+                        changed |= crate::properties_panel::param_row(
+                            ui,
+                            &t!("props.cutout_expand"),
+                            None,
+                            |ui| {
+                                crate::properties_panel::slider_field(
+                                    ui,
+                                    &mut cutout.expand,
+                                    -10.0..=10.0,
+                                    1.0,
+                                    0,
+                                )
+                            },
+                        )
+                        .changed;
+                        ui.horizontal(|ui| {
+                            if ui
+                                .checkbox(&mut cutout.invert, t!("props.cutout_invert"))
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                            if !cutout.is_default()
+                                && ui.small_button(t!("props.cutout_reset")).clicked()
+                            {
+                                cutout = vv_core::CutoutSettings::default();
+                                changed = true;
+                            }
+                        });
+                        if changed {
+                            for (timeline, track_index, clip_id) in ids {
+                                pending.push(Box::new(vv_core::set_clip_cutout_settings(
+                                    timeline,
+                                    track_index,
+                                    clip_id,
+                                    cutout,
+                                )));
+                            }
+                        }
                     }
                 }
             }
@@ -345,9 +423,15 @@ impl VenturiApp {
         }
     }
 
-    fn cutout_status(&mut self, ui: &mut egui::Ui, hash: u64, image: bool) {
+    fn cutout_status(
+        &mut self,
+        ui: &mut egui::Ui,
+        hash: u64,
+        image: bool,
+        range: (vv_core::FrameIdx, vv_core::FrameIdx),
+    ) {
         use crate::matte_worker::MatteState;
-        if vv_media::matte::mattes_complete(hash) {
+        if self.matte_worker.is_ready(hash, range) {
             ui.weak(t!("props.cutout_ready"));
             return;
         }

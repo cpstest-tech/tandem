@@ -1,17 +1,32 @@
 //! Background-removal jobs: one media at a time on its own thread (the
 //! matting itself spreads over several), keyed by `content_hash`.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
-use vv_core::FrameIdx;
+use vv_core::{Clip, FrameIdx, MediaItem};
+
+pub(crate) fn clip_matte_range(clip: &Clip, item: &MediaItem) -> (FrameIdx, FrameIdx) {
+    let total = item.meta.duration_frames.max(1);
+    if item.meta.is_image() {
+        return (0, 1);
+    }
+    if let Some(frame) = clip.freeze {
+        let f = frame.clamp(0, total - 1);
+        return (f, f + 1);
+    }
+    let start = clip.source_in().clamp(0, total - 1);
+    let end = clip.source_out().clamp(start + 1, total);
+    (start, end)
+}
 
 pub(crate) struct MatteRequest {
     pub content_hash: u64,
     pub path: PathBuf,
+    pub range: (FrameIdx, FrameIdx),
     pub frames: FrameIdx,
     pub fps: f64,
     pub image: bool,
@@ -25,6 +40,7 @@ pub(crate) enum MatteState {
 
 struct Running {
     content_hash: u64,
+    range: (FrameIdx, FrameIdx),
     progress: Arc<vv_matting::Progress>,
     cancel: Arc<AtomicBool>,
     done: mpsc::Receiver<Result<(), vv_matting::Error>>,
@@ -36,26 +52,54 @@ pub(crate) struct MatteWorker {
     running: Option<Running>,
     /// Empty: stopped by the user.
     failed: HashMap<u64, String>,
-    complete: HashSet<u64>,
+    /// Ranges finished in this session per `content_hash`.
+    complete: HashMap<u64, Vec<(FrameIdx, FrameIdx)>>,
+}
+
+fn covers(ranges: &[(FrameIdx, FrameIdx)], target: (FrameIdx, FrameIdx)) -> bool {
+    let mut covered = target.0;
+    let mut sorted: Vec<(FrameIdx, FrameIdx)> = ranges.to_vec();
+    sorted.sort_unstable();
+    for (s, e) in sorted {
+        if s > covered {
+            break;
+        }
+        if e > covered {
+            covered = e;
+            if covered >= target.1 {
+                return true;
+            }
+        }
+    }
+    covered >= target.1
 }
 
 impl MatteWorker {
+    pub(crate) fn is_ready(&self, content_hash: u64, range: (FrameIdx, FrameIdx)) -> bool {
+        if vv_media::matte::mattes_complete(content_hash) {
+            return true;
+        }
+        self.complete
+            .get(&content_hash)
+            .is_some_and(|ranges| covers(ranges, range))
+    }
+
     /// Queues `request` unless its mattes are ready, on the way, or failed
     /// or stopped (until `retry`).
     pub(crate) fn request(&mut self, request: MatteRequest) {
         let hash = request.content_hash;
-        if self.complete.contains(&hash)
-            || self.failed.contains_key(&hash)
+        let range = request.range;
+        if self.failed.contains_key(&hash)
+            || self.is_ready(hash, range)
             || self
                 .running
                 .as_ref()
-                .is_some_and(|r| r.content_hash == hash)
-            || self.queue.iter().any(|q| q.content_hash == hash)
+                .is_some_and(|r| r.content_hash == hash && r.range.0 <= range.0 && r.range.1 >= range.1)
+            || self
+                .queue
+                .iter()
+                .any(|q| q.content_hash == hash && q.range.0 <= range.0 && q.range.1 >= range.1)
         {
-            return;
-        }
-        if vv_media::matte::mattes_complete(hash) {
-            self.complete.insert(hash);
             return;
         }
         self.queue.push_back(request);
@@ -89,11 +133,11 @@ impl MatteWorker {
             progressed = running.progress.stage() == vv_matting::Stage::Matting;
             match running.done.try_recv() {
                 Ok(result) => {
-                    let hash = running.content_hash;
+                    let (hash, range) = (running.content_hash, running.range);
                     self.running = None;
                     match result {
                         Ok(()) => {
-                            self.complete.insert(hash);
+                            self.complete.entry(hash).or_default().push(range);
                         }
                         Err(vv_matting::Error::Cancelled) => {
                             self.failed.insert(hash, String::new());
@@ -141,7 +185,7 @@ fn spawn(request: MatteRequest) -> Running {
     let cancel = Arc::new(AtomicBool::new(false));
     let (tx, done) = mpsc::channel();
     let (job_progress, job_cancel) = (progress.clone(), cancel.clone());
-    let hash = request.content_hash;
+    let (hash, range) = (request.content_hash, request.range);
     std::thread::Builder::new()
         .name("matting".into())
         .spawn(move || {
@@ -153,9 +197,10 @@ fn spawn(request: MatteRequest) -> Running {
                     &job_progress,
                     &job_cancel,
                 ),
-                Some(dir) => vv_matting::matte_media(
+                Some(dir) => vv_matting::matte_media_range(
                     &request.path,
                     request.content_hash,
+                    request.range,
                     request.frames,
                     request.fps,
                     &dir,
@@ -169,6 +214,7 @@ fn spawn(request: MatteRequest) -> Running {
         .expect("spawning the matting thread");
     Running {
         content_hash: hash,
+        range,
         progress,
         cancel,
         done,

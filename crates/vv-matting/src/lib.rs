@@ -216,6 +216,18 @@ fn ort_env() -> Result<&'static Environment, Error> {
     .map_err(|e| Error::Model(e.clone()))
 }
 
+/// CPU session with full graph optimization.
+pub(crate) fn create_cpu_session(model_path: &Path) -> Result<Session, Error> {
+    let env = ort_env()?;
+    let fail = |e: ort::Error| Error::Model(e.to_string());
+    Session::builder(env)
+        .map_err(|e| Error::Model(e.to_string()))?
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(|e| Error::Model(e.to_string()))?
+        .commit_from_file(model_path)
+        .map_err(fail)
+}
+
 /// Returns the session and whether a GPU execution provider was enabled.
 pub(crate) fn create_session(model_path: &Path) -> Result<(Session, bool), Error> {
     let env = ort_env()?;
@@ -404,9 +416,50 @@ pub fn matte_media(
     progress: &Progress,
     cancel: &AtomicBool,
 ) -> Result<(), Error> {
+    matte_media_range(
+        path,
+        content_hash,
+        (0, frames),
+        frames,
+        fps,
+        models_dir,
+        progress,
+        cancel,
+    )
+}
+
+/// Mattes only the frames in `range` (`start..end`, clamped to `total_frames`).
+/// Marks the media complete only when `range` covers the entire video.
+pub fn matte_media_range(
+    path: &Path,
+    content_hash: u64,
+    range: (FrameIdx, FrameIdx),
+    total_frames: FrameIdx,
+    fps: f64,
+    models_dir: &Path,
+    progress: &Progress,
+    cancel: &AtomicBool,
+) -> Result<(), Error> {
     if matte::mattes_complete(content_hash) {
         return Ok(());
     }
+    let total_frames = total_frames.max(1);
+    let start = range.0.clamp(0, total_frames - 1);
+    let end = range.1.clamp(start, total_frames);
+    let full_media = start == 0 && end >= total_frames;
+    let missing: Vec<FrameIdx> = (start..end)
+        .filter(|&f| !matte::matte_frame_exists(content_hash, f))
+        .collect();
+    if missing.is_empty() {
+        if full_media {
+            matte::mark_mattes_complete(content_hash).map_err(|e| Error::Media(e.to_string()))?;
+        }
+        return Ok(());
+    }
+    let first_missing = missing[0];
+    let last_missing = *missing.last().unwrap();
+    let span = (first_missing, last_missing + 1);
+
     let model_path = ensure_model(models_dir, &VIDEO_MODEL, progress, cancel)?;
     let media = |e: vv_media::MediaError| Error::Media(e.to_string());
     let mut probe = Decoder::open(path).map_err(media)?;
@@ -418,42 +471,27 @@ pub fn matte_media(
         .ok_or_else(|| Error::Media("no video frames".into()))?;
     drop(probe);
     let input = padded((first.1.width, first.1.height));
-    let (session, gpu) = create_session(&model_path)?;
-
-    let frames = frames.max(1);
-    progress.enter(Stage::Matting, frames as u64);
-    if gpu {
-        matte_stretch(
-            path,
-            content_hash,
-            (0, frames),
-            fps,
-            size,
-            Matter::new(session, input),
-            progress,
-            &|| cancel.load(Ordering::Relaxed),
-        )?;
-        return matte::mark_mattes_complete(content_hash).map_err(|e| Error::Media(e.to_string()));
-    }
-
-    drop(session);
+    // ORT WebGPU EP 1.31 miscomputes RVM MobileNetV3/ConvGRU outputs (empty alpha),
+    // while ORT CPU Level3 is both accurate and faster with parallel stretches.
+    let frames = span.1 - span.0;
     let workers = std::thread::available_parallelism()
         .map_or(4, |n| n.get() / 2)
         .clamp(1, 8) as FrameIdx;
     let stretch = (frames + workers - 1) / workers;
+    progress.enter(Stage::Matting, missing.len() as u64);
     let failure: std::sync::Mutex<Option<Error>> = std::sync::Mutex::new(None);
     let failed = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        for start in (0..frames).step_by(stretch.max(1) as usize) {
-            let end = (start + stretch).min(frames);
+        for chunk_start in (span.0..span.1).step_by(stretch.max(1) as usize) {
+            let chunk_end = (chunk_start + stretch).min(span.1);
             let (model_path, failure, failed) = (&model_path, &failure, &failed);
             scope.spawn(move || {
                 let stop = || cancel.load(Ordering::Relaxed) || failed.load(Ordering::Relaxed);
-                let result = create_session(model_path).and_then(|(s, _)| {
+                let result = create_cpu_session(model_path).and_then(|s| {
                     matte_stretch(
                         path,
                         content_hash,
-                        (start, end),
+                        (chunk_start, chunk_end),
                         fps,
                         size,
                         Matter::new(s, input),
@@ -474,7 +512,26 @@ pub fn matte_media(
     if let Some(e) = failure.into_inner().unwrap() {
         return Err(e);
     }
-    matte::mark_mattes_complete(content_hash).map_err(|e| Error::Media(e.to_string()))
+    if full_media {
+        matte::mark_mattes_complete(content_hash).map_err(|e| Error::Media(e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Frames to feed through RVM: every missing frame in `start..end` plus up to
+/// `WARMUP_FRAMES` immediately before each missing frame.
+fn compute_needed_mask(content_hash: u64, start: FrameIdx, end: FrameIdx, warm_start: FrameIdx) -> Vec<bool> {
+    let len = (end - warm_start).max(0) as usize;
+    let mut need = vec![false; len];
+    for f in start..end {
+        if !matte::matte_frame_exists(content_hash, f) {
+            let from = (f - WARMUP_FRAMES).max(warm_start);
+            for k in from..=f {
+                need[(k - warm_start) as usize] = true;
+            }
+        }
+    }
+    need
 }
 
 fn matte_stretch(
@@ -487,23 +544,21 @@ fn matte_stretch(
     progress: &Progress,
     stop: &dyn Fn() -> bool,
 ) -> Result<(), Error> {
-    let pending = (start..end)
-        .filter(|&f| !matte::matte_frame_exists(content_hash, f))
-        .count();
-    progress.advance((end - start) as u64 - pending as u64);
-    if pending == 0 {
+    let warm_start = (start - WARMUP_FRAMES).max(0);
+    let need = compute_needed_mask(content_hash, start, end, warm_start);
+    if !need.iter().any(|&n| n) {
         return Ok(());
     }
     let media = |e: vv_media::MediaError| Error::Media(e.to_string());
     let mut decoder = Decoder::open(path).map_err(media)?;
     decoder.set_max_size(Some(size));
-    let warm_start = (start - WARMUP_FRAMES).max(0);
     if warm_start > 0 {
         decoder
             .seek_to_time(warm_start as f64 / fps.max(1e-9))
             .map_err(media)?;
     }
     matter.reset();
+    let mut skipped = false;
     while let Some((idx, frame)) = decoder.next_frame().map_err(media)? {
         if stop() {
             return Err(Error::Cancelled);
@@ -513,6 +568,14 @@ fn matte_stretch(
         }
         if idx < warm_start {
             continue;
+        }
+        if !need[(idx - warm_start) as usize] {
+            skipped = true;
+            continue;
+        }
+        if skipped {
+            matter.reset();
+            skipped = false;
         }
         let matte = matter.matte(&frame)?;
         if idx >= start && !matte::matte_frame_exists(content_hash, idx) {

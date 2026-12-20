@@ -4049,13 +4049,16 @@ impl VenturiApp {
             .flat_map(|t| t.clips.iter())
             .filter(|c| c.effects.remove_background)
             .filter_map(|clip| match clip.source {
-                vv_core::ClipSource::Media(id) => project.media_pool.get(id),
+                vv_core::ClipSource::Media(id) => project.media_pool.get(id).map(|item| (clip, item)),
                 _ => None,
             })
-            .filter(|item| {
-                item.compound.is_none() && !vv_media::matte::mattes_complete(item.content_hash)
+            .filter(|(clip, item)| {
+                item.compound.is_none()
+                    && !self
+                        .matte_worker
+                        .is_ready(item.content_hash, matte_worker::clip_matte_range(clip, item))
             })
-            .filter_map(|item| match self.matte_worker.state(item.content_hash) {
+            .filter_map(|(_, item)| match self.matte_worker.state(item.content_hash) {
                 Some(matte_worker::MatteState::Failed(_)) => None,
                 Some(matte_worker::MatteState::Running(progress))
                     if progress.stage() == vv_matting::Stage::Matting =>
@@ -4079,13 +4082,14 @@ impl VenturiApp {
             .flat_map(|t| t.clips.iter())
             .filter(|c| c.effects.remove_background)
             .filter_map(|clip| match clip.source {
-                vv_core::ClipSource::Media(id) => project.media_pool.get(id),
+                vv_core::ClipSource::Media(id) => project.media_pool.get(id).map(|item| (clip, item)),
                 _ => None,
             })
-            .filter(|item| item.compound.is_none())
-            .map(|item| matte_worker::MatteRequest {
+            .filter(|(_, item)| item.compound.is_none())
+            .map(|(clip, item)| matte_worker::MatteRequest {
                 content_hash: item.content_hash,
                 path: item.path.clone(),
+                range: matte_worker::clip_matte_range(clip, item),
                 frames: item.meta.duration_frames,
                 fps: item.meta.fps.as_f64(),
                 image: item.meta.is_image(),

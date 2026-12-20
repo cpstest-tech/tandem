@@ -1289,6 +1289,26 @@ props.cutout_retry:
   en: "Retry"
   it: "Riprova"
 
+props.cutout_threshold:
+  en: "Sensitivity"
+  it: "Sensibilità"
+
+props.cutout_softness:
+  en: "Edge softness"
+  it: "Morbidezza bordi"
+
+props.cutout_expand:
+  en: "Expand / shrink"
+  it: "Espandi / riduci"
+
+props.cutout_invert:
+  en: "Invert mask"
+  it: "Inverti maschera"
+
+props.cutout_reset:
+  en: "Reset"
+  it: "Ripristina"
+
 props.auto_level:
   en: "Auto level"
   it: "Volume costante"

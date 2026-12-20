@@ -1909,12 +1909,38 @@ pub struct EffectStack {
     /// mattes are computed in the background, per media.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remove_background: bool,
+    #[serde(default, skip_serializing_if = "CutoutSettings::is_default")]
+    pub cutout: CutoutSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<Canvas>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stabilize: Option<crate::stabilize::Stabilization>,
     #[serde(default, skip_serializing_if = "crate::motion::Motion::is_off")]
     pub motion: crate::motion::Motion,
+}
+
+/// Real-time refinements applied to the background-removal matte without
+/// re-running the model.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct CutoutSettings {
+    /// Shifts the alpha cutoff (-100..=100; positive keeps more subject).
+    #[serde(default)]
+    pub threshold: f32,
+    /// Softness of the transition edge around the cutoff (0..=100).
+    #[serde(default)]
+    pub softness: f32,
+    /// Dilates (+) or erodes (-) the matte in pixels (-10..=10).
+    #[serde(default)]
+    pub expand: f32,
+    /// Keeps the background instead of the subject.
+    #[serde(default)]
+    pub invert: bool,
+}
+
+impl CutoutSettings {
+    pub fn is_default(&self) -> bool {
+        self.threshold == 0.0 && self.softness == 0.0 && self.expand == 0.0 && !self.invert
+    }
 }
 
 /// What fills the frame behind a clip where the clip does not cover it.
@@ -1961,6 +1987,8 @@ struct StoredEffectStack {
     #[serde(default)]
     remove_background: bool,
     #[serde(default)]
+    cutout: CutoutSettings,
+    #[serde(default)]
     canvas: Option<Canvas>,
     #[serde(default)]
     stabilize: Option<crate::stabilize::Stabilization>,
@@ -1991,6 +2019,7 @@ impl From<StoredEffectStack> for EffectStack {
             matte: stored.matte,
             assets: stored.assets,
             remove_background: stored.remove_background,
+            cutout: stored.cutout,
             canvas: stored.canvas,
             stabilize: stored.stabilize,
             motion: stored.motion,
@@ -2014,6 +2043,7 @@ impl Default for EffectStack {
             matte: None,
             assets: Vec::new(),
             remove_background: false,
+            cutout: CutoutSettings::default(),
             canvas: None,
             stabilize: None,
             motion: crate::motion::Motion::default(),

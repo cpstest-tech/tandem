@@ -973,7 +973,80 @@ fn background_matte(
     } else {
         clip.picture_frame_at(frame)
     };
-    vv_media::matte::load_matte(item.content_hash, source_frame)
+    let matte = vv_media::matte::load_matte(item.content_hash, source_frame)?;
+    if clip.effects.cutout.is_default() {
+        Some(matte)
+    } else {
+        Some(Arc::new(refine_matte(&matte, clip.effects.cutout)))
+    }
+}
+
+fn morph_1d(src: &[u8], w: usize, h: usize, radius: usize, dilate: bool) -> Vec<u8> {
+    let mut tmp = vec![0u8; w * h];
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let x0 = x.saturating_sub(radius);
+            let x1 = (x + radius).min(w - 1);
+            let mut acc = src[row + x0];
+            for &v in &src[row + x0 + 1..=row + x1] {
+                acc = if dilate { acc.max(v) } else { acc.min(v) };
+            }
+            tmp[row + x] = acc;
+        }
+    }
+    let mut dst = vec![0u8; w * h];
+    for y in 0..h {
+        let y0 = y.saturating_sub(radius);
+        let y1 = (y + radius).min(h - 1);
+        for x in 0..w {
+            let mut acc = tmp[y0 * w + x];
+            for yy in y0 + 1..=y1 {
+                let v = tmp[yy * w + x];
+                acc = if dilate { acc.max(v) } else { acc.min(v) };
+            }
+            dst[y * w + x] = acc;
+        }
+    }
+    dst
+}
+
+pub(crate) fn refine_matte(
+    matte: &vv_media::matte::Matte,
+    settings: vv_core::CutoutSettings,
+) -> vv_media::matte::Matte {
+    let (w, h) = (matte.width as usize, matte.height as usize);
+    let radius = settings.expand.round().abs().min(10.0) as usize;
+    let mut data = if radius > 0 && w > 0 && h > 0 {
+        morph_1d(&matte.data, w, h, radius, settings.expand > 0.0)
+    } else {
+        matte.data.clone()
+    };
+
+    let adjust_curve = settings.threshold != 0.0 || settings.softness > 0.0;
+    let center = 0.5 - settings.threshold.clamp(-100.0, 100.0) * 0.0045;
+    let half = (settings.softness.clamp(0.0, 100.0) * 0.005).max(0.001);
+    let lo = center - half;
+    let hi = center + half;
+    let span = (hi - lo).max(1e-5);
+
+    for p in &mut data {
+        let mut a = f32::from(*p) / 255.0;
+        if adjust_curve {
+            let t = ((a - lo) / span).clamp(0.0, 1.0);
+            a = t * t * (3.0 - 2.0 * t);
+        }
+        if settings.invert {
+            a = 1.0 - a;
+        }
+        *p = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
+
+    vv_media::matte::Matte {
+        width: matte.width,
+        height: matte.height,
+        data,
+    }
 }
 
 /// The timeline frame to take the content from: `timeline_frame`, or that of

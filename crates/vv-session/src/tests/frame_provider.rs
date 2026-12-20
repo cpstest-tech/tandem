@@ -1315,6 +1315,63 @@ fn an_image_shows_its_one_matte_on_every_frame() {
 }
 
 #[test]
+fn refine_matte_applies_expand_threshold_softness_and_invert() {
+    let base = vv_media::matte::Matte {
+        width: 3,
+        height: 1,
+        data: vec![0, 255, 0],
+    };
+    let expanded = refine_matte(
+        &base,
+        vv_core::CutoutSettings {
+            expand: 1.0,
+            ..Default::default()
+        },
+    );
+    assert_eq!(expanded.data, vec![255, 255, 255]);
+
+    let eroded = refine_matte(
+        &base,
+        vv_core::CutoutSettings {
+            expand: -1.0,
+            ..Default::default()
+        },
+    );
+    assert_eq!(eroded.data, vec![0, 0, 0]);
+
+    let inverted = refine_matte(
+        &base,
+        vv_core::CutoutSettings {
+            invert: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(inverted.data, vec![255, 0, 255]);
+
+    let mid = vv_media::matte::Matte {
+        width: 1,
+        height: 1,
+        data: vec![120],
+    };
+    let kept = refine_matte(
+        &mid,
+        vv_core::CutoutSettings {
+            threshold: 50.0,
+            ..Default::default()
+        },
+    );
+    let dropped = refine_matte(
+        &mid,
+        vv_core::CutoutSettings {
+            threshold: -50.0,
+            ..Default::default()
+        },
+    );
+    assert_eq!(kept.data, vec![255]);
+    assert_eq!(dropped.data, vec![0]);
+}
+
+#[test]
 fn a_color_canvas_goes_under_its_clip() {
     let mut clip = colored_solid(1, RED);
     clip.effects.canvas = Some(vv_core::Canvas::Color(BLUE));
