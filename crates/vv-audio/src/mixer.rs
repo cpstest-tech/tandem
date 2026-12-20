@@ -1088,163 +1088,160 @@ fn collect_clips(
     let mut clips = Vec::new();
     let mut cyclic = false;
     let mut pending = Vec::new();
-    for (track_index, track) in timeline.audible_tracks() {
-        for clip in track.clips.iter().filter(|c| !c.disabled && !c.is_silent()) {
-            if let Some(Measured {
-                channel: MixerChannel::Track(measured_track),
-                clip: measured_clip,
-                ..
-            }) = measuring
-                && (track_index != measured_track || measured_clip.is_some_and(|id| id != clip.id))
-            {
-                continue;
-            }
-            let ClipSource::Media(media_id) = &clip.source else {
-                continue;
-            };
-            let Some(item) = project.media_pool.get(*media_id) else {
-                continue;
-            };
-            // A reversed clip is rendered whole, backwards, through the stretch path.
-            let pitch_corrected = (clip.pitch_correction && !clip.speed().is_one())
-                || clip.reversed
-                || clip.voice.is_some();
-            let span = ClipSpan::new(clip, fps, sample_rate);
-            // The stretch starts from the start of the clip.
-            let mixed = range.as_ref().filter(|_| !pitch_corrected);
-            let Some(needed) = span.media_frames(mixed) else {
-                continue;
-            };
-            let into_clip = needed.start.saturating_sub(span.source_offset) as f64 / span.step;
-            let plays_at = (placement + span.start as i64 + into_clip as i64).max(0) as u64;
-            let nested_placement = placement + span.start as i64 - span.source_offset as i64;
-            let input = if pitch_corrected {
-                let nested = item.compound.and_then(|id| project.timelines.get(id));
-                if nested.is_some() && depth + 1 >= vv_core::MAX_COMPOUND_DEPTH {
-                    cyclic = true;
-                    continue;
-                }
-                let mut frames = span.source_offset
-                    ..span.source_offset + (span.len as f64 * span.step).ceil() as u64;
-                if let Some(timeline) = nested {
-                    frames.end =
-                        frames
-                            .end
-                            .min(audio_end(project, timeline, sample_rate, depth + 1));
-                    if frames.is_empty() {
-                        continue;
-                    }
-                }
-                let nested_scope = stable_hash((scope, clip.id));
-                let (input, content) = match nested {
-                    Some(timeline) => (
-                        StretchInput::Nested {
-                            timeline,
-                            depth: depth + 1,
-                            scope: nested_scope,
-                        },
-                        timeline_key(project, timeline, sample_rate, depth + 1, &mut |effect| {
-                            source.plugin_build(effect)
-                        }),
-                    ),
-                    None => (
-                        StretchInput::File {
-                            path: &item.path,
-                            stream: clip.audio_stream_index,
-                        },
-                        stable_hash((item.content_hash, clip.audio_stream_index)),
-                    ),
-                };
-                let mut key = stable_hash((
-                    content,
-                    (frames.start, frames.end),
-                    span.step.to_bits(),
-                    (sample_rate, channels),
-                ));
-                if clip.reversed {
-                    key = stable_hash((key, "reversed"));
-                }
-                if let Some(voice) = clip.voice {
-                    key = stable_hash((key, voice));
-                }
-                // A truncated request yields no audio past its stretched length.
-                let reach = ((frames.end - frames.start) as f64 / span.step).ceil() as u64 + 1;
-                let request = StretchRequest {
-                    project,
-                    input,
-                    frames,
-                    tempo: span.step,
-                    reverse: clip.reversed,
-                    voice: clip.voice,
-                    sample_rate,
-                    channels,
-                    key,
-                };
-                match source.stretched(request) {
-                    ClipAudio::Ready(stretched) => ClipInput::Blocks(stretched),
-                    ClipAudio::Pending | ClipAudio::Partial(_) => {
-                        pending.push(span.start..span.start + span.len.min(reach));
-                        continue;
-                    }
-                    ClipAudio::Missing => continue,
-                }
-            } else if item.compound.is_some() {
-                let Some((mix, nested_cyclic)) = nested_mix(
-                    project,
-                    *media_id,
-                    (sample_rate, channels),
-                    source,
-                    range.is_some().then(|| needed.clone()),
-                    depth,
-                    nested_placement,
-                    stable_hash((scope, clip.id)),
-                ) else {
-                    continue;
-                };
-                if nested_cyclic {
-                    cyclic = true;
-                    continue;
-                }
-                ClipInput::Nested(NestedMix { mix: Arc::new(mix) })
-            } else {
-                match source.file_frames(
-                    &item.path,
-                    clip.audio_stream_index,
-                    needed.clone(),
-                    plays_at,
-                ) {
-                    ClipAudio::Ready(buffer) | ClipAudio::Partial(buffer) => {
-                        ClipInput::Blocks(buffer)
-                    }
-                    ClipAudio::Pending | ClipAudio::Missing => continue,
-                }
-            };
-            let clip_fps = item.meta.fps.as_f64().max(1e-9);
-            let readable_to = match &input {
-                ClipInput::Blocks(buffer) if !pitch_corrected => {
-                    (buffer.end() < needed.end).then_some(buffer.end())
-                }
-                ClipInput::Nested(_) => item
-                    .compound
-                    .and_then(|id| project.timelines.get(id))
-                    .and_then(|nested| {
-                        compound_readable_to(project, nested, &span, sample_rate, depth)
-                    }),
-                ClipInput::Blocks(_) => None,
-            };
-            let Some(mut mix_clip) = mix_clip_from(clip, &span, clip_fps, input, readable_to)
-            else {
-                continue;
-            };
-            mix_clip.track = track_index;
-            if pitch_corrected && let ClipInput::Blocks(stretched) = &mix_clip.input {
-                // Already at the clip's speed, from its first frame.
-                mix_clip.len = mix_clip.len.min(stretched.end());
-                mix_clip.source_offset = 0;
-                mix_clip.step = 1.0;
-            }
-            clips.push(mix_clip);
+    for (track_index, clip) in timeline
+        .audible_clips()
+        .filter(|(_, c)| !c.disabled && !c.is_silent())
+    {
+        if let Some(Measured {
+            channel: MixerChannel::Track(measured_track),
+            clip: measured_clip,
+            ..
+        }) = measuring
+            && (track_index != measured_track || measured_clip.is_some_and(|id| id != clip.id))
+        {
+            continue;
         }
+        let ClipSource::Media(media_id) = &clip.source else {
+            continue;
+        };
+        let Some(item) = project.media_pool.get(*media_id) else {
+            continue;
+        };
+        // A reversed clip is rendered whole, backwards, through the stretch path.
+        let pitch_corrected = (clip.pitch_correction && !clip.speed().is_one())
+            || clip.reversed
+            || clip.voice.is_some();
+        let span = ClipSpan::new(clip, fps, sample_rate);
+        // The stretch starts from the start of the clip.
+        let mixed = range.as_ref().filter(|_| !pitch_corrected);
+        let Some(needed) = span.media_frames(mixed) else {
+            continue;
+        };
+        let into_clip = needed.start.saturating_sub(span.source_offset) as f64 / span.step;
+        let plays_at = (placement + span.start as i64 + into_clip as i64).max(0) as u64;
+        let nested_placement = placement + span.start as i64 - span.source_offset as i64;
+        let input = if pitch_corrected {
+            let nested = item.compound.and_then(|id| project.timelines.get(id));
+            if nested.is_some() && depth + 1 >= vv_core::MAX_COMPOUND_DEPTH {
+                cyclic = true;
+                continue;
+            }
+            let mut frames = span.source_offset
+                ..span.source_offset + (span.len as f64 * span.step).ceil() as u64;
+            if let Some(timeline) = nested {
+                frames.end = frames
+                    .end
+                    .min(audio_end(project, timeline, sample_rate, depth + 1));
+                if frames.is_empty() {
+                    continue;
+                }
+            }
+            let nested_scope = stable_hash((scope, clip.id));
+            let (input, content) = match nested {
+                Some(timeline) => (
+                    StretchInput::Nested {
+                        timeline,
+                        depth: depth + 1,
+                        scope: nested_scope,
+                    },
+                    timeline_key(project, timeline, sample_rate, depth + 1, &mut |effect| {
+                        source.plugin_build(effect)
+                    }),
+                ),
+                None => (
+                    StretchInput::File {
+                        path: &item.path,
+                        stream: clip.audio_stream_index,
+                    },
+                    stable_hash((item.content_hash, clip.audio_stream_index)),
+                ),
+            };
+            let mut key = stable_hash((
+                content,
+                (frames.start, frames.end),
+                span.step.to_bits(),
+                (sample_rate, channels),
+            ));
+            if clip.reversed {
+                key = stable_hash((key, "reversed"));
+            }
+            if let Some(voice) = clip.voice {
+                key = stable_hash((key, voice));
+            }
+            // A truncated request yields no audio past its stretched length.
+            let reach = ((frames.end - frames.start) as f64 / span.step).ceil() as u64 + 1;
+            let request = StretchRequest {
+                project,
+                input,
+                frames,
+                tempo: span.step,
+                reverse: clip.reversed,
+                voice: clip.voice,
+                sample_rate,
+                channels,
+                key,
+            };
+            match source.stretched(request) {
+                ClipAudio::Ready(stretched) => ClipInput::Blocks(stretched),
+                ClipAudio::Pending | ClipAudio::Partial(_) => {
+                    pending.push(span.start..span.start + span.len.min(reach));
+                    continue;
+                }
+                ClipAudio::Missing => continue,
+            }
+        } else if item.compound.is_some() {
+            let Some((mix, nested_cyclic)) = nested_mix(
+                project,
+                *media_id,
+                (sample_rate, channels),
+                source,
+                range.is_some().then(|| needed.clone()),
+                depth,
+                nested_placement,
+                stable_hash((scope, clip.id)),
+            ) else {
+                continue;
+            };
+            if nested_cyclic {
+                cyclic = true;
+                continue;
+            }
+            ClipInput::Nested(NestedMix { mix: Arc::new(mix) })
+        } else {
+            match source.file_frames(
+                &item.path,
+                clip.audio_stream_index,
+                needed.clone(),
+                plays_at,
+            ) {
+                ClipAudio::Ready(buffer) | ClipAudio::Partial(buffer) => ClipInput::Blocks(buffer),
+                ClipAudio::Pending | ClipAudio::Missing => continue,
+            }
+        };
+        let clip_fps = item.meta.fps.as_f64().max(1e-9);
+        let readable_to = match &input {
+            ClipInput::Blocks(buffer) if !pitch_corrected => {
+                (buffer.end() < needed.end).then_some(buffer.end())
+            }
+            ClipInput::Nested(_) => item
+                .compound
+                .and_then(|id| project.timelines.get(id))
+                .and_then(|nested| {
+                    compound_readable_to(project, nested, &span, sample_rate, depth)
+                }),
+            ClipInput::Blocks(_) => None,
+        };
+        let Some(mut mix_clip) = mix_clip_from(clip, &span, clip_fps, input, readable_to) else {
+            continue;
+        };
+        mix_clip.track = track_index;
+        if pitch_corrected && let ClipInput::Blocks(stretched) = &mix_clip.input {
+            // Already at the clip's speed, from its first frame.
+            mix_clip.len = mix_clip.len.min(stretched.end());
+            mix_clip.source_offset = 0;
+            mix_clip.step = 1.0;
+        }
+        clips.push(mix_clip);
     }
     let timeline_id = project
         .timelines
@@ -1854,8 +1851,8 @@ fn audio_end(project: &Project, timeline: &Timeline, sample_rate: u32, depth: u3
     }
     let fps = timeline.fps.as_f64().max(1e-9);
     timeline
-        .audible_tracks()
-        .flat_map(|(_, track)| track.clips.iter())
+        .audible_clips()
+        .map(|(_, c)| c)
         .filter(|c| !c.disabled && !c.is_silent())
         .filter_map(|clip| {
             let ClipSource::Media(media_id) = &clip.source else {

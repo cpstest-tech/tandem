@@ -737,7 +737,7 @@ impl Default for VenturiApp {
             timeline_audio: None,
             playback_speed: 1.0,
             selection_follows_playhead: true,
-            scrub_audio: true,
+            scrub_audio: false,
             resume_after_scrub: false,
             arrow_hold: None,
             reverse_shuttle: None,
@@ -1146,28 +1146,43 @@ impl VenturiApp {
         };
         let mut compounds: Vec<vv_core::MediaId> = Vec::new();
         let mut files: Vec<(u64, usize)> = Vec::new();
-        for (_, track) in
-            self.session.project.timelines[timeline_id].tracks_of_kind(TrackKind::Audio)
-        {
+        for track in &self.session.project.timelines[timeline_id].tracks {
+            let is_video = track.kind == TrackKind::Video;
             for clip in &track.clips {
+                if is_video && !clip.embedded_audio {
+                    continue;
+                }
                 let vv_core::ClipSource::Media(media_id) = &clip.source else {
                     continue;
                 };
                 let Some(item) = self.session.project.media_pool.get(*media_id) else {
                     continue;
                 };
-                let key = (item.content_hash, clip.audio_stream_index);
-                if !item.meta.has_audio
-                    || self.waveform_cache.contains_key(&key)
-                    || self.waveform_missing.contains(&key)
-                {
+                if !item.meta.has_audio {
                     continue;
                 }
                 if item.compound.is_some() {
-                    compounds.push(*media_id);
+                    let key = (item.content_hash, clip.audio_stream_index);
+                    if !self.waveform_cache.contains_key(&key)
+                        && !self.waveform_missing.contains(&key)
+                    {
+                        compounds.push(*media_id);
+                    }
                     continue;
                 }
-                files.push(key);
+                let streams = if is_video {
+                    0..item.meta.audio_stream_count()
+                } else {
+                    clip.audio_stream_index..clip.audio_stream_index + 1
+                };
+                for stream in streams {
+                    let key = (item.content_hash, stream);
+                    if !self.waveform_cache.contains_key(&key)
+                        && !self.waveform_missing.contains(&key)
+                    {
+                        files.push(key);
+                    }
+                }
             }
         }
         for key in files {
@@ -2936,7 +2951,7 @@ impl VenturiApp {
             self.stop_browsing();
         }
 
-        if self.timeline_state.scrubbing && self.browsing.is_none() {
+        if (self.timeline_state.scrubbing || user_scrubbed_playhead) && self.browsing.is_none() {
             self.hold_playback_while_scrubbing(true);
         }
         if self.browsing.is_none() {
@@ -3076,6 +3091,7 @@ impl VenturiApp {
             if self.browsing.is_some() {
                 self.seek_browse(frame);
             } else {
+                self.hold_playback_while_scrubbing(true);
                 self.timeline_state.playhead = frame;
                 self.ensure_active_clip_matches_playhead(true);
                 self.sync_selection_to_playhead();

@@ -446,15 +446,16 @@ pub fn insert_clips<K: PartialEq>(
     history.do_command(project, Box::new(CompositeCommand::new(label, commands)));
 }
 
-/// How many audio clips `insert_media` creates: without audio tracks the
-/// audio of a video is dropped, but an audio-only insertion creates them.
+/// How many audio track clips `insert_media` creates: videos with audio keep
+/// it embedded inside the video clip, so only audio-only insertions create
+/// separate audio track clips.
 pub fn inserted_audio_streams(
     meta: &MediaMeta,
     insert: MediaInsert,
-    has_audio_tracks: bool,
+    _has_audio_tracks: bool,
 ) -> usize {
     let takes_video = insert.video && meta.has_video;
-    if !(insert.audio && meta.has_audio) || !(has_audio_tracks || !takes_video) {
+    if takes_video || !(insert.audio && meta.has_audio) {
         0
     } else {
         meta.audio_stream_count()
@@ -559,7 +560,9 @@ pub fn insert_media(
     };
     let mut new_clips: Vec<(usize, Clip, Option<u64>)> = Vec::new();
     if let (Some(id), Some(video_track)) = (video_id, tracks.video) {
-        new_clips.push((video_track, new_clip(id), Some(0)));
+        let mut video_clip = new_clip(id);
+        video_clip.embedded_audio = insert.audio && meta.has_audio;
+        new_clips.push((video_track, video_clip, Some(0)));
     }
     for (stream_index, (&track_index, &clip_id)) in
         audio_track_indices.iter().zip(&audio_clip_ids).enumerate()

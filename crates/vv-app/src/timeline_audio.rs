@@ -797,8 +797,8 @@ fn clip_audio_failures<'a>(
     };
     let playing = || {
         timeline
-            .audible_tracks()
-            .flat_map(|(_, t)| &t.clips)
+            .audible_clips()
+            .map(|(_, clip)| clip)
             .filter(|clip| !clip.disabled)
     };
     if !decode.is_empty() {

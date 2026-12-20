@@ -2296,6 +2296,10 @@ pub struct Clip {
     /// `vv_media::audio_streams`).
     #[serde(default)]
     pub audio_stream_index: usize,
+    /// Video clip with audio embedded directly inside it instead of a separate
+    /// audio track clip.
+    #[serde(default)]
+    pub embedded_audio: bool,
     /// Timeline frames per source frame: `Rational::conform_rate` divided
     /// by `speed`. Private, like `speed`, so the two cannot drift apart:
     /// written only through `conform`.
@@ -2373,6 +2377,7 @@ impl Clip {
             effects: EffectStack::default(),
             linked_group: None,
             audio_stream_index: 0,
+            embedded_audio: false,
             rate,
             speed: Rational::one(),
             pitch_correction: pitch_correction_default(),
@@ -3631,6 +3636,9 @@ impl Timeline {
     pub fn has_audio_clips(&self) -> bool {
         self.tracks_of_kind(TrackKind::Audio)
             .any(|(_, t)| !t.clips.is_empty())
+            || self
+                .tracks_of_kind(TrackKind::Video)
+                .any(|(_, t)| t.clips.iter().any(|c| c.embedded_audio))
     }
 
     /// Whether an enabled VST3 effect sits on one of its own strips.
@@ -3682,6 +3690,27 @@ impl Timeline {
         let any_solo = self.tracks_of_kind(TrackKind::Audio).any(|(_, t)| t.solo);
         self.tracks_of_kind(TrackKind::Audio)
             .filter(move |(_, t)| !t.muted && (!any_solo || t.solo))
+    }
+
+    /// `(track_index, clip)` pairs ending up in the audio mix: clips on audible
+    /// audio tracks, plus video clips with embedded audio on unmuted video tracks
+    /// when no audio track is soloed.
+    pub fn audible_clips(&self) -> impl Iterator<Item = (usize, &Clip)> {
+        let any_solo = self.tracks_of_kind(TrackKind::Audio).any(|(_, t)| t.solo);
+        self.tracks
+            .iter()
+            .enumerate()
+            .filter(move |(_, t)| match t.kind {
+                TrackKind::Audio => !t.muted && (!any_solo || t.solo),
+                TrackKind::Video => !t.muted && !any_solo,
+            })
+            .flat_map(|(i, t)| {
+                let is_video = t.kind == TrackKind::Video;
+                t.clips
+                    .iter()
+                    .filter(move |c| !is_video || c.embedded_audio)
+                    .map(move |c| (i, c))
+            })
     }
 
     pub fn is_locked(&self, track_index: usize) -> bool {

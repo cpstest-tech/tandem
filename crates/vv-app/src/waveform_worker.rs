@@ -74,6 +74,25 @@ fn generate(job: &Job) -> Vec<(u64, usize)> {
                 .filter(|(_, w)| w.is_some())
                 .map(|(&i, _)| (job.content_hash, i)),
         ),
+        Err(e) if missing.len() > 1 => {
+            eprintln!(
+                "[waveform_worker] multi-stream failed for {} ({e}); retrying per stream",
+                job.path.display()
+            );
+            for &i in &missing {
+                match vv_media::generate_waveforms(&job.path, job.content_hash, &[i], job.num_peaks)
+                {
+                    Ok(waveforms) if waveforms.first().is_some_and(Option::is_some) => {
+                        ready.push((job.content_hash, i));
+                    }
+                    Ok(_) => {}
+                    Err(se) => eprintln!(
+                        "[waveform_worker] stream {i} failed for {}: {se}",
+                        job.path.display()
+                    ),
+                }
+            }
+        }
         Err(e) => eprintln!(
             "[waveform_worker] generation failed for {}: {e}",
             job.path.display()

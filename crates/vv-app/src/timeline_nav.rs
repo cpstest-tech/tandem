@@ -111,8 +111,9 @@ impl VenturiApp {
         let mut tracks = Vec::new();
         if include_video_track {
             tracks.push(Track::new_main());
+        } else {
+            tracks.push(Track::new(TrackKind::Audio));
         }
-        tracks.push(Track::new(TrackKind::Audio));
         let timeline = vv_core::Timeline {
             name: "Timeline 1".into(),
             fps,
@@ -144,7 +145,7 @@ impl VenturiApp {
             name,
             fps,
             resolution,
-            tracks: vec![Track::new_main(), Track::new(TrackKind::Audio)],
+            tracks: vec![Track::new_main()],
             markers: Vec::new(),
             master: Default::default(),
         })

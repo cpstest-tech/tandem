@@ -3107,12 +3107,21 @@ pub fn show_timeline(
                     }
 
                     // Waveform: maximum of the bins per column, shape independent of the zoom.
-                    if track_kinds[visual.track_index] == TrackKind::Audio
+                    let is_audio_track = track_kinds[visual.track_index] == TrackKind::Audio;
+                    let shows_embedded_wave =
+                        !is_audio_track && visual.clip.embedded_audio;
+                    if (is_audio_track || shows_embedded_wave)
                         && visual.clip.freeze.is_none()
                         && let ClipSource::Media(media_id) = &visual.clip.source
                         && let Some(item) = project.media_pool.get(*media_id)
-                        && let Some(wf) =
-                            waveform_cache.get(&(item.content_hash, visual.clip.audio_stream_index))
+                        && let Some(wf) = waveform_cache
+                            .get(&(item.content_hash, visual.clip.audio_stream_index))
+                            .or_else(|| {
+                                shows_embedded_wave.then(|| {
+                                    (0..item.meta.audio_stream_count())
+                                        .find_map(|s| waveform_cache.get(&(item.content_hash, s)))
+                                })?
+                            })
                     {
                         // During a trim the drawn clip covers another
                         // band of the source: without remapping it the
@@ -3122,10 +3131,27 @@ pub fn show_timeline(
                         } else {
                             (visual.clip.timeline_start, visual.clip.timeline_end())
                         };
+                        let wave_rect = if is_audio_track {
+                            clip_rect
+                        } else {
+                            let strip_h = (clip_rect.height() * 0.45)
+                                .max(12.0)
+                                .min(clip_rect.height());
+                            let rect = egui::Rect::from_min_max(
+                                egui::pos2(clip_rect.left(), clip_rect.bottom() - strip_h),
+                                clip_rect.right_bottom(),
+                            );
+                            painter.rect_filled(
+                                rect,
+                                0.0,
+                                egui::Color32::from_rgba_unmultiplied(12, 22, 28, 185),
+                            );
+                            rect
+                        };
                         let fps = timeline_fps.as_f64();
                         draw_clip_waveform(
                             &painter,
-                            clip_rect,
+                            wave_rect,
                             &wf.peaks,
                             visual.clip.media_secs_at(wave_start, fps),
                             visual.clip.media_secs_at(wave_end, fps),

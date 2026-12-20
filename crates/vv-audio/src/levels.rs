@@ -151,45 +151,46 @@ fn input_clips_at(
 ) -> Vec<InputClip> {
     let fps = timeline.fps.as_f64().max(1e-9);
     let mut clips = Vec::new();
-    for (track_index, track) in timeline.audible_tracks() {
-        for clip in track.clips.iter().filter(|c| !c.disabled && !c.is_silent()) {
-            let ClipSource::Media(media_id) = &clip.source else {
-                continue;
-            };
-            let Some(item) = project.media_pool.get(*media_id) else {
-                continue;
-            };
-            let span = ClipSpan::new(clip, fps, sample_rate);
-            let nested = item.compound.and_then(|id| project.timelines.get(id));
-            let source = match nested {
-                Some(nested) => timeline_key(project, nested, sample_rate, depth + 1, available),
-                None => stable_hash((item.content_hash, clip.audio_stream_index)),
-            };
-            let mut body = stable_hash((
-                (span.len, span.source_offset, span.step.to_bits()),
-                (span.fade_in, span.fade_out, clip.pitch_correction),
-                format!("{:?}", clip.effects.gain_db),
-                item.meta.fps.as_f64().to_bits(),
-                source,
-            ));
-            // Only when set: the keys of every other clip stay the ones on disk.
-            if clip.reversed {
-                body = stable_hash((body, "reversed"));
-            }
-            if let Some(voice) = clip.voice {
-                body = stable_hash((body, voice));
-            }
-            clips.push(InputClip {
-                track: track_index,
-                id: clip.id,
-                start: span.start,
-                len: span.len,
-                body,
-                compound: nested.is_some(),
-                plugin: nested
-                    .is_some_and(|n| holds_available_plugin(project, n, depth + 1, available)),
-            });
+    for (track_index, clip) in timeline
+        .audible_clips()
+        .filter(|(_, c)| !c.disabled && !c.is_silent())
+    {
+        let ClipSource::Media(media_id) = &clip.source else {
+            continue;
+        };
+        let Some(item) = project.media_pool.get(*media_id) else {
+            continue;
+        };
+        let span = ClipSpan::new(clip, fps, sample_rate);
+        let nested = item.compound.and_then(|id| project.timelines.get(id));
+        let source = match nested {
+            Some(nested) => timeline_key(project, nested, sample_rate, depth + 1, available),
+            None => stable_hash((item.content_hash, clip.audio_stream_index)),
+        };
+        let mut body = stable_hash((
+            (span.len, span.source_offset, span.step.to_bits()),
+            (span.fade_in, span.fade_out, clip.pitch_correction),
+            format!("{:?}", clip.effects.gain_db),
+            item.meta.fps.as_f64().to_bits(),
+            source,
+        ));
+        // Only when set: the keys of every other clip stay the ones on disk.
+        if clip.reversed {
+            body = stable_hash((body, "reversed"));
         }
+        if let Some(voice) = clip.voice {
+            body = stable_hash((body, voice));
+        }
+        clips.push(InputClip {
+            track: track_index,
+            id: clip.id,
+            start: span.start,
+            len: span.len,
+            body,
+            compound: nested.is_some(),
+            plugin: nested
+                .is_some_and(|n| holds_available_plugin(project, n, depth + 1, available)),
+        });
     }
     clips
 }

@@ -6,6 +6,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::edit::{self, ClipRef};
+use crate::command::SetClipEmbeddedAudio;
 use crate::{
     Clip, ClipId, ClipSource, Command, CommandLabel, CompositeCommand, EffectStack, FrameIdx,
     History, InsertClip, LinkClips, LinkGroupId, MoveClips, Project, TimelineId, TrackKind,
@@ -337,6 +338,7 @@ pub fn extract_audio(
             continue;
         }
         let original = clip.clone();
+        let was_embedded = original.embedded_audio;
         let (start, end) = (original.timeline_start, original.timeline_end());
         let mut used: HashSet<usize> = HashSet::new();
         for stream in 0..meta.audio_stream_count() {
@@ -359,6 +361,7 @@ pub fn extract_audio(
             let mut audio = original.clone();
             audio.id = project.alloc_clip_id();
             audio.audio_stream_index = stream;
+            audio.embedded_audio = false;
             audio.linked_group = None;
             audio.effects = EffectStack::default();
             audio.fade_in = 0;
@@ -373,6 +376,17 @@ pub fn extract_audio(
                     track_index: target,
                     clip: audio,
                 }),
+            );
+        }
+        if was_embedded {
+            history.do_command(
+                project,
+                Box::new(SetClipEmbeddedAudio::new(
+                    timeline_id,
+                    track_index,
+                    clip_id,
+                    false,
+                )),
             );
         }
     }

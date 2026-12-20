@@ -1806,6 +1806,57 @@ impl Command for UnlinkClip {
     }
 }
 
+/// Toggles whether a video clip carries embedded audio inside itself.
+#[derive(Debug)]
+pub struct SetClipEmbeddedAudio {
+    pub timeline: TimelineId,
+    pub track_index: usize,
+    pub clip_id: ClipId,
+    pub embedded_audio: bool,
+    previous: Option<bool>,
+}
+
+impl SetClipEmbeddedAudio {
+    pub fn new(
+        timeline: TimelineId,
+        track_index: usize,
+        clip_id: ClipId,
+        embedded_audio: bool,
+    ) -> Self {
+        Self {
+            timeline,
+            track_index,
+            clip_id,
+            embedded_audio,
+            previous: None,
+        }
+    }
+}
+
+impl Command for SetClipEmbeddedAudio {
+    fn label(&self) -> CommandLabel {
+        CommandLabel::UnlinkClips
+    }
+
+    fn apply(&mut self, project: &mut Project) {
+        if let Some(clip) = project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
+        {
+            self.previous = Some(clip.embedded_audio);
+            clip.embedded_audio = self.embedded_audio;
+        }
+    }
+
+    fn undo(&self, project: &mut Project) {
+        let Some(prev) = self.previous else {
+            return;
+        };
+        if let Some(clip) = project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
+        {
+            clip.embedded_audio = prev;
+        }
+    }
+}
+
 /// Links the clips into a new group, overwriting the previous ones.
 /// No-op with fewer than 2 clips.
 #[derive(Debug)]

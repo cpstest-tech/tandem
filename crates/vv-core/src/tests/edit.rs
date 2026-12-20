@@ -356,16 +356,12 @@ fn insert_media_creates_an_audio_track_per_stream_and_links_everything() {
     )
     .unwrap();
 
-    assert_eq!(project.timelines[tl].tracks.len(), 3);
-    assert_eq!(clips.len(), 3);
+    assert_eq!(project.timelines[tl].tracks.len(), 2);
+    assert_eq!(clips.len(), 1);
     let timeline = &project.timelines[tl];
     let (video_track, video_id) = clips[0];
-    assert_eq!(timeline.linked_members(video_track, video_id).len(), 2);
-    let streams: Vec<usize> = clips[1..]
-        .iter()
-        .map(|&(t, id)| timeline.clip(t, id).unwrap().audio_stream_index)
-        .collect();
-    assert_eq!(streams, vec![0, 1]);
+    assert!(timeline.clip(video_track, video_id).unwrap().embedded_audio);
+    assert!(timeline.tracks[1].clips.is_empty());
 }
 
 #[test]
@@ -388,9 +384,9 @@ fn insert_media_puts_overlapping_audio_on_a_new_track() {
     insert_media(&mut project, &mut history, tl, insert, 0, tracks).unwrap();
     let second = insert_media(&mut project, &mut history, tl, insert, 10, tracks).unwrap();
 
-    assert_eq!(project.timelines[tl].tracks.len(), 3);
-    assert_eq!(second[1].0, 2);
-    assert_eq!(spans(&project, tl, 1).len(), 1);
+    assert_eq!(project.timelines[tl].tracks.len(), 2);
+    assert_eq!(second.len(), 1);
+    assert!(project.timelines[tl].tracks[1].clips.is_empty());
 }
 
 #[test]
@@ -528,10 +524,9 @@ fn media_ranges_follow_the_material_after_earlier_cuts() {
         &RangeDelete::Ripple,
     );
 
-    assert_eq!(removed, [(0, 20, 30), (1, 20, 30)]);
+    assert_eq!(removed, [(0, 20, 30)]);
     let expected = vec![(0, 10, 0), (10, 20, 20), (20, 80, 40)];
     assert_eq!(spans(&project, tl, 0), expected);
-    assert_eq!(spans(&project, tl, 1), expected);
 }
 
 #[test]
@@ -596,7 +591,7 @@ fn lifting_media_ranges_on_several_tracks_is_one_undo_step() {
         &[(10, 20)],
         &RangeDelete::Lift { tracks: None },
     );
-    assert_eq!(spans(&project, tl, 1), [(0, 10, 0), (20, 100, 20)]);
+    assert_eq!(spans(&project, tl, 0), [(0, 10, 0), (20, 100, 20)]);
     assert_eq!(history.position(), position + 1);
     history.undo(&mut project);
 
@@ -819,9 +814,9 @@ fn an_insert_edit_splits_at_the_point_and_pushes_the_rest() {
         tracks,
     )
     .unwrap();
-    assert_eq!(clips.len(), 2);
+    assert_eq!(clips.len(), 1);
     assert_eq!(starts(&project, tl, 0), vec![(0, 50), (50, 30), (80, 50)]);
-    assert_eq!(starts(&project, tl, 1), vec![(0, 50), (50, 30), (80, 50)]);
+    assert_eq!(starts(&project, tl, 1), vec![(0, 50), (80, 50)]);
     history.undo(&mut project);
     assert_eq!(starts(&project, tl, 0), vec![(0, 100)], "one undo step");
 }
@@ -844,7 +839,7 @@ fn an_overwrite_edit_replaces_what_is_under_it() {
     )
     .unwrap();
     assert_eq!(starts(&project, tl, 0), vec![(0, 30), (30, 20), (50, 50)]);
-    assert_eq!(starts(&project, tl, 1), vec![(0, 30), (30, 20), (50, 50)]);
+    assert_eq!(starts(&project, tl, 1), vec![(0, 100)]);
     assert_eq!(project.timelines[tl].tracks.len(), 2, "no new audio track");
 }
 

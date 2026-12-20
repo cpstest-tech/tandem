@@ -3,16 +3,12 @@
 use super::*;
 
 impl VenturiApp {
-    /// Pauses while the playhead is held and resumes on release.
+    /// Pauses playback when the user scrubs or clicks the playhead.
     pub(crate) fn hold_playback_while_scrubbing(&mut self, held: bool) {
-        if held {
-            if self.is_timeline_playing() {
-                self.toggle_playback();
-                self.resume_after_scrub = true;
-            }
-        } else if std::mem::take(&mut self.resume_after_scrub) && !self.is_timeline_playing() {
+        if held && self.is_timeline_playing() {
             self.toggle_playback();
         }
+        self.resume_after_scrub = false;
     }
 
     pub(crate) fn is_timeline_playing(&self) -> bool {
