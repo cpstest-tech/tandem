@@ -14,9 +14,9 @@ case "$(uname -s)" in
     *) echo "build-windows.sh must run in Git Bash on Windows" >&2; exit 1 ;;
 esac
 
-# Same major version as ffmpeg-sys-next; the 9.0 branch only gets fixes.
-FFMPEG_ZIP="ffmpeg-n9.0-latest-win64-gpl-shared-9.0"
-FFMPEG_URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$FFMPEG_ZIP.zip"
+# Same major version as ffmpeg-sys-next; the 9.1 branch only gets fixes.
+FFMPEG_ZIP="ffmpeg-n9.1-latest-win64-gpl-shared-9.1"
+FFMPEG_URL="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/$FFMPEG_ZIP.zip"
 
 mkdir -p "${CARGO_TARGET_DIR:-target}"
 TARGET_DIR="$(cd "${CARGO_TARGET_DIR:-target}" && pwd)"
