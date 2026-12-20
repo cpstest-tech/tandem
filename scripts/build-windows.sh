@@ -28,7 +28,13 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 if [ ! -f "$FFMPEG_DIR/lib/avcodec.lib" ]; then
     rm -rf "$FFMPEG_DIR" "$TARGET_DIR/$FFMPEG_ZIP"
     curl -fsSL -o "$TARGET_DIR/ffmpeg.zip" "$FFMPEG_URL"
-    unzip -q -o "$TARGET_DIR/ffmpeg.zip" -d "$TARGET_DIR"
+    if command -v unzip >/dev/null; then
+        unzip -q -o "$TARGET_DIR/ffmpeg.zip" -d "$TARGET_DIR"
+    elif command -v 7z >/dev/null; then
+        7z x -y -o"$(cygpath -w "$TARGET_DIR")" "$(cygpath -w "$TARGET_DIR/ffmpeg.zip")" >/dev/null
+    else
+        powershell.exe -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$TARGET_DIR/ffmpeg.zip")' -DestinationPath '$(cygpath -w "$TARGET_DIR")'"
+    fi
     mv "$TARGET_DIR/$FFMPEG_ZIP" "$FFMPEG_DIR"
     rm "$TARGET_DIR/ffmpeg.zip"
 fi
