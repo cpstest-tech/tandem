@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Spin",
+    "it": "Rotazione"
+  },
+  "category": "motion",
+  "params": [
+    {
+      "id": "turns",
+      "name": {
+        "en": "Turns",
+        "it": "Giri"
+      },
+      "min": 0.1,
+      "max": 2,
+      "default": 0.5
+    }
+  ],
+  "default_secs": 0.5
+}

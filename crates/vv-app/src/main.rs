@@ -54,6 +54,7 @@ mod library;
 mod library_copy;
 mod library_ribbon;
 mod library_ui;
+mod lyrics_ui;
 mod mask_overlay;
 mod mask_panel;
 mod matte_worker;
@@ -64,6 +65,8 @@ mod media_pool_ui;
 mod menu_list;
 mod mix_buffers;
 mod mixer_panel;
+mod motion_ui;
+mod music_fx;
 mod new_timeline_dialog;
 mod paste_attributes;
 mod paste_image;
@@ -653,6 +656,8 @@ struct VenturiApp {
     beat: beat_sync::State,
     adjust: adjust_tab::AdjustState,
     stabilize: stabilize_ui::State,
+    motion: motion_ui::State,
+    music_fx: music_fx::State,
     audio_sync: audio_sync::State,
     tracking: tracking_ui::State,
     palette: command_palette::State,
@@ -819,6 +824,8 @@ impl Default for VenturiApp {
             beat: beat_sync::State::default(),
             adjust: Default::default(),
             stabilize: Default::default(),
+            motion: Default::default(),
+            music_fx: Default::default(),
             audio_sync: Default::default(),
             tracking: Default::default(),
             palette: Default::default(),
@@ -1728,7 +1735,7 @@ impl VenturiApp {
                         screen.center(),
                         egui::Align2::CENTER_CENTER,
                         t!("viewer.media_offline"),
-                        egui::FontId::proportional(24.0),
+                        egui::FontId::proportional(crate::theme::FONT_DISPLAY),
                         theme::ERROR,
                     );
                 }
@@ -2520,7 +2527,7 @@ fn fix_iso_key(raw_input: &mut egui::RawInput, iso_key_down: &mut bool) {
 fn paint_keyframes_badge(painter: &egui::Painter, frame: egui::Rect) {
     let galley = painter.layout_no_wrap(
         t!("viewer.keyframes_badge").into_owned(),
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(crate::theme::FONT_SMALL),
         egui::Color32::WHITE,
     );
     let badge = egui::Rect::from_min_size(
@@ -3507,13 +3514,17 @@ impl VenturiApp {
                 ui.centered_and_justified(|ui| {
                     ui.colored_label(
                         theme::ERROR,
-                        egui::RichText::new(t!("viewer.media_offline")).size(24.0),
+                        egui::RichText::new(t!("viewer.media_offline")).size(theme::FONT_DISPLAY),
                     );
                 });
             }
             None => {
                 if let Some(err) = &self.preview_error {
-                    ui.colored_label(egui::Color32::RED, t!("viewer.player_error", error = err));
+                    crate::ui_kit::status(
+                        ui,
+                        crate::ui_kit::Tone::Error,
+                        t!("viewer.player_error", error = err),
+                    );
                 } else if self.browsing_audio_only() {
                     let (rect, _) =
                         ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
@@ -3890,7 +3901,14 @@ fn run_mcp_server(project: Option<PathBuf>) -> ! {
             std::process::exit(1);
         }
     };
-    seed_installed_from_settings(settings::Settings::default_path().as_deref());
+    let settings_path = settings::Settings::default_path();
+    seed_installed_from_settings(settings_path.as_deref());
+    subtitles::set_models_dir(
+        settings_path
+            .as_deref()
+            .map(settings::Settings::load)
+            .and_then(|s| s.models_dir),
+    );
     let mut session = vv_session::Session::default();
     if let Some(path) = project
         && let Err(e) = session.open(&path)

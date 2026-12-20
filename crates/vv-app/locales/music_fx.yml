@@ -1,0 +1,41 @@
+_version: 2
+
+music_fx.title:
+  en: "Animate with the music"
+  it: "Anima con la musica"
+music_fx.hint:
+  en: "Select the music clip and the clips to animate: the loudness of a band becomes keyframes."
+  it: "Seleziona la clip musicale e le clip da animare: il volume di una banda diventa keyframe."
+music_fx.history:
+  en: "Keyframes from the music"
+  it: "Keyframe dalla musica"
+music_fx.analyse:
+  en: "Analyse the music"
+  it: "Analizza la musica"
+music_fx.band:
+  en: "Band"
+  it: "Banda"
+music_fx.band_all:
+  en: "All"
+  it: "Tutto"
+music_fx.band_bass:
+  en: "Bass"
+  it: "Bassi"
+music_fx.band_mid:
+  en: "Mid"
+  it: "Medi"
+music_fx.band_high:
+  en: "High"
+  it: "Alti"
+music_fx.drives:
+  en: "Drives"
+  it: "Controlla"
+music_fx.apply:
+  en: "Create keyframes (%{count} clips)"
+  it: "Crea keyframe (%{count} clip)"
+music_fx.select_clips:
+  en: "Also select the video clips to animate."
+  it: "Seleziona anche le clip video da animare."
+music_fx.no_overlap:
+  en: "The selected clips do not overlap the music."
+  it: "Le clip selezionate non si sovrappongono alla musica."

@@ -1,0 +1,40 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Glow",
+    "it": "Bagliore"
+  },
+  "category": "style",
+  "params": [
+    {
+      "id": "intensity",
+      "name": {
+        "en": "Intensity",
+        "it": "Intensità"
+      },
+      "min": 0,
+      "max": 3,
+      "default": 1
+    },
+    {
+      "id": "threshold",
+      "name": {
+        "en": "Threshold",
+        "it": "Soglia"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.6
+    },
+    {
+      "id": "radius",
+      "name": {
+        "en": "Radius",
+        "it": "Raggio"
+      },
+      "min": 0,
+      "max": 0.08,
+      "default": 0.02
+    }
+  ]
+}

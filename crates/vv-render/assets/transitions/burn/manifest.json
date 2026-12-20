@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Burn",
+    "it": "Bruciatura"
+  },
+  "category": "style",
+  "params": [
+    {
+      "id": "edge",
+      "name": {
+        "en": "Edge",
+        "it": "Bordo"
+      },
+      "min": 0,
+      "max": 0.3,
+      "default": 0.08
+    }
+  ],
+  "default_secs": 0.6
+}

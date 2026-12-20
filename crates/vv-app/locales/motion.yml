@@ -1,0 +1,125 @@
+_version: 2
+
+motion.title:
+  en: "Motion"
+  it: "Movimento"
+motion.history:
+  en: "Clip motion"
+  it: "Movimento della clip"
+motion.wiggle:
+  en: "Wiggle (camera shake)"
+  it: "Wiggle (camera mossa)"
+motion.preset_handheld:
+  en: "Handheld"
+  it: "A mano"
+motion.preset_shake:
+  en: "Shake"
+  it: "Tremolio"
+motion.preset_earthquake:
+  en: "Earthquake"
+  it: "Terremoto"
+motion.preset_drift:
+  en: "Drift"
+  it: "Deriva"
+motion.position:
+  en: "Position (px)"
+  it: "Posizione (px)"
+motion.rotation:
+  en: "Rotation (°)"
+  it: "Rotazione (°)"
+motion.zoom:
+  en: "Zoom (%)"
+  it: "Zoom (%)"
+motion.frequency:
+  en: "Frequency (Hz)"
+  it: "Frequenza (Hz)"
+motion.amount:
+  en: "Amount (%)"
+  it: "Intensità (%)"
+motion.cover:
+  en: "Hide the edges"
+  it: "Nascondi i bordi"
+motion.cover_hint:
+  en: "Zooms in just enough that the moving frame never shows the background."
+  it: "Ingrandisce quanto basta perché il quadro in movimento non mostri mai lo sfondo."
+motion.new_seed:
+  en: "New pattern"
+  it: "Nuovo andamento"
+motion.blur:
+  en: "Motion blur"
+  it: "Motion blur"
+motion.blur_hint:
+  en: "Blurs the clip along its own movement: keyframes, wiggle, animations. On an adjustment clip it blurs the camera move of everything below."
+  it: "Sfoca la clip lungo il suo movimento: keyframe, wiggle, animazioni. Su una clip di regolazione sfoca il movimento di camera di tutto ciò che sta sotto."
+motion.shutter:
+  en: "Shutter (%)"
+  it: "Otturatore (%)"
+motion.samples:
+  en: "Quality"
+  it: "Qualità"
+motion.echo:
+  en: "Echo"
+  it: "Eco"
+motion.echo_count:
+  en: "Copies"
+  it: "Copie"
+motion.echo_delay:
+  en: "Delay (frames)"
+  it: "Ritardo (fotogrammi)"
+motion.echo_decay:
+  en: "Decay (%)"
+  it: "Decadimento (%)"
+motion.posterize:
+  en: "Posterize time"
+  it: "Posterize time"
+motion.posterize_fps:
+  en: "Frame rate"
+  it: "Frame rate"
+motion.beat_title:
+  en: "On the beat"
+  it: "Sul beat"
+motion.beat_none:
+  en: "No beat markers on this timeline yet."
+  it: "Nessun marker dei beat su questa timeline."
+motion.beat_open:
+  en: "Detect beats…"
+  it: "Rileva i beat…"
+motion.strength:
+  en: "Strength"
+  it: "Forza"
+motion.decay:
+  en: "Decay (frames)"
+  it: "Rilascio (fotogrammi)"
+motion.with_blur:
+  en: "Add motion blur"
+  it: "Aggiungi motion blur"
+motion.beat_apply:
+  en: "Key on the beats (%{count} clips)"
+  it: "Crea keyframe sui beat (%{count} clip)"
+motion.beat_no_hits:
+  en: "No beat marker falls inside the selected clips."
+  it: "Nessun marker dei beat cade dentro le clip selezionate."
+motion.target_zoom:
+  en: "Zoom punch"
+  it: "Zoom a colpo"
+motion.target_spin:
+  en: "Spin kick"
+  it: "Rotazione a colpo"
+motion.target_shake:
+  en: "Shake"
+  it: "Tremolio"
+motion.target_flash:
+  en: "Flash"
+  it: "Flash"
+motion.target_zoom_blur:
+  en: "Zoom blur"
+  it: "Zoom blur"
+motion.target_rgb_split:
+  en: "RGB split"
+  it: "Separazione RGB"
+motion.target_glow:
+  en: "Glow"
+  it: "Bagliore"
+motion.target_opacity:
+  en: "Fade"
+  it: "Dissolvenza"

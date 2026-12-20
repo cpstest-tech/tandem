@@ -2,6 +2,7 @@
 
 use std::ops::ControlFlow;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use vv_audio::mixer::{PROJECT_SAMPLE_RATE, timeline_frame_to_sample};
 use vv_core::{FrameIdx, Project, Rational, TimelineId};
@@ -18,7 +19,7 @@ pub struct Level {
     pub peak_db: f32,
 }
 
-fn to_db(value: f32) -> f32 {
+pub(crate) fn to_db(value: f32) -> f32 {
     (20.0 * value.max(1e-9).log10()).max(FLOOR_DB)
 }
 
@@ -126,6 +127,59 @@ pub fn timeline_audio_levels(
         range,
         window,
     ))
+}
+
+/// Mono samples at `rate` of one audio stream from second `from` to `to`,
+/// handed to `on_samples` chunk by chunk.
+pub(crate) fn decode_mono(
+    path: &Path,
+    stream: usize,
+    rate: u32,
+    (from, to): (f64, f64),
+    cancel: &AtomicBool,
+    mut on_samples: impl FnMut(&[f32]),
+) -> Result<(), String> {
+    let first = (from.max(0.0) * f64::from(rate)).floor() as u64;
+    let end = (to * f64::from(rate)).ceil() as u64;
+    let mut mono = Vec::new();
+    let formats = vv_media::decode_audio_streams_from(
+        path,
+        &[stream],
+        rate,
+        first,
+        |_, channels, at, chunk| {
+            if cancel.load(Ordering::Relaxed) {
+                return ControlFlow::Break(());
+            }
+            let channels = usize::from(channels.max(1));
+            mono.clear();
+            let mut done = false;
+            for (i, frame) in chunk.chunks_exact(channels).enumerate() {
+                let position = at.saturating_add(i as u64);
+                if position >= end {
+                    done = true;
+                    break;
+                }
+                if position >= first {
+                    mono.push(frame.iter().sum::<f32>() / channels as f32);
+                }
+            }
+            on_samples(&mono);
+            if done {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
+    }
+    if formats.first().copied().flatten().is_none() {
+        return Err(format!("the media has no audio stream {stream}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

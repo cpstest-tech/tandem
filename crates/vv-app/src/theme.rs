@@ -83,10 +83,13 @@ pub(crate) const RADIUS_PANEL: f32 = 12.0;
 pub(crate) const RADIUS_MODAL: f32 = 16.0;
 
 // Type sizes (px) and control heights.
+pub(crate) const FONT_TINY: f32 = 10.0;
 pub(crate) const FONT_SMALL: f32 = 11.0;
 pub(crate) const FONT_BODY: f32 = 12.0;
 pub(crate) const FONT_SECTION: f32 = 13.0;
 pub(crate) const FONT_MODAL_TITLE: f32 = 15.0;
+pub(crate) const FONT_LARGE: f32 = 16.0;
+pub(crate) const FONT_DISPLAY: f32 = 20.0;
 pub(crate) const FONT_PAGE_TITLE: f32 = 22.0;
 
 pub(crate) const TOP_BAR_HEIGHT: f32 = 48.0;

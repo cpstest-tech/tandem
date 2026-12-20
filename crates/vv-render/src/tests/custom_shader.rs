@@ -51,16 +51,14 @@ fn every_builtin_shader_compiles_and_runs() {
     let a = compositor.render_layers_to_owned_texture_transparent(&[solid(RED)], output);
     let b = compositor.render_layers_to_owned_texture_transparent(&[solid(BLUE)], output);
     let lib = assets::library();
-    for kind in AssetKind::ALL {
-        for asset in lib.of_kind(kind) {
-            let params = asset.shader_params(&asset.default_params());
-            let custom = CustomPass {
-                curves: asset.curve_values(0.5),
-                ..pass(&asset.id, &asset.shader, params, 0.5)
-            };
-            let result = compositor.render_custom_pass(&custom, &a, &b);
-            assert!(result.is_some(), "{} does not compile", asset.id);
-        }
+    for asset in lib.all() {
+        let params = asset.shader_params(&asset.default_params());
+        let custom = CustomPass {
+            curves: asset.curve_values(0.5),
+            ..pass(&asset.id, &asset.shader, params, 0.5)
+        };
+        let result = compositor.render_custom_pass(&custom, &a, &b);
+        assert!(result.is_some(), "{} does not compile", asset.id);
     }
 }
 

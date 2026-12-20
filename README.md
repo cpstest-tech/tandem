@@ -59,7 +59,16 @@ have AI make slop for you.
   Voiceover recorded straight onto the timeline.
 - **Keyframes done right.** Every parameter is keyframable: crop, zoom,
   rotation, position, speed, opacity, audio gain. A dedicated curve editor
-  with custom curves.
+  with custom curves. Library effect parameters are keyframable too.
+- **Music edits.** Zoom punches, shakes, flashes, zoom blur, RGB split or
+  glow keyed on every beat marker, or driven by the bass, mids or highs of
+  the song. Wiggle (handheld to earthquake), motion blur from the clip's
+  own movement (on an adjustment clip, of the whole camera move), echo
+  trails and posterize time. Whip pan, spin, zoom blur, glitch and burn
+  transitions.
+- **Lyrics.** Import an `.lrc` (line or word timing), align pasted lyrics to
+  the transcription of the song, or lay one line every few beats; the
+  subtitle templates animate them.
 - **Titles, solid colours, filters, transitions.** Applied straight from the
   timeline, no node graph to wire up.
 - **Color correction.** Shadows, midtones, highlights and offset wheels,

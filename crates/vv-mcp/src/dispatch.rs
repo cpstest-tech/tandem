@@ -102,6 +102,8 @@ pub fn dispatch(session: &mut Session, call: ToolCall) -> Dispatch {
         ToolCall::ImportOtio(args) => import_otio(session, args),
         ToolCall::RenderFrame(args) => media_tools::render_frame(session, args),
         ToolCall::GetAudioLevels(args) => media_tools::audio_levels(session, args),
+        ToolCall::Transcribe(args) => media_tools::transcribe(session, args),
+        ToolCall::AnalyzeReference(args) => media_tools::analyze_reference(session, args),
         call => Dispatch::Handled(run(session, call)),
     }
 }
@@ -256,7 +258,9 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         ToolCall::ImportMedia(_)
         | ToolCall::ImportOtio(_)
         | ToolCall::RenderFrame(_)
-        | ToolCall::GetAudioLevels(_) => Err(ToolError("deferred call run as immediate".into())),
+        | ToolCall::GetAudioLevels(_)
+        | ToolCall::Transcribe(_)
+        | ToolCall::AnalyzeReference(_) => Err(ToolError("deferred call run as immediate".into())),
     }
 }
 

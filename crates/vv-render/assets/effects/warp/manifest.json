@@ -1,0 +1,40 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Turbulent warp",
+    "it": "Distorsione turbolenta"
+  },
+  "category": "distort",
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0,
+      "max": 0.1,
+      "default": 0.02
+    },
+    {
+      "id": "scale",
+      "name": {
+        "en": "Scale",
+        "it": "Scala"
+      },
+      "min": 1,
+      "max": 30,
+      "default": 6
+    },
+    {
+      "id": "speed",
+      "name": {
+        "en": "Speed",
+        "it": "Velocità"
+      },
+      "min": 0,
+      "max": 5,
+      "default": 1
+    }
+  ]
+}

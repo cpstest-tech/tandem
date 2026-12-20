@@ -11,7 +11,9 @@ vv-audio = { path = "../vv-audio" }
 vv-core = { path = "../vv-core" }
 vv-media = { path = "../vv-media" }
 vv-plugin = { path = "../vv-plugin" }
+vv-reframe = { path = "../vv-reframe" }
 vv-render = { path = "../vv-render" }
+vv-transcribe = { path = "../vv-transcribe" }
 vv-vad = { path = "../vv-vad" }
 serde_json = "1.0.151"
 

@@ -28,6 +28,44 @@ impl Tone {
 
 pub(crate) type IconFn = fn(&egui::Painter, Rect, Color32);
 
+pub(crate) fn heading(ui: &mut Ui, text: impl Into<String>) -> Response {
+    ui.label(
+        RichText::new(text)
+            .size(theme::FONT_MODAL_TITLE)
+            .strong()
+            .color(theme::TEXT_PRIMARY),
+    )
+}
+
+pub(crate) fn section_title(text: impl Into<String>) -> RichText {
+    RichText::new(text)
+        .size(theme::FONT_SECTION)
+        .strong()
+        .color(theme::TEXT_PRIMARY)
+}
+
+pub(crate) fn hint(text: impl Into<String>) -> RichText {
+    RichText::new(text)
+        .size(theme::FONT_SMALL)
+        .color(theme::TEXT_SECONDARY)
+}
+
+pub(crate) fn status(ui: &mut Ui, tone: Tone, text: impl Into<String>) -> Response {
+    let (_, fg) = tone.colors();
+    ui.colored_label(fg, RichText::new(text).size(theme::FONT_BODY))
+}
+
+pub(crate) fn primary_button_widget(text: impl Into<String>) -> egui::Button<'static> {
+    egui::Button::new(
+        RichText::new(text)
+            .size(theme::FONT_BODY)
+            .color(theme::ON_ACCENT),
+    )
+    .fill(theme::ACCENT)
+    .corner_radius(theme::RADIUS_CONTROL)
+    .min_size(vec2(0.0, theme::CONTROL_HEIGHT))
+}
+
 pub(crate) fn primary_button(ui: &mut Ui, text: impl Into<String>, enabled: bool) -> Response {
     primary_button_inner(
         ui,

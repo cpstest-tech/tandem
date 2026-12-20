@@ -101,6 +101,7 @@ fn section_label(section: Section) -> std::borrow::Cow<'static, str> {
         Section::Generate => t!("subtitles.section_generate"),
         Section::Templates => t!("subtitles.section_templates"),
         Section::Edit => t!("subtitles.section_edit"),
+        Section::Lyrics => t!("lyrics.section"),
     }
 }
 
@@ -173,13 +174,7 @@ pub(crate) fn template_name(id: &str) -> std::borrow::Cow<'static, str> {
 }
 
 fn primary_button(ui: &mut egui::Ui, text: String, enabled: bool) -> egui::Response {
-    let button = egui::Button::new(
-        egui::RichText::new(text)
-            .color(theme::ON_ACCENT)
-            .size(theme::FONT_BODY),
-    )
-    .fill(theme::ACCENT_FILL)
-    .min_size(egui::vec2(0.0, theme::FIELD_HEIGHT));
+    let button = crate::ui_kit::primary_button_widget(text).min_size(egui::vec2(0.0, theme::FIELD_HEIGHT));
     ui.add_enabled(enabled, button)
 }
 
@@ -189,7 +184,12 @@ impl VenturiApp {
         let side_rect = area.with_max_x(area.left() + SIDEBAR.min(area.width() * 0.4));
         let content_rect = area.with_min_x(side_rect.right() + theme::SPACE_2);
         let mut side_ui = ui.new_child(egui::UiBuilder::new().max_rect(side_rect));
-        for section in [Section::Generate, Section::Templates, Section::Edit] {
+        for section in [
+            Section::Generate,
+            Section::Templates,
+            Section::Edit,
+            Section::Lyrics,
+        ] {
             let selected = self.subtitles.section == section;
             let text = egui::RichText::new(section_label(section)).color(if selected {
                 theme::ACCENT
@@ -209,6 +209,7 @@ impl VenturiApp {
             Section::Generate => self.show_generate_section(&mut content),
             Section::Templates => self.show_templates_section(&mut content),
             Section::Edit => self.show_subtitle_lines(&mut content, None, true),
+            Section::Lyrics => self.show_lyrics_section(&mut content),
         }
         ui.allocate_rect(area, egui::Sense::hover());
     }
@@ -314,11 +315,7 @@ impl VenturiApp {
                     (TemplateCategory::WordByWord, t!("subtitles.category_word")),
                     (TemplateCategory::Line, t!("subtitles.category_line")),
                 ] {
-                    ui.label(
-                        egui::RichText::new(title)
-                            .size(theme::FONT_SECTION)
-                            .color(theme::TEXT_PRIMARY),
-                    );
+                    ui.label(crate::ui_kit::section_title(title));
                     ui.add_space(theme::SPACE_1);
                     ui.horizontal_wrapped(|ui| {
                         for template in TEMPLATES.iter().filter(|t| t.category == category) {
@@ -339,11 +336,9 @@ impl VenturiApp {
                     });
                     ui.add_space(theme::SPACE_2);
                 }
-                ui.label(
-                    egui::RichText::new(t!("subtitles.category_text_styles"))
-                        .size(theme::FONT_SECTION)
-                        .color(theme::TEXT_PRIMARY),
-                );
+                ui.label(crate::ui_kit::section_title(t!(
+                    "subtitles.category_text_styles"
+                )));
                 ui.add_space(theme::SPACE_1);
                 ui.horizontal_wrapped(|ui| {
                     let styles = self.text_style_choices(resolution);

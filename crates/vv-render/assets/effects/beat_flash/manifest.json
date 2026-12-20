@@ -1,0 +1,30 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Beat flash",
+    "it": "Flash sul beat"
+  },
+  "category": "style",
+  "params": [
+    {
+      "id": "intensity",
+      "name": {
+        "en": "Intensity",
+        "it": "Intensità"
+      },
+      "min": 0,
+      "max": 3,
+      "default": 1
+    },
+    {
+      "id": "whiten",
+      "name": {
+        "en": "Whiten",
+        "it": "Sbianca"
+      },
+      "min": 0,
+      "max": 1,
+      "default": 0.3
+    }
+  ]
+}

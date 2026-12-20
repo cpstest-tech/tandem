@@ -82,3 +82,13 @@ fn bad_curves_are_rejected() {
     );
     assert!(parse("transitions/t", &many, shader).is_err());
 }
+
+#[test]
+fn the_effects_the_app_keys_exist() {
+    let lib = AssetLibrary::load(None);
+    for id in vv_core::rhythm::ASSET_IDS {
+        assert!(lib.get(id).is_some(), "{id}");
+    }
+    assert!(lib.get("effects/motion_blur").is_some_and(|a| a.hidden));
+    assert!(lib.of_kind(AssetKind::Effect).all(|a| !a.hidden));
+}

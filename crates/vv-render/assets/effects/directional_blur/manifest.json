@@ -1,0 +1,30 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Directional blur",
+    "it": "Sfocatura direzionale"
+  },
+  "category": "motion",
+  "params": [
+    {
+      "id": "length",
+      "name": {
+        "en": "Length",
+        "it": "Lunghezza"
+      },
+      "min": 0,
+      "max": 0.3,
+      "default": 0.05
+    },
+    {
+      "id": "angle",
+      "name": {
+        "en": "Angle",
+        "it": "Angolo"
+      },
+      "min": 0,
+      "max": 360,
+      "default": 0
+    }
+  ]
+}

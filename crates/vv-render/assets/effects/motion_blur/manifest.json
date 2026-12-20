@@ -1,0 +1,19 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Motion blur",
+    "it": "Motion blur"
+  },
+  "category": "internal",
+  "hidden": true,
+  "params": [
+    { "id": "pivot_x", "name": { "en": "Pivot X" }, "min": -4, "max": 4, "default": 0.5 },
+    { "id": "pivot_y", "name": { "en": "Pivot Y" }, "min": -4, "max": 4, "default": 0.5 },
+    { "id": "move_x", "name": { "en": "Move X" }, "min": -4, "max": 4, "default": 0 },
+    { "id": "move_y", "name": { "en": "Move Y" }, "min": -4, "max": 4, "default": 0 },
+    { "id": "turn", "name": { "en": "Turn" }, "min": -6.3, "max": 6.3, "default": 0 },
+    { "id": "log_zoom", "name": { "en": "Zoom" }, "min": -3, "max": 3, "default": 0 },
+    { "id": "aspect", "name": { "en": "Aspect" }, "min": 0.1, "max": 10, "default": 1.7778 },
+    { "id": "samples", "name": { "en": "Samples" }, "min": 2, "max": 32, "default": 12 }
+  ]
+}

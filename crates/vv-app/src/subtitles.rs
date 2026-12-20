@@ -18,6 +18,7 @@ pub(crate) enum Section {
     Generate,
     Templates,
     Edit,
+    Lyrics,
 }
 
 pub(crate) struct TranscribeJob {
@@ -49,6 +50,7 @@ pub(crate) struct SubtitleState {
     pub scrolled_to: Option<u32>,
     /// The properties panel showed a subtitle clip last frame.
     pub panel_on_subtitle: bool,
+    pub lyrics: crate::lyrics_ui::LyricsState,
 }
 
 pub(crate) enum Message {
@@ -61,6 +63,7 @@ static MODELS_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(N
 /// The folder chosen in the settings for every downloaded model.
 pub(crate) fn set_models_dir(dir: Option<PathBuf>) {
     *MODELS_DIR.write().unwrap_or_else(|e| e.into_inner()) = dir;
+    vv_mcp::set_models_dir(models_dir());
 }
 
 pub(crate) fn models_dir() -> Option<PathBuf> {

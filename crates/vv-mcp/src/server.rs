@@ -23,11 +23,14 @@ with ripple keeps audio and video in sync. \
 Every result describing a timeline carries its `revision`; pass it back as `if_revision` \
 when editing, so an edit computed on a timeline that changed meanwhile (the user may be \
 editing it too) is refused instead of landing in the wrong place. \
-Tandem does not transcribe. To cut by words (repeated takes, a script), use a \
-speech-to-text tool installed once (Tandem's repository has one in container/whisper/), \
-transcribe only the media ranges the timeline uses (clips' source_in/source_out, about \
-2 s of margin each side), not whole files, keep the times as media frames and cut with \
-delete_ranges and media_id. Details in docs/MCP.md, section Transcribing.";
+To cut by words (repeated takes, a script) call `transcribe` on the media, only on the \
+ranges the timeline uses (clips' source_in/source_out, about 2 s of margin each side): \
+its times are media frames, so cut with delete_ranges and media_id. For an artistic edit \
+(music video, lyrics, a fan edit of a series) imitating an example, import the example \
+and call `analyze_reference` on it: copy its pacing (shot lengths, cuts on the beat) \
+and look, and time cuts to the beats of your own music with `analyze_reference` on the \
+song too. Lyrics: `transcribe` the song and put each line up with add_title. Details \
+in docs/MCP.md.";
 
 type ToolReturn = Result<CallToolResult, ErrorData>;
 
@@ -401,6 +404,23 @@ impl VenturiServer {
     )]
     async fn get_audio_levels(&self, Parameters(args): Parameters<AudioLevelsArgs>) -> ToolReturn {
         self.call(ToolCall::GetAudioLevels(args)).await
+    }
+
+    #[tool(
+        description = "Transcribes one audio stream of a media locally (whisper, model downloaded on first use): every word and line with start/end in media frames, ready for delete_ranges with media_id or for timing titles. Speech or sung lyrics. Results are kept, so asking again is instant. Transcribe only the ranges you need: it takes seconds on a GPU, minutes on a CPU."
+    )]
+    async fn transcribe(&self, Parameters(args): Parameters<TranscribeArgs>) -> ToolReturn {
+        self.call(ToolCall::Transcribe(args)).await
+    }
+
+    #[tool(
+        description = "Measures a finished edit to imitate its style: shot cuts and lengths, cuts per minute, tempo (BPM and beat frames), share of cuts on the beat, beats per shot, loudness 4 times a second, and a contact sheet PNG with one still per shot. All frames are media frames. On a song alone it gives the beats to cut on."
+    )]
+    async fn analyze_reference(
+        &self,
+        Parameters(args): Parameters<AnalyzeReferenceArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::AnalyzeReference(args)).await
     }
 
     #[tool(
