@@ -30,6 +30,58 @@ ai_sequence.transparent:
   en: "Transparent"
   it: "Sfondo trasparente"
 
+ai_sequence.light_3d:
+  en: "Light 3D depth"
+  it: "Profondità 3D leggera"
+
+ai_sequence.light_3d_hint:
+  en: "Add CSS 3D perspective, tilted planes, and layered parallax with no extra render dependencies"
+  it: "Aggiunge prospettiva 3D CSS, piani inclinati e parallasse a livelli senza dipendenze extra"
+
+ai_sequence.accent_color:
+  en: "Accent color"
+  it: "Colore accento"
+
+ai_sequence.accent_auto:
+  en: "Auto"
+  it: "Auto"
+
+ai_sequence.progress_step:
+  en: "Step %{step}/5 · %{stage}"
+  it: "Fase %{step}/5 · %{stage}"
+
+ai_sequence.progress_attempt:
+  en: "attempt %{attempt}/%{max}"
+  it: "tentativo %{attempt}/%{max}"
+
+ai_sequence.progress_elapsed:
+  en: "%{seconds}s"
+  it: "%{seconds}s"
+
+ai_sequence.progress_generating_hint:
+  en: "Waiting for AI response (usually 30–60 s)"
+  it: "In attesa del modello AI (di solito 30–60 s)"
+
+ai_sequence.progress_rendering_hint:
+  en: "Rendering frames locally with Remotion"
+  it: "Render locale dei frame con Remotion"
+
+ai_sequence.progress_validating_hint:
+  en: "Bundling and checking composition"
+  it: "Compilazione e verifica della composizione"
+
+ai_sequence.progress_analyzing_hint:
+  en: "Preparing transcript and context frames"
+  it: "Preparazione trascritto e frame di contesto"
+
+ai_sequence.progress_preparing_hint:
+  en: "Checking local runtime and sandbox"
+  it: "Controllo runtime locale e sandbox"
+
+ai_sequence.progress_queued_hint:
+  en: "Waiting in queue"
+  it: "In coda"
+
 ai_sequence.style:
   en: "Style"
   it: "Stile"

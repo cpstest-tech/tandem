@@ -21,6 +21,8 @@ pub(crate) struct State {
     no_audio: bool,
     no_transcript: bool,
     transparent: bool,
+    light_3d: bool,
+    accent_color: Option<[u8; 3]>,
     use_marks: bool,
     parent: Option<String>,
     queues: HashMap<PathBuf, Queue>,
@@ -56,6 +58,8 @@ pub(crate) struct State {
     /// Photos/videos given before generation, with what they show.
     material: Vec<(PathBuf, String)>,
     material_pick: Option<(PickTarget, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
+    /// In-memory wall-clock start time per active job id for live elapsed display.
+    job_started: HashMap<String, std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -397,6 +401,114 @@ impl VenturiApp {
         if let Some(prompt) = chosen {
             self.ai_sequences.style = prompt.into();
         }
+        self.show_accent_color_row(ui);
+    }
+
+    fn show_active_job_progress(&mut self, ui: &mut egui::Ui, project_path: Option<&Path>) {
+        let Some(path) = project_path else {
+            return;
+        };
+        let Some(queue) = self.ai_sequences.queues.get_mut(path) else {
+            return;
+        };
+        let active: Vec<_> = queue
+            .jobs
+            .iter()
+            .filter(|job| !job.stage.terminal())
+            .cloned()
+            .collect();
+        if active.is_empty() {
+            return;
+        }
+        ui.add_space(theme::SPACE_2);
+        for job in active {
+            let elapsed = self
+                .ai_sequences
+                .job_started
+                .entry(job.id.clone())
+                .or_insert_with(std::time::Instant::now)
+                .elapsed()
+                .as_secs_f32();
+            ui_kit::inset_card(ui, theme::SPACE_3, |ui| {
+                ui.set_width(ui.available_width());
+                draw_job_progress(ui, &job, elapsed);
+                ui.add_space(theme::SPACE_1);
+                ui.horizontal(|ui| {
+                    if queue.is_cancelling(&job.id) {
+                        ui.label(
+                            egui::RichText::new(t!("ai_sequence.cancelling"))
+                                .size(theme::FONT_SMALL)
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                    } else if ui_kit::ghost_button(ui, t!("ai_sequence.cancel")).clicked() {
+                        queue.cancel(&job.id);
+                    }
+                });
+            });
+            ui.add_space(theme::SPACE_1);
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+    }
+
+    fn show_accent_color_row(&mut self, ui: &mut egui::Ui) {
+        const SWATCHES: [(&str, [u8; 3]); 20] = [
+            ("Amber #F59E0B", [0xF5, 0x9E, 0x0B]),
+            ("Orange #F97316", [0xF9, 0x73, 0x16]),
+            ("Terracotta #C2410C", [0xC2, 0x41, 0x0C]),
+            ("Crimson #EF4444", [0xEF, 0x44, 0x44]),
+            ("Brick #B91C1C", [0xB9, 0x1C, 0x1C]),
+            ("Coral #FB7185", [0xFB, 0x71, 0x85]),
+            ("Rose #F43F5E", [0xF4, 0x3F, 0x5E]),
+            ("Burgundy #9F1239", [0x9F, 0x12, 0x39]),
+            ("Gold #D4A853", [0xD4, 0xA8, 0x53]),
+            ("Lime #84CC16", [0x84, 0xCC, 0x16]),
+            ("Emerald #10B981", [0x10, 0xB9, 0x81]),
+            ("Forest #15803D", [0x15, 0x80, 0x3D]),
+            ("Sage #84A98C", [0x84, 0xA9, 0x8C]),
+            ("Teal #14B8A6", [0x14, 0xB8, 0xA6]),
+            ("Sky #0EA5E9", [0x0E, 0xA5, 0xE9]),
+            ("Cobalt #3B82F6", [0x3B, 0x82, 0xF6]),
+            ("Navy #1D4ED8", [0x1D, 0x4E, 0xD8]),
+            ("Indigo #6366F1", [0x63, 0x66, 0xF1]),
+            ("Plum #A855F7", [0xA8, 0x55, 0xF7]),
+            ("Off-white #F5F4F0", [0xF5, 0xF4, 0xF0]),
+        ];
+        ui.add_space(theme::SPACE_2);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t!("ai_sequence.accent_color"));
+            let is_auto = self.ai_sequences.accent_color.is_none();
+            if ui
+                .selectable_label(is_auto, t!("ai_sequence.accent_auto"))
+                .clicked()
+            {
+                self.ai_sequences.accent_color = None;
+            }
+            for (label, rgb) in SWATCHES {
+                let selected = self.ai_sequences.accent_color == Some(rgb);
+                let size = egui::vec2(20.0, 20.0);
+                let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+                let center = rect.center();
+                ui.painter().circle_filled(
+                    center,
+                    if selected { 8.0 } else { 7.0 },
+                    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                );
+                if selected {
+                    ui.painter().circle_stroke(
+                        center,
+                        9.5,
+                        egui::Stroke::new(2.0, ui.visuals().text_color()),
+                    );
+                }
+                if response.on_hover_text(label).clicked() {
+                    self.ai_sequences.accent_color = Some(rgb);
+                }
+            }
+            let mut rgb = self.ai_sequences.accent_color.unwrap_or([0xF5, 0x9E, 0x0B]);
+            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                self.ai_sequences.accent_color = Some(rgb);
+            }
+        });
     }
 
     fn show_placement_cards(&mut self, ui: &mut egui::Ui) {
@@ -484,6 +596,7 @@ impl VenturiApp {
         if let Some(error) = &self.ai_sequences.error {
             ui.colored_label(theme::ERROR, error);
         }
+        self.show_active_job_progress(ui, project_path.as_deref());
 
         ui.add_space(theme::SPACE_3);
         egui::CollapsingHeader::new(t!("ai_sequence.advanced").into_owned())
@@ -515,6 +628,8 @@ impl VenturiApp {
                             t!("ai_sequence.transparent"),
                         );
                     }
+                    ui.checkbox(&mut self.ai_sequences.light_3d, t!("ai_sequence.light_3d"))
+                        .on_hover_text(t!("ai_sequence.light_3d_hint"));
                 }
                 ui.add_space(theme::SPACE_2);
                 let model = if self.settings.ai_model.trim().is_empty() {
@@ -588,6 +703,19 @@ impl VenturiApp {
                                     },
                                 );
                             });
+                            if !job.stage.terminal() {
+                                let elapsed = self
+                                    .ai_sequences
+                                    .job_started
+                                    .entry(job.id.clone())
+                                    .or_insert_with(std::time::Instant::now)
+                                    .elapsed()
+                                    .as_secs_f32();
+                                ui.add_space(theme::SPACE_1);
+                                draw_job_progress(ui, job, elapsed);
+                            } else {
+                                self.ai_sequences.job_started.remove(&job.id);
+                            }
                             ui.add_space(theme::SPACE_2);
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing.x = theme::SPACE_1;
@@ -1201,6 +1329,12 @@ impl VenturiApp {
             reuse_session: !self.ai_sequences.fresh_session,
             insert: true,
             auto_duration,
+            light_3d: self.ai_sequences.light_3d,
+            accent_color: self
+                .ai_sequences
+                .accent_color
+                .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+                .unwrap_or_default(),
             timeline: Some(timeline_id.raw()),
             anchor_clip: anchor,
             anchor_details,
@@ -2315,4 +2449,91 @@ impl VenturiApp {
                     .then_some(*media)
             })
     }
+}
+
+fn draw_job_progress(ui: &mut egui::Ui, job: &Job, elapsed_secs: f32) {
+    let (step, base_progress, hint_key, animate) = match job.stage {
+        Stage::Queued => (0, 0.02_f32, "ai_sequence.progress_queued_hint", false),
+        Stage::Preparing => (1, 0.08, "ai_sequence.progress_preparing_hint", true),
+        Stage::Analyzing => (2, 0.16, "ai_sequence.progress_analyzing_hint", true),
+        Stage::Generating => {
+            // Smooth asymptotic creep toward 58% during the LLM call (never claims 100% before it replies).
+            let creep = 0.22 + 0.36 * (1.0 - (-elapsed_secs / 35.0).exp());
+            (3, creep, "ai_sequence.progress_generating_hint", true)
+        }
+        Stage::Validating => (4, 0.66, "ai_sequence.progress_validating_hint", true),
+        Stage::Rendering => {
+            let creep = 0.74 + 0.22 * (1.0 - (-elapsed_secs / 45.0).exp());
+            (5, creep, "ai_sequence.progress_rendering_hint", true)
+        }
+        Stage::Completed => (5, 1.0, "ai_sequence.stage_completed", false),
+        Stage::Failed | Stage::Cancelled => (0, 0.0, "ai_sequence.stage_failed", false),
+    };
+    let stage_label = job.stage.label();
+    let heading = if step > 0 {
+        let mut text = t!(
+            "ai_sequence.progress_step",
+            step = step,
+            stage = stage_label.as_ref()
+        )
+        .into_owned();
+        if job.stage == Stage::Generating && job.request.limits.max_attempts > 1 {
+            text.push_str(" · ");
+            text.push_str(
+                &t!(
+                    "ai_sequence.progress_attempt",
+                    attempt = job.attempt.max(1),
+                    max = job.request.limits.max_attempts
+                )
+                .into_owned(),
+            );
+        }
+        text
+    } else {
+        stage_label.into_owned()
+    };
+    ui.horizontal(|ui| {
+        let elapsed_text = t!(
+            "ai_sequence.progress_elapsed",
+            seconds = elapsed_secs.round() as u64
+        );
+        let right_w = 42.0;
+        let left_w = (ui.available_width() - right_w).max(60.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(left_w, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(heading)
+                            .size(theme::FONT_SMALL)
+                            .strong()
+                            .color(theme::TEXT_PRIMARY),
+                    )
+                    .truncate(),
+                );
+            },
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(elapsed_text)
+                    .size(theme::FONT_SMALL)
+                    .monospace()
+                    .color(theme::TEXT_SECONDARY),
+            );
+        });
+    });
+    ui.add_space(3.0);
+    ui.add(
+        egui::ProgressBar::new(base_progress.clamp(0.0, 1.0))
+            .desired_height(6.0)
+            .fill(theme::ACCENT)
+            .animate(animate),
+    );
+    ui.add_space(2.0);
+    ui.label(
+        egui::RichText::new(t!(hint_key))
+            .size(theme::FONT_SMALL)
+            .color(theme::TEXT_SECONDARY),
+    );
 }

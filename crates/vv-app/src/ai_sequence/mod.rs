@@ -158,6 +158,12 @@ pub struct Request {
     /// The model picks the length; `composition.frames` is only the upper bound.
     #[serde(default)]
     pub auto_duration: bool,
+    /// Requests CSS 3D depth/perspective motion without external WebGL dependencies.
+    #[serde(default)]
+    pub light_3d: bool,
+    /// Optional primary accent hex color (e.g. `#F59E0B`) overriding the style preset accent.
+    #[serde(default)]
+    pub accent_color: String,
     pub timeline: Option<u64>,
     pub anchor_clip: Option<u64>,
     #[serde(default)]

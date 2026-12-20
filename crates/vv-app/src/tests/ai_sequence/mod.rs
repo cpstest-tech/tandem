@@ -25,6 +25,8 @@ pub(super) fn request() -> Request {
         reuse_session: true,
         insert: true,
         auto_duration: false,
+        light_3d: false,
+        accent_color: String::new(),
         timeline: Some(1),
         anchor_clip: None,
         anchor_details: None,
