@@ -23,7 +23,7 @@ smithay-clipboard = { path = "vendor/smithay-clipboard" }
 
 [workspace.package]
 edition = "2024"
-version = "0.12.3"
+version = "0.12.4"
 license = "GPL-3.0-or-later"
 
 [workspace.lints.clippy]
