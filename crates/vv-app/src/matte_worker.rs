@@ -91,10 +91,9 @@ impl MatteWorker {
         let range = request.range;
         if self.failed.contains_key(&hash)
             || self.is_ready(hash, range)
-            || self
-                .running
-                .as_ref()
-                .is_some_and(|r| r.content_hash == hash && r.range.0 <= range.0 && r.range.1 >= range.1)
+            || self.running.as_ref().is_some_and(|r| {
+                r.content_hash == hash && r.range.0 <= range.0 && r.range.1 >= range.1
+            })
             || self
                 .queue
                 .iter()

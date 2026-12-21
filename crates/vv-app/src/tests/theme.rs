@@ -32,5 +32,7 @@ fn spacing_follows_4px_grid() {
     for value in [SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6] {
         assert_eq!(value % 4.0, 0.0, "spacing {value} is not on 4px grid");
     }
-    assert!(FONT_SMALL >= 11.0);
+    const {
+        assert!(FONT_SMALL >= 11.0);
+    }
 }

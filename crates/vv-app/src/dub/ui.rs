@@ -83,113 +83,113 @@ impl VenturiApp {
             .backdrop_color(theme::MODAL_SCRIM)
             .frame(crate::ui_kit::modal_frame())
             .show(ctx, |ui| {
-            let size = ctx.content_rect().size();
-            ui.set_width((size.x - theme::SPACE_5 * 2.0).clamp(220.0, 820.0));
-            crate::ui_kit::heading(ui, t!("dub.title"));
-            if self.dub.confirm_whisper {
-                if let Some((_, model)) = self.dub_whisper_missing() {
-                    ui.label(t!("dub.whisper_download_hint", mb = model.size_mb()));
+                let size = ctx.content_rect().size();
+                ui.set_width((size.x - theme::SPACE_5 * 2.0).clamp(220.0, 820.0));
+                crate::ui_kit::heading(ui, t!("dub.title"));
+                if self.dub.confirm_whisper {
+                    if let Some((_, model)) = self.dub_whisper_missing() {
+                        ui.label(t!("dub.whisper_download_hint", mb = model.size_mb()));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(t!("dub.download")).clicked() {
+                            action = Some(Action::InstallWhisper);
+                        }
+                        if ui.button(t!("common.cancel")).clicked() {
+                            action = Some(Action::CancelDownload);
+                        }
+                    });
+                    return;
                 }
-                ui.horizontal(|ui| {
-                    if ui.button(t!("dub.download")).clicked() {
-                        action = Some(Action::InstallWhisper);
-                    }
-                    if ui.button(t!("common.cancel")).clicked() {
-                        action = Some(Action::CancelDownload);
-                    }
-                });
-                return;
-            }
-            if self.dub.confirm_install {
-                self.dub_download_prompt(ui, &mut action);
-                return;
-            }
-            egui::ScrollArea::vertical()
-                .max_height((size.y - theme::CONTROL_HEIGHT * 5.0).max(theme::FIELD_HEIGHT))
-                .show(ui, |ui| {
-                    if pending {
-                        ui.label(t!("dub.preview_ready"));
-                        ui.horizontal_wrapped(|ui| {
-                            let key = if self.is_timeline_playing() {
-                                t!("dub.pause")
-                            } else {
-                                t!("dub.play")
-                            };
-                            if ui.button(key).clicked() {
-                                self.toggle_playback();
-                            }
-                            egui::ComboBox::from_id_salt("dub_preview_phrase")
-                                .selected_text(t!("dub.seek_phrase"))
-                                .show_ui(ui, |ui| {
-                                    for (index, row) in self.dub.rows.iter().enumerate() {
-                                        if ui
-                                            .selectable_label(
-                                                false,
-                                                format!("{:.2} s  {}", row.start, row.text),
-                                            )
-                                            .clicked()
-                                        {
-                                            action = Some(Action::Play(index));
-                                        }
-                                    }
-                                });
-                            if ui.button(t!("dub.apply")).clicked() {
-                                action = Some(Action::Confirm);
-                            }
-                            if ui.button(t!("common.cancel")).clicked() {
-                                action = Some(Action::Discard);
-                            }
-                        });
-                    } else {
-                        ui.add_enabled_ui(!working, |ui| {
-                            let mut choice = self.playing_dub(timeline);
-                            let previous = choice.clone();
-                            language_combo(
-                                ui,
-                                "editor_dub_language",
-                                &self.session.project.timelines[timeline],
-                                &mut choice,
-                                false,
-                            );
-                            if choice != previous {
-                                self.apply_dub_language(timeline, &choice);
-                            }
-                            self.dub_options(ui);
-                        });
-                        if !working {
-                            if self.dub_whisper_missing().is_some()
-                                && matches!(
-                                    self.transcript_job_status(),
-                                    crate::transcript::JobStatus::Idle
-                                )
-                            {
-                                if ui.button(t!("dub.get_whisper")).clicked() {
-                                    self.dub.confirm_whisper = true;
+                if self.dub.confirm_install {
+                    self.dub_download_prompt(ui, &mut action);
+                    return;
+                }
+                egui::ScrollArea::vertical()
+                    .max_height((size.y - theme::CONTROL_HEIGHT * 5.0).max(theme::FIELD_HEIGHT))
+                    .show(ui, |ui| {
+                        if pending {
+                            ui.label(t!("dub.preview_ready"));
+                            ui.horizontal_wrapped(|ui| {
+                                let key = if self.is_timeline_playing() {
+                                    t!("dub.pause")
+                                } else {
+                                    t!("dub.play")
+                                };
+                                if ui.button(key).clicked() {
+                                    self.toggle_playback();
                                 }
-                            } else {
-                                self.transcript_status(ui);
+                                egui::ComboBox::from_id_salt("dub_preview_phrase")
+                                    .selected_text(t!("dub.seek_phrase"))
+                                    .show_ui(ui, |ui| {
+                                        for (index, row) in self.dub.rows.iter().enumerate() {
+                                            if ui
+                                                .selectable_label(
+                                                    false,
+                                                    format!("{:.2} s  {}", row.start, row.text),
+                                                )
+                                                .clicked()
+                                            {
+                                                action = Some(Action::Play(index));
+                                            }
+                                        }
+                                    });
+                                if ui.button(t!("dub.apply")).clicked() {
+                                    action = Some(Action::Confirm);
+                                }
+                                if ui.button(t!("common.cancel")).clicked() {
+                                    action = Some(Action::Discard);
+                                }
+                            });
+                        } else {
+                            ui.add_enabled_ui(!working, |ui| {
+                                let mut choice = self.playing_dub(timeline);
+                                let previous = choice.clone();
+                                language_combo(
+                                    ui,
+                                    "editor_dub_language",
+                                    &self.session.project.timelines[timeline],
+                                    &mut choice,
+                                    false,
+                                );
+                                if choice != previous {
+                                    self.apply_dub_language(timeline, &choice);
+                                }
+                                self.dub_options(ui);
+                            });
+                            if !working {
+                                if self.dub_whisper_missing().is_some()
+                                    && matches!(
+                                        self.transcript_job_status(),
+                                        crate::transcript::JobStatus::Idle
+                                    )
+                                {
+                                    if ui.button(t!("dub.get_whisper")).clicked() {
+                                        self.dub.confirm_whisper = true;
+                                    }
+                                } else {
+                                    self.transcript_status(ui);
+                                }
+                            }
+                            if self.settings.shorts.dub.language == before.language {
+                                self.dub_review(ui, working, &mut action);
                             }
                         }
-                        if self.settings.shorts.dub.language == before.language {
-                            self.dub_review(ui, working, &mut action);
-                        }
-                    }
-                    self.dub_progress(ui);
-                    if let Some(message) = &self.dub.message {
-                        match message {
-                            Message::Info(text) => {
-                                ui.label(text);
-                            }
-                            Message::Error(text) => {
-                                ui.colored_label(theme::ERROR, text);
+                        self.dub_progress(ui);
+                        if let Some(message) = &self.dub.message {
+                            match message {
+                                Message::Info(text) => {
+                                    ui.label(text);
+                                }
+                                Message::Error(text) => {
+                                    ui.colored_label(theme::ERROR, text);
+                                }
                             }
                         }
-                    }
-                });
-            if !pending && !working && ui.button(t!("dub.close")).clicked() {
-                action = Some(Action::Close);
-            }
-        });
+                    });
+                if !pending && !working && ui.button(t!("dub.close")).clicked() {
+                    action = Some(Action::Close);
+                }
+            });
         if modal.should_close() && action.is_none() && !working {
             action = Some(if self.dub.confirm_install || self.dub.confirm_whisper {
                 Action::CancelDownload

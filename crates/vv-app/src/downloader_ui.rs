@@ -235,11 +235,7 @@ impl VenturiApp {
         }
     }
 
-    pub(crate) fn show_download_jobs_only(
-        &mut self,
-        ui: &mut egui::Ui,
-        destination: Destination,
-    ) {
+    pub(crate) fn show_download_jobs_only(&mut self, ui: &mut egui::Ui, destination: Destination) {
         let group = |d: Destination| match destination {
             Destination::Project => d == Destination::Project,
             _ => d != Destination::Project,
@@ -472,37 +468,37 @@ impl VenturiApp {
             .backdrop_color(theme::MODAL_SCRIM)
             .frame(crate::ui_kit::modal_frame())
             .show(ctx, |ui| {
-            ui.set_width(DIALOG_WIDTH);
-            ui.label(egui::RichText::new(t!("downloader.title")).size(theme::FONT_MODAL_TITLE));
-            ui.add_space(theme::SPACE_3);
-            dialog_header(ui, dialog);
-            ui.add_space(theme::SPACE_3);
-            let ready = matches!(dialog.probed, Some(Ok(_)));
-            if ready {
-                dialog_form(ui, dialog);
-            }
-            ui.add_space(theme::SPACE_2);
-            ui.separator();
-            ui.add_space(theme::SPACE_1);
-            ui.horizontal(|ui| {
-                ui.weak(t!("downloader.rights_hint"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let label = match &dialog.probed {
-                        Some(Ok(Probed::Spotify(c))) if c.tracks.len() > 1 => {
-                            t!("downloader.download_n", count = c.tracks.len())
+                ui.set_width(DIALOG_WIDTH);
+                ui.label(egui::RichText::new(t!("downloader.title")).size(theme::FONT_MODAL_TITLE));
+                ui.add_space(theme::SPACE_3);
+                dialog_header(ui, dialog);
+                ui.add_space(theme::SPACE_3);
+                let ready = matches!(dialog.probed, Some(Ok(_)));
+                if ready {
+                    dialog_form(ui, dialog);
+                }
+                ui.add_space(theme::SPACE_2);
+                ui.separator();
+                ui.add_space(theme::SPACE_1);
+                ui.horizontal(|ui| {
+                    ui.weak(t!("downloader.rights_hint"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let label = match &dialog.probed {
+                            Some(Ok(Probed::Spotify(c))) if c.tracks.len() > 1 => {
+                                t!("downloader.download_n", count = c.tracks.len())
+                            }
+                            _ => t!("downloader.download"),
+                        };
+                        let valid_range = !dialog.use_range || dialog.range.1 > dialog.range.0;
+                        if primary_button(ui, label, ready && valid_range).clicked() {
+                            start = true;
                         }
-                        _ => t!("downloader.download"),
-                    };
-                    let valid_range = !dialog.use_range || dialog.range.1 > dialog.range.0;
-                    if primary_button(ui, label, ready && valid_range).clicked() {
-                        start = true;
-                    }
-                    if ui.button(t!("downloader.close")).clicked() {
-                        close = true;
-                    }
+                        if ui.button(t!("downloader.close")).clicked() {
+                            close = true;
+                        }
+                    });
                 });
             });
-        });
         if start {
             self.start_downloads();
         } else if close || modal.should_close() {

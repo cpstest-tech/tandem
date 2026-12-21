@@ -178,7 +178,10 @@ pub(crate) fn show_pool<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
     let trailing_borrowed = trailing.as_ref().map(|(f, c, s)| (*f, *c, s.as_ref()));
     let mut search_changed = false;
     egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_1 as i8))
+        .inner_margin(egui::Margin::symmetric(
+            theme::SPACE_2 as i8,
+            theme::SPACE_1 as i8,
+        ))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = theme::SPACE_1;
             let sr = ui_kit::search_field(
@@ -189,7 +192,8 @@ pub(crate) fn show_pool<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
                 trailing_borrowed,
             );
             search_changed = sr.changed;
-            if (sr.trailing_clicked || (sr.submitted && is_url)) && !state.search.trim().is_empty() {
+            if (sr.trailing_clicked || (sr.submitted && is_url)) && !state.search.trim().is_empty()
+            {
                 let text = state.search.trim().to_owned();
                 if crate::downloader::source::parse(&text).is_some() {
                     state.search.clear();
@@ -840,7 +844,10 @@ fn breadcrumb<I: PoolId, F: PoolId, A>(
 fn paint_folder_icon(painter: &egui::Painter, body: egui::Rect, color: egui::Color32) {
     crate::iconify::paint(
         painter,
-        egui::Rect::from_center_size(body.center(), egui::Vec2::splat(body.width().min(body.height() * 1.4))),
+        egui::Rect::from_center_size(
+            body.center(),
+            egui::Vec2::splat(body.width().min(body.height() * 1.4)),
+        ),
         crate::iconify::Icon::Folder,
         color,
     );
@@ -893,10 +900,11 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
     let is_renaming = renaming.is_some();
     let mut rename_done = None;
     let mut label_rect = egui::Rect::NOTHING;
-    let mut name = |ui: &mut egui::Ui, renaming: &mut Option<&mut Rename<I, F>>| match renaming.as_mut() {
-        Some(rename) => rename_done = rename_field(ui, rename),
-        None => label_rect = ui.add(egui::Label::new(&entry.name).truncate()).rect,
-    };
+    let mut name =
+        |ui: &mut egui::Ui, renaming: &mut Option<&mut Rename<I, F>>| match renaming.as_mut() {
+            Some(rename) => rename_done = rename_field(ui, rename),
+            None => label_rect = ui.add(egui::Label::new(&entry.name).truncate()).rect,
+        };
     let rect = match layout {
         PoolLayout::Details => indented(ui, depth, |ui| {
             let selected = state.selected.contains(id);
@@ -1034,8 +1042,11 @@ fn item_row<I: PoolId, F: PoolId, M: PoolMenus<I, F>>(
         && ui.rect_contains_pointer(rect)
         && !resp.dragged()
     {
-        ui.painter()
-            .rect_filled(rect, theme::RADIUS_CONTROL, egui::Color32::from_white_alpha(8));
+        ui.painter().rect_filled(
+            rect,
+            theme::RADIUS_CONTROL,
+            egui::Color32::from_white_alpha(8),
+        );
     }
     if let Some(actions) = entry.hover
         && !is_renaming
@@ -1195,8 +1206,7 @@ fn layout_button(ui: &mut egui::Ui, current: &mut PoolLayout, layout: PoolLayout
 }
 
 fn paint_selected(ui: &egui::Ui, rect: egui::Rect, rounding: f32) {
-    ui.painter()
-        .rect_filled(rect, rounding, theme::ACCENT_SOFT);
+    ui.painter().rect_filled(rect, rounding, theme::ACCENT_SOFT);
     ui.painter().rect_stroke(
         rect,
         rounding,
@@ -1230,12 +1240,9 @@ fn paint_thumb(
         .rect_filled(rect, theme::RADIUS_TAG, theme::BG_INSET);
     match thumb {
         Thumb::Offline => paint_offline_thumbnail(ui.painter(), rect),
-        Thumb::Timeline => paint_film_icon(
-            ui.painter(),
-            rect,
-            theme::TEXT_SECONDARY,
-            theme::BG_INSET,
-        ),
+        Thumb::Timeline => {
+            paint_film_icon(ui.painter(), rect, theme::TEXT_SECONDARY, theme::BG_INSET)
+        }
         _ if !meta.has_video => {
             ui_kit::icons::wave(
                 ui.painter(),
@@ -1371,11 +1378,9 @@ fn smart_bins_and_layout<I: PoolId, F: PoolId>(
             let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             if on {
-                ui.painter()
-                    .rect_filled(rect, 6.0, theme::BG_RAISED);
+                ui.painter().rect_filled(rect, 6.0, theme::BG_RAISED);
             } else if resp.hovered() {
-                ui.painter()
-                    .rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
+                ui.painter().rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
             }
             ui.painter()
                 .galley(rect.center() - galley.size() * 0.5, galley, fg);
@@ -1387,11 +1392,9 @@ fn smart_bins_and_layout<I: PoolId, F: PoolId>(
         let (frect, fresp) = ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::click());
         let fresp = fresp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if extra_active {
-            ui.painter()
-                .rect_filled(frect, 6.0, theme::ACCENT_SOFT);
+            ui.painter().rect_filled(frect, 6.0, theme::ACCENT_SOFT);
         } else if fresp.hovered() {
-            ui.painter()
-                .rect_filled(frect, 6.0, theme::BG_RAISED_HOVER);
+            ui.painter().rect_filled(frect, 6.0, theme::BG_RAISED_HOVER);
         }
         ui_kit::icons::filter(
             ui.painter(),

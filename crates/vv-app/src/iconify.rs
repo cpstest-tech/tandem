@@ -248,7 +248,9 @@ impl Icon {
             Self::StarFilled => include_str!("../assets/icons/tabler-star-filled.svg"),
             Self::Folder => include_str!("../assets/icons/folder.svg"),
             Self::Library => include_str!("../assets/icons/library.svg"),
-            Self::SquareSplitHorizontal => include_str!("../assets/icons/square-split-horizontal.svg"),
+            Self::SquareSplitHorizontal => {
+                include_str!("../assets/icons/square-split-horizontal.svg")
+            }
             Self::PanelLeftClose => include_str!("../assets/icons/panel-left-close.svg"),
             Self::PanelRightClose => include_str!("../assets/icons/panel-right-close.svg"),
             Self::Snowflake => include_str!("../assets/icons/snowflake.svg"),
@@ -340,7 +342,9 @@ pub(crate) fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     }
     let square = Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
     let ppp = painter.ctx().pixels_per_point().max(1.0);
-    let px = ((side * ppp).ceil() as u32).next_multiple_of(4).clamp(16, 128);
+    let px = ((side * ppp).ceil() as u32)
+        .next_multiple_of(4)
+        .clamp(16, 128);
     let tex = texture_for(painter.ctx(), icon, px);
     painter.image(
         tex.id(),
@@ -350,24 +354,25 @@ pub(crate) fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     );
 }
 
-pub(crate) fn paint_rotated(
-    painter: &Painter,
-    rect: Rect,
-    icon: Icon,
-    color: Color32,
-    angle: f32,
-) {
+pub(crate) fn paint_rotated(painter: &Painter, rect: Rect, icon: Icon, color: Color32, angle: f32) {
     let side = rect.width().min(rect.height());
     if side <= 0.0 {
         return;
     }
     let ppp = painter.ctx().pixels_per_point().max(1.0);
-    let px = ((side * ppp).ceil() as u32).next_multiple_of(4).clamp(16, 128);
+    let px = ((side * ppp).ceil() as u32)
+        .next_multiple_of(4)
+        .clamp(16, 128);
     let tex = texture_for(painter.ctx(), icon, px);
     let center = rect.center();
     let half = side * 0.5;
     let (sin, cos) = angle.sin_cos();
-    let rot = |dx: f32, dy: f32| Pos2::new(center.x + dx * cos - dy * sin, center.y + dx * sin + dy * cos);
+    let rot = |dx: f32, dy: f32| {
+        Pos2::new(
+            center.x + dx * cos - dy * sin,
+            center.y + dx * sin + dy * cos,
+        )
+    };
     let mut mesh = Mesh::with_texture(tex.id());
     let uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let pts = [(-half, -half), (half, -half), (half, half), (-half, half)];

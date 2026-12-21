@@ -19,6 +19,7 @@ jobs:
       # Ninja also avoids MSBuild's even deeper .tlog folders.
       CARGO_TARGET_DIR: C:\t
       CMAKE_GENERATOR: Ninja
+      RUST_MIN_STACK: "8388608"
     steps:
       - uses: actions/checkout@v7
 
@@ -83,6 +84,7 @@ jobs:
       # Ninja also avoids MSBuild's even deeper .tlog folders.
       CARGO_TARGET_DIR: C:\t
       CMAKE_GENERATOR: Ninja
+      RUST_MIN_STACK: "8388608"
     steps:
       - uses: actions/checkout@v7
 

@@ -734,12 +734,11 @@ pub(crate) fn param_row(
                 // minimum width the one it has (`set_min_width`), so
                 // a label wider than `PARAM_LABEL_WIDTH` widens it, and
                 // on the next frame it widens again, without ever stopping.
-                let label_response = ui
-                    .add(
-                        egui::Label::new(label)
-                            .truncate()
-                            .sense(egui::Sense::click()),
-                    );
+                let label_response = ui.add(
+                    egui::Label::new(label)
+                        .truncate()
+                        .sense(egui::Sense::click()),
+                );
                 response.reset = label_response.double_clicked();
                 if label_response.clicked() && ui.input(|i| i.modifiers.alt) {
                     response.toggled_keyframe = true;

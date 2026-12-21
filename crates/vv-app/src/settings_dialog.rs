@@ -653,8 +653,7 @@ impl SettingsDialog {
         let model_in_list = is_gemini
             && !settings.ai_model.is_empty()
             && (builtin_gemini || self.ai_models.iter().any(|m| m == &settings.ai_model));
-        let show_custom = self.ai_custom_model
-            || (!settings.ai_model.is_empty() && !model_in_list);
+        let show_custom = self.ai_custom_model || (!settings.ai_model.is_empty() && !model_in_list);
 
         let row_w = ui.available_width();
         let right_w = if is_gemini { 284.0_f32 } else { 248.0_f32 }.min(row_w * 0.6);
@@ -811,9 +810,12 @@ impl SettingsDialog {
     fn gemini_key_row(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
         let mut key_changed = false;
         let mut reprobe = false;
-        let location_hint = crate::ai_clips::key_path()
-            .ok()
-            .map(|p| t!("settings.gemini_key_location", path = crate::home::abbreviate_home(&p)));
+        let location_hint = crate::ai_clips::key_path().ok().map(|p| {
+            t!(
+                "settings.gemini_key_location",
+                path = crate::home::abbreviate_home(&p)
+            )
+        });
 
         let saved_exists = !self.gemini_saved_key.is_empty();
         if saved_exists && !self.gemini_editing {
@@ -1125,7 +1127,12 @@ fn provider_description(provider: Provider) -> Cow<'static, str> {
 fn provider_health_pill(ui: &mut egui::Ui, health: Option<&ProviderHealth>) {
     match health {
         None => {
-            ui_kit::status_pill(ui, ui_kit::Tone::Neutral, &t!("settings.ai_checking"), false);
+            ui_kit::status_pill(
+                ui,
+                ui_kit::Tone::Neutral,
+                &t!("settings.ai_checking"),
+                false,
+            );
         }
         Some(ProviderHealth::Ready { version }) => {
             let resp = ui_kit::status_pill(
@@ -1197,8 +1204,7 @@ fn sidebar_nav_item(ui: &mut egui::Ui, active: bool, section: Section) -> egui::
     } else {
         theme::TEXT_SECONDARY
     };
-    ui.painter()
-        .rect_filled(rect, theme::RADIUS_CONTROL, fill);
+    ui.painter().rect_filled(rect, theme::RADIUS_CONTROL, fill);
     let icon_rect = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 18.0, rect.center().y),
         egui::Vec2::splat(15.0),
@@ -1232,7 +1238,8 @@ fn section_page_header(ui: &mut egui::Ui, title: &str, subtitle: Option<&str>) {
 }
 
 fn hairline(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
     ui.painter().hline(
         rect.x_range(),
         rect.center().y,

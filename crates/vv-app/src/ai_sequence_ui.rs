@@ -1,9 +1,7 @@
 use super::*;
 use crate::ai_sequence::setup::{self, Setup};
 use crate::ai_sequence::{Composition, Job, Placement, Provider, Queue, Request, Stage};
-use crate::ai_sequence_cards::{
-    Art, card_strip, choice_card, improvement_card, section_title,
-};
+use crate::ai_sequence_cards::{Art, card_strip, choice_card, improvement_card, section_title};
 use vv_core::Id;
 
 #[path = "ai_sequence_material_ui.rs"]
@@ -447,7 +445,8 @@ impl VenturiApp {
             });
             ui.add_space(theme::SPACE_1);
         }
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
     }
 
     fn show_accent_color_row(&mut self, ui: &mut egui::Ui) {

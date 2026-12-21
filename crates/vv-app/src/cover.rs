@@ -214,35 +214,35 @@ impl VenturiApp {
             .backdrop_color(theme::MODAL_SCRIM)
             .frame(crate::ui_kit::modal_frame())
             .show(ctx, |ui| {
-            ui.set_width(420.0);
-            crate::ui_kit::heading(ui, t!("cover.title"));
-            ui.add_space(theme::SPACE_2);
-            let preview = egui::vec2(ui.available_width(), 260.0);
-            let (rect, _) = ui.allocate_exact_size(preview, egui::Sense::hover());
-            match picker.render.texture() {
-                Some(texture) => paint_fitted(ui, rect, Some(texture)),
-                None => paint_skeleton(ui, rect),
-            }
-            if picker.render.is_rendering() {
-                ui.put(
-                    egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)),
-                    egui::Spinner::new(),
+                ui.set_width(420.0);
+                crate::ui_kit::heading(ui, t!("cover.title"));
+                ui.add_space(theme::SPACE_2);
+                let preview = egui::vec2(ui.available_width(), 260.0);
+                let (rect, _) = ui.allocate_exact_size(preview, egui::Sense::hover());
+                match picker.render.texture() {
+                    Some(texture) => paint_fitted(ui, rect, Some(texture)),
+                    None => paint_skeleton(ui, rect),
+                }
+                if picker.render.is_rendering() {
+                    ui.put(
+                        egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)),
+                        egui::Spinner::new(),
+                    );
+                }
+                ui.add_space(theme::SPACE_2);
+                ui.spacing_mut().slider_width = ui.available_width() - 90.0;
+                let label = timeline_ui::format_timecode(picker.frame as f64 / fps, fps);
+                ui.add(
+                    egui::Slider::new(&mut picker.frame, 0..=last_frame)
+                        .show_value(false)
+                        .text(label),
                 );
-            }
-            ui.add_space(theme::SPACE_2);
-            ui.spacing_mut().slider_width = ui.available_width() - 90.0;
-            let label = timeline_ui::format_timecode(picker.frame as f64 / fps, fps);
-            ui.add(
-                egui::Slider::new(&mut picker.frame, 0..=last_frame)
-                    .show_value(false)
-                    .text(label),
-            );
-            ui.add_space(theme::SPACE_3);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                confirm = ui.button(t!("cover.confirm")).clicked();
-                cancel = ui.button(t!("common.cancel")).clicked();
+                ui.add_space(theme::SPACE_3);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    confirm = ui.button(t!("cover.confirm")).clicked();
+                    cancel = ui.button(t!("common.cancel")).clicked();
+                });
             });
-        });
         if cancel || modal.should_close() {
             self.cover_picker = None;
         } else if confirm {

@@ -356,8 +356,12 @@ impl VenturiApp {
                 (Placement::UpperThird, l_top.as_ref()),
                 (Placement::Center, l_center.as_ref()),
             ];
-            if crate::ui_kit::segmented_control(ui, "reframe_placement", &items, &mut config.placement)
-            {
+            if crate::ui_kit::segmented_control(
+                ui,
+                "reframe_placement",
+                &items,
+                &mut config.placement,
+            ) {
                 changed = true;
             }
             ui.horizontal(|ui| {

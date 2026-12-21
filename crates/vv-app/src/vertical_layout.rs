@@ -366,7 +366,8 @@ impl crate::VenturiApp {
 
         let nav_rect = bar.shrink2(egui::vec2(theme::SPACE_2, 4.0));
         let desktop_w = 36.0;
-        let items_area = nav_rect.with_max_x((nav_rect.right() - desktop_w - theme::SPACE_1).max(nav_rect.left()));
+        let items_area = nav_rect
+            .with_max_x((nav_rect.right() - desktop_w - theme::SPACE_1).max(nav_rect.left()));
         let active_lib = rects.contains_key(&Block::Library);
         let active_props = rects.contains_key(&Block::Properties);
         let cur_tab = self.library_ribbon.tab;
@@ -376,7 +377,11 @@ impl crate::VenturiApp {
                 t!("layout.tab_media"),
                 ui_kit::icons::film as ui_kit::IconFn,
                 RibbonTab::Media,
-                active_lib && matches!(cur_tab, RibbonTab::Media | RibbonTab::Audio | RibbonTab::Text),
+                active_lib
+                    && matches!(
+                        cur_tab,
+                        RibbonTab::Media | RibbonTab::Audio | RibbonTab::Text
+                    ),
             ),
             (
                 t!("layout.tab_graphics"),
@@ -452,7 +457,10 @@ impl crate::VenturiApp {
         if let Some(tab) = selected_tab {
             let same_group = match tab {
                 RibbonTab::Media => {
-                    matches!(cur_tab, RibbonTab::Media | RibbonTab::Audio | RibbonTab::Text)
+                    matches!(
+                        cur_tab,
+                        RibbonTab::Media | RibbonTab::Audio | RibbonTab::Text
+                    )
                 }
                 RibbonTab::Sticker => matches!(cur_tab, RibbonTab::Sticker | RibbonTab::Styles),
                 RibbonTab::Effects => matches!(

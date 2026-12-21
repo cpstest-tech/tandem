@@ -483,14 +483,8 @@ impl VenturiApp {
                     open_export = true;
                 }
                 let settings_hint = keymap.menu_label(&t!("menu.settings"), Action::OpenSettings);
-                if ui_kit::icon_button(
-                    &mut right,
-                    32.0,
-                    false,
-                    ui_kit::icons::gear,
-                    &settings_hint,
-                )
-                .clicked()
+                if ui_kit::icon_button(&mut right, 32.0, false, ui_kit::icons::gear, &settings_hint)
+                    .clicked()
                 {
                     open_settings = true;
                 }
@@ -602,8 +596,7 @@ impl VenturiApp {
             ui.allocate_exact_size(egui::Vec2::splat(24.0), egui::Sense::click());
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
+            ui.painter().rect_filled(rect, 6.0, theme::BG_RAISED_HOVER);
         }
         ui_kit::icons::more(
             ui.painter(),
@@ -853,10 +846,12 @@ impl VenturiApp {
                         .add_enabled(
                             !self.timeline_state.clipboard.is_empty()
                                 && !self.timeline_state.selected.is_empty(),
-                            egui::Button::new(keymap.menu_label(
-                                &t!("menu.paste_attributes"),
-                                Action::PasteAttributes,
-                            )),
+                            egui::Button::new(
+                                keymap.menu_label(
+                                    &t!("menu.paste_attributes"),
+                                    Action::PasteAttributes,
+                                ),
+                            ),
                         )
                         .on_hover_text(t!("menu.paste_attributes_hint"))
                         .clicked()
@@ -901,10 +896,10 @@ impl VenturiApp {
                     }
                     ui.separator();
                     if ui
-                        .button(keymap.menu_label(
-                            &t!("top_bar.command_palette"),
-                            Action::CommandPalette,
-                        ))
+                        .button(
+                            keymap
+                                .menu_label(&t!("top_bar.command_palette"), Action::CommandPalette),
+                        )
                         .clicked()
                     {
                         self.palette.open = true;
@@ -941,10 +936,12 @@ impl VenturiApp {
                     ui.label(t!("menu.zoom_hint"));
                     ui.separator();
                     if ui
-                        .button(keymap.menu_label(
-                            &t!("timeline.retime_controls"),
-                            Action::RetimeControls,
-                        ))
+                        .button(
+                            keymap.menu_label(
+                                &t!("timeline.retime_controls"),
+                                Action::RetimeControls,
+                            ),
+                        )
                         .clicked()
                     {
                         self.toggle_retime_controls();
@@ -1053,10 +1050,12 @@ impl VenturiApp {
                     ui.checkbox(&mut self.audiometer_enabled, t!("menu.audiometer"))
                         .on_hover_text(t!("menu.audiometer_hint"));
                     if ui
-                        .button(keymap.menu_label(
-                            &t!("menu.fullscreen_player"),
-                            Action::FullscreenViewer,
-                        ))
+                        .button(
+                            keymap.menu_label(
+                                &t!("menu.fullscreen_player"),
+                                Action::FullscreenViewer,
+                            ),
+                        )
                         .clicked()
                     {
                         *set_fullscreen = Some(true);
@@ -1460,8 +1459,7 @@ fn switch_bar_menu_on_hover(ctx: &egui::Context, bar_menus: &[egui::Response]) {
 
 fn top_bar_divider(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(1.0, 16.0), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 0.0, theme::BORDER_SUBTLE);
+    ui.painter().rect_filled(rect, 0.0, theme::BORDER_SUBTLE);
 }
 
 #[cfg(test)]

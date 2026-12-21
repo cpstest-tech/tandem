@@ -1839,7 +1839,8 @@ impl Command for SetClipEmbeddedAudio {
     }
 
     fn apply(&mut self, project: &mut Project) {
-        if let Some(clip) = project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
+        if let Some(clip) =
+            project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
         {
             self.previous = Some(clip.embedded_audio);
             clip.embedded_audio = self.embedded_audio;
@@ -1850,7 +1851,8 @@ impl Command for SetClipEmbeddedAudio {
         let Some(prev) = self.previous else {
             return;
         };
-        if let Some(clip) = project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
+        if let Some(clip) =
+            project.timelines[self.timeline].clip_mut(self.track_index, self.clip_id)
         {
             clip.embedded_audio = prev;
         }

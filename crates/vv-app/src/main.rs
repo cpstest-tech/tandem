@@ -1,5 +1,7 @@
 // Release builds only: a debug build keeps the console for the logs.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// `rust_i18n::i18n!` macro expansion triggers `unnecessary_to_owned` on newer clippy.
+#![allow(clippy::unnecessary_to_owned)]
 //! egui window: media pool, viewer, properties panel, timeline. The
 //! viewer composes on the GPU the active clips of all the video tracks and passes
 //! the texture to egui-wgpu without readback (plans/REFACTOR_PIPELINE.md B2).
@@ -1793,7 +1795,10 @@ impl VenturiApp {
             } else {
                 format!("{fps:.2} fps")
             };
-            (self.timeline_display_name(id), format!("{ratio} · {fps_text}"))
+            (
+                self.timeline_display_name(id),
+                format!("{ratio} · {fps_text}"),
+            )
         });
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), theme::PANEL_HEADER_HEIGHT),
@@ -3274,17 +3279,16 @@ impl VenturiApp {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     let row = ui.max_rect();
-                    let right_reserve = if !self.workspace.is_tabbed(Block::Timeline)
-                        && !self.managed_layout()
-                    {
-                        28.0
-                    } else {
-                        0.0
-                    };
-                    let mut left_ui = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(row.with_max_x((row.right() - right_reserve).max(row.left()))),
-                    );
+                    let right_reserve =
+                        if !self.workspace.is_tabbed(Block::Timeline) && !self.managed_layout() {
+                            28.0
+                        } else {
+                            0.0
+                        };
+                    let mut left_ui =
+                        ui.new_child(egui::UiBuilder::new().max_rect(
+                            row.with_max_x((row.right() - right_reserve).max(row.left())),
+                        ));
                     timeline_bar::show_bar(
                         &mut left_ui,
                         &mut self.timeline_state,
@@ -4065,24 +4069,29 @@ impl VenturiApp {
             .flat_map(|t| t.clips.iter())
             .filter(|c| c.effects.remove_background)
             .filter_map(|clip| match clip.source {
-                vv_core::ClipSource::Media(id) => project.media_pool.get(id).map(|item| (clip, item)),
+                vv_core::ClipSource::Media(id) => {
+                    project.media_pool.get(id).map(|item| (clip, item))
+                }
                 _ => None,
             })
             .filter(|(clip, item)| {
                 item.compound.is_none()
-                    && !self
-                        .matte_worker
-                        .is_ready(item.content_hash, matte_worker::clip_matte_range(clip, item))
+                    && !self.matte_worker.is_ready(
+                        item.content_hash,
+                        matte_worker::clip_matte_range(clip, item),
+                    )
             })
-            .filter_map(|(_, item)| match self.matte_worker.state(item.content_hash) {
-                Some(matte_worker::MatteState::Failed(_)) => None,
-                Some(matte_worker::MatteState::Running(progress))
-                    if progress.stage() == vv_matting::Stage::Matting =>
-                {
-                    Some(progress.fraction())
-                }
-                _ => Some(0.0),
-            })
+            .filter_map(
+                |(_, item)| match self.matte_worker.state(item.content_hash) {
+                    Some(matte_worker::MatteState::Failed(_)) => None,
+                    Some(matte_worker::MatteState::Running(progress))
+                        if progress.stage() == vv_matting::Stage::Matting =>
+                    {
+                        Some(progress.fraction())
+                    }
+                    _ => Some(0.0),
+                },
+            )
             .reduce(f32::min)
     }
 
@@ -4098,7 +4107,9 @@ impl VenturiApp {
             .flat_map(|t| t.clips.iter())
             .filter(|c| c.effects.remove_background)
             .filter_map(|clip| match clip.source {
-                vv_core::ClipSource::Media(id) => project.media_pool.get(id).map(|item| (clip, item)),
+                vv_core::ClipSource::Media(id) => {
+                    project.media_pool.get(id).map(|item| (clip, item))
+                }
                 _ => None,
             })
             .filter(|(_, item)| item.compound.is_none())

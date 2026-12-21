@@ -108,8 +108,7 @@ pub(crate) fn tab_bar(ui: &mut egui::Ui, current: &mut ClipTab, subtitles: bool)
                     egui::StrokeKind::Inside,
                 );
             } else if resp.hovered() {
-                ui.painter()
-                    .rect_filled(rect, 7.0, theme::BG_RAISED_HOVER);
+                ui.painter().rect_filled(rect, 7.0, theme::BG_RAISED_HOVER);
             }
             ui.painter()
                 .galley(rect.center() - galley.size() * 0.5, galley, fg);
@@ -191,7 +190,8 @@ pub(crate) fn segmented<T: Copy + PartialEq>(
                 });
             };
             if fit_row {
-                let inner = (avail - pad * 2.0 - gap * items.len().saturating_sub(1) as f32).max(1.0);
+                let inner =
+                    (avail - pad * 2.0 - gap * items.len().saturating_sub(1) as f32).max(1.0);
                 let eq = inner / items.len().max(1) as f32;
                 let max_needed = widths.iter().copied().fold(0.0_f32, f32::max);
                 draw(ui, (eq >= max_needed).then_some(eq));

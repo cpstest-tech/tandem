@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::edit::{self, ClipRef};
 use crate::command::SetClipEmbeddedAudio;
+use crate::edit::{self, ClipRef};
 use crate::{
     Clip, ClipId, ClipSource, Command, CommandLabel, CompositeCommand, EffectStack, FrameIdx,
     History, InsertClip, LinkClips, LinkGroupId, MoveClips, Project, TimelineId, TrackKind,

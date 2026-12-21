@@ -19,7 +19,10 @@ impl VenturiApp {
     pub(crate) fn show_ribbon_editor(&mut self, ui: &mut egui::Ui, editor: RibbonTab) {
         let (video_targets, audio_targets) = self.selection_targets();
         egui::Frame::NONE
-            .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+            .inner_margin(egui::Margin::symmetric(
+                theme::SPACE_2 as i8,
+                theme::SPACE_2 as i8,
+            ))
             .show(ui, |ui| match editor {
                 RibbonTab::Curves => self.show_curves_editor(ui, &video_targets, &audio_targets),
                 RibbonTab::Mixer => self.show_mixer_editor(ui),

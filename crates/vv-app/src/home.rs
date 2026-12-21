@@ -340,10 +340,7 @@ impl VenturiApp {
         action: &mut Option<HomeAction>,
     ) {
         let count = self.home.cards.len();
-        let folder = root.map_or_else(
-            || t!("home.no_folder").into_owned(),
-            abbreviate_home,
-        );
+        let folder = root.map_or_else(|| t!("home.no_folder").into_owned(), abbreviate_home);
         let summary = if count == 1 {
             t!("home.count_one", folder = folder)
         } else {
@@ -898,17 +895,15 @@ fn home_secondary_cta(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Resp
         egui::Stroke::new(1.0, stroke),
         egui::StrokeKind::Inside,
     );
-    ui.painter()
-        .galley(rect.center() - galley.size() * 0.5, galley, theme::TEXT_PRIMARY);
+    ui.painter().galley(
+        rect.center() - galley.size() * 0.5,
+        galley,
+        theme::TEXT_PRIMARY,
+    );
     response
 }
 
-fn paint_cover_pill(
-    painter: &egui::Painter,
-    anchor: egui::Pos2,
-    align: egui::Align2,
-    text: &str,
-) {
+fn paint_cover_pill(painter: &egui::Painter, anchor: egui::Pos2, align: egui::Align2, text: &str) {
     let font = egui::FontId::proportional(theme::FONT_SMALL);
     let galley = painter.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE);
     let pad = egui::vec2(6.0, 2.0);
@@ -986,17 +981,11 @@ fn paint_cover_texture(
     }
 }
 
-fn card_ui(
-    ui: &mut egui::Ui,
-    card: &HomeCard,
-    card_w: f32,
-    today: i64,
-) -> Option<HomeAction> {
+fn card_ui(ui: &mut egui::Ui, card: &HomeCard, card_w: f32, today: i64) -> Option<HomeAction> {
     let summary = &card.summary;
     let cover_h = (card_w * 9.0 / 16.0).round();
     let card_h = cover_h + CARD_META_HEIGHT;
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(card_w, card_h), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(card_w, card_h), egui::Sense::click());
     let hovered = response.hovered();
     let menu_id = ui.id().with(("home_card_menu", &summary.file));
     let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id);
@@ -1089,7 +1078,8 @@ fn card_ui(
         } else {
             egui::Color32::from_rgba_unmultiplied(0, 0, 0, 148)
         };
-        ui.painter().rect_filled(menu_rect, theme::RADIUS_TAG, menu_bg);
+        ui.painter()
+            .rect_filled(menu_rect, theme::RADIUS_TAG, menu_bg);
         crate::ui_kit::icons::more(
             ui.painter(),
             egui::Rect::from_center_size(menu_rect.center(), egui::Vec2::splat(13.0)),

@@ -75,7 +75,10 @@ fn verify_progetto11_clip3_no_dropouts() {
         let mx = *m.data.iter().max().unwrap();
         let fg = m.data.iter().filter(|&&v| v >= 128).count() as f64 * 100.0 / m.data.len() as f64;
         println!("f{idx:04}: max={mx:3} fg={fg:5.1}%");
-        assert!(mx >= 250 && fg >= 20.0, "dropout at f{idx}: max={mx} fg={fg:.1}%");
+        assert!(
+            mx >= 250 && fg >= 20.0,
+            "dropout at f{idx}: max={mx} fg={fg:.1}%"
+        );
     }
 }
 

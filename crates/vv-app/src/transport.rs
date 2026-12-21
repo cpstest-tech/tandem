@@ -195,10 +195,8 @@ pub fn show_transport(
     if total > 0 {
         let played_end = x_of(playhead.clamp(0, total)).max(track.left());
         if played_end > track.left() {
-            let played = egui::Rect::from_min_max(
-                track.left_top(),
-                egui::pos2(played_end, track.bottom()),
-            );
+            let played =
+                egui::Rect::from_min_max(track.left_top(), egui::pos2(played_end, track.bottom()));
             painter.rect_filled(played, 2.0, crate::theme::ACCENT);
         }
     }
@@ -381,10 +379,8 @@ fn show_control_bar(
 
     let max_x = bar.right() - crate::theme::SPACE_3 - right_width - half;
     let play_x = bar.center().x.min(max_x).max(timecode.right() + half);
-    let play_rect = egui::Rect::from_center_size(
-        egui::pos2(play_x, bar.center().y),
-        egui::Vec2::splat(34.0),
-    );
+    let play_rect =
+        egui::Rect::from_center_size(egui::pos2(play_x, bar.center().y), egui::Vec2::splat(34.0));
     let play = ui
         .interact(play_rect, ui.id().with("play_button"), egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -478,10 +474,7 @@ fn show_control_bar(
                     percent.into()
                 };
                 let selected = !options.zoom_is_fit && (current - preset).abs() < 1e-4;
-                if ui
-                    .add(egui::Button::selectable(selected, label))
-                    .clicked()
-                {
+                if ui.add(egui::Button::selectable(selected, label)).clicked() {
                     response.zoom_preset = Some(preset);
                     ui.close();
                 }

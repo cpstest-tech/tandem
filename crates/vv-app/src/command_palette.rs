@@ -230,26 +230,18 @@ impl VenturiApp {
                                 );
                             }
                             let mut row_ui = ui.new_child(
-                                egui::UiBuilder::new().max_rect(
-                                    rect.shrink2(egui::vec2(theme::SPACE_2, 0.0)),
-                                ),
+                                egui::UiBuilder::new()
+                                    .max_rect(rect.shrink2(egui::vec2(theme::SPACE_2, 0.0))),
                             );
                             row_ui.horizontal_centered(|ui| {
-                                ui_kit::status_pill(
-                                    ui,
-                                    entry.tone(),
-                                    &t!(entry.category()),
-                                    false,
-                                );
-                                ui.label(
-                                    egui::RichText::new(label)
-                                        .size(theme::FONT_BODY)
-                                        .color(if selected {
-                                            theme::TEXT_PRIMARY
-                                        } else {
-                                            theme::TEXT_SECONDARY
-                                        }),
-                                );
+                                ui_kit::status_pill(ui, entry.tone(), &t!(entry.category()), false);
+                                ui.label(egui::RichText::new(label).size(theme::FONT_BODY).color(
+                                    if selected {
+                                        theme::TEXT_PRIMARY
+                                    } else {
+                                        theme::TEXT_SECONDARY
+                                    },
+                                ));
                                 if let Some(sc) = shortcut {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),

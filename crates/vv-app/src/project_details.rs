@@ -21,7 +21,11 @@ impl VenturiApp {
         let timeline = &self.session.project.timelines[timeline_id];
         let (resolution, fps) = (timeline.resolution, timeline.fps);
         let ratio = Ratio::of(resolution);
-        let folder_path = self.session.path().and_then(|p| p.parent()).map(Path::to_path_buf);
+        let folder_path = self
+            .session
+            .path()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf);
         let name = self
             .session
             .path()

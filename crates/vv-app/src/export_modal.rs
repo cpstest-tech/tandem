@@ -321,14 +321,14 @@ impl ExportModal {
             .backdrop_color(theme::MODAL_SCRIM)
             .frame(crate::ui_kit::modal_frame())
             .show(ctx, |ui| {
-            ui.set_width(width);
-            crate::ui_kit::heading(ui, t!("export.title"));
-            ui.add_space(theme::SPACE_3);
-            match env.running {
-                Some(progress) => outcome = self.running_view(ui, progress),
-                None => outcome = self.settings_view(ui, env, width, body),
-            }
-        });
+                ui.set_width(width);
+                crate::ui_kit::heading(ui, t!("export.title"));
+                ui.add_space(theme::SPACE_3);
+                match env.running {
+                    Some(progress) => outcome = self.running_view(ui, progress),
+                    None => outcome = self.settings_view(ui, env, width, body),
+                }
+            });
         if env.running.is_none() && modal.should_close() {
             return Outcome::Close;
         }

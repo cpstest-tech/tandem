@@ -3108,8 +3108,7 @@ pub fn show_timeline(
 
                     // Waveform: maximum of the bins per column, shape independent of the zoom.
                     let is_audio_track = track_kinds[visual.track_index] == TrackKind::Audio;
-                    let shows_embedded_wave =
-                        !is_audio_track && visual.clip.embedded_audio;
+                    let shows_embedded_wave = !is_audio_track && visual.clip.embedded_audio;
                     if (is_audio_track || shows_embedded_wave)
                         && visual.clip.freeze.is_none()
                         && let ClipSource::Media(media_id) = &visual.clip.source

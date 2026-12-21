@@ -520,7 +520,12 @@ pub fn matte_media_range(
 
 /// Frames to feed through RVM: every missing frame in `start..end` plus up to
 /// `WARMUP_FRAMES` immediately before each missing frame.
-fn compute_needed_mask(content_hash: u64, start: FrameIdx, end: FrameIdx, warm_start: FrameIdx) -> Vec<bool> {
+fn compute_needed_mask(
+    content_hash: u64,
+    start: FrameIdx,
+    end: FrameIdx,
+    warm_start: FrameIdx,
+) -> Vec<bool> {
     let len = (end - warm_start).max(0) as usize;
     let mut need = vec![false; len];
     for f in start..end {

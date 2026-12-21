@@ -43,3 +43,8 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Keep build scripts/proc-macros optimized in release too so bindgen on
+# Windows does not overflow the default 1 MiB thread stack.
+[profile.release.build-override]
+opt-level = 3

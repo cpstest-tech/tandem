@@ -748,37 +748,55 @@ impl VenturiApp {
                     _ => vv_render::assets::AssetKind::Transition,
                 };
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_fx_tab(ui, kind));
                 return;
             }
             RibbonTab::Subtitles => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_subtitles_tab(ui));
                 return;
             }
             RibbonTab::Transcript => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_transcript_tab(ui));
                 return;
             }
             RibbonTab::Styles => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_style_packs_tab(ui));
                 return;
             }
             RibbonTab::AiClips => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_3 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_ai_clips_tab(ui));
                 return;
             }
             RibbonTab::AiSequence => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_3 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_ai_sequence_tab(ui));
                 return;
             }
@@ -794,12 +812,18 @@ impl VenturiApp {
             (RibbonTab::Media, _) => self.show_media_favorites(ui, preview_action),
             (RibbonTab::Text, category) => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_text_tab(ui, category));
             }
             (RibbonTab::Sticker, category) => {
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        theme::SPACE_2 as i8,
+                        theme::SPACE_2 as i8,
+                    ))
                     .show(ui, |ui| self.show_sticker_tab(ui, category));
             }
             (_, category) => {
@@ -834,10 +858,8 @@ impl VenturiApp {
                     for hub in Hub::ALL {
                         if hub == Hub::AiInfographic {
                             ui.add_space(theme::SPACE_1);
-                            let (div, _) = ui.allocate_exact_size(
-                                egui::vec2(24.0, 1.0),
-                                egui::Sense::hover(),
-                            );
+                            let (div, _) =
+                                ui.allocate_exact_size(egui::vec2(24.0, 1.0), egui::Sense::hover());
                             ui.painter().rect_filled(div, 0.0, theme::BORDER_SUBTLE);
                             ui.add_space(theme::SPACE_1);
                         }
@@ -1035,7 +1057,10 @@ impl VenturiApp {
             return;
         }
         let resp = egui::Frame::NONE
-            .inner_margin(egui::Margin::symmetric(theme::SPACE_3 as i8, theme::SPACE_2 as i8))
+            .inner_margin(egui::Margin::symmetric(
+                theme::SPACE_3 as i8,
+                theme::SPACE_2 as i8,
+            ))
             .show(ui, |ui| match hub {
                 Hub::Media => {
                     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1161,7 +1186,10 @@ impl VenturiApp {
         let current = self.library_ribbon.category();
         let mut chosen = current;
         let resp = egui::Frame::NONE
-            .inner_margin(egui::Margin::symmetric(theme::SPACE_2 as i8, theme::SPACE_1 as i8))
+            .inner_margin(egui::Margin::symmetric(
+                theme::SPACE_2 as i8,
+                theme::SPACE_1 as i8,
+            ))
             .show(ui, |ui| {
                 egui::ScrollArea::horizontal()
                     .id_salt(("cat_chips", tab as u8))
@@ -1194,8 +1222,7 @@ impl VenturiApp {
                                         egui::StrokeKind::Inside,
                                     );
                                 } else if resp.hovered() {
-                                    ui.painter()
-                                        .rect_filled(r, 6.0, theme::BG_RAISED_HOVER);
+                                    ui.painter().rect_filled(r, 6.0, theme::BG_RAISED_HOVER);
                                 }
                                 ui.painter()
                                     .galley(r.center() - galley.size() * 0.5, galley, fg);

@@ -3,7 +3,10 @@
 #![allow(dead_code)]
 
 use crate::theme;
-use egui::{Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Pos2, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Pos2,
+    Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, vec2,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tone {
@@ -126,7 +129,12 @@ fn primary_button_inner(
     let galley = ui.painter().layout_no_wrap(text, font, theme::ON_ACCENT);
     let icon_size = 14.0;
     let icon_gap = if icon.is_some() { 6.0 } else { 0.0 };
-    let content_w = galley.size().x + if icon.is_some() { icon_size + icon_gap } else { 0.0 };
+    let content_w = galley.size().x
+        + if icon.is_some() {
+            icon_size + icon_gap
+        } else {
+            0.0
+        };
     let width = if full_width {
         ui.available_width().max(content_w + pad_x * 2.0)
     } else {
@@ -166,7 +174,12 @@ fn primary_button_inner(
         paint_icon(painter, icon_rect, fg);
     }
     let text_pos = Pos2::new(
-        start_x + if icon.is_some() { icon_size + icon_gap } else { 0.0 },
+        start_x
+            + if icon.is_some() {
+                icon_size + icon_gap
+            } else {
+                0.0
+            },
         rect.center().y - galley.size().y * 0.5,
     );
     painter.galley(text_pos, galley, fg);
@@ -181,7 +194,10 @@ pub(crate) fn secondary_button(ui: &mut Ui, text: impl Into<String>, enabled: bo
         theme::TEXT_DISABLED
     };
     let galley = ui.painter().layout_no_wrap(text.into(), font, fg);
-    let size = vec2(galley.size().x + theme::SPACE_3 * 2.0, theme::CONTROL_HEIGHT);
+    let size = vec2(
+        galley.size().x + theme::SPACE_3 * 2.0,
+        theme::CONTROL_HEIGHT,
+    );
     let sense = if enabled {
         Sense::click()
     } else {
@@ -217,8 +233,13 @@ pub(crate) fn secondary_button(ui: &mut Ui, text: impl Into<String>, enabled: bo
 
 pub(crate) fn ghost_button(ui: &mut Ui, text: impl Into<String>) -> Response {
     let font = FontId::proportional(theme::FONT_BODY);
-    let galley = ui.painter().layout_no_wrap(text.into(), font, theme::TEXT_SECONDARY);
-    let size = vec2(galley.size().x + theme::SPACE_2 * 2.0, theme::CONTROL_HEIGHT);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.into(), font, theme::TEXT_SECONDARY);
+    let size = vec2(
+        galley.size().x + theme::SPACE_2 * 2.0,
+        theme::CONTROL_HEIGHT,
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let hovered = response.hovered();
@@ -231,7 +252,8 @@ pub(crate) fn ghost_button(ui: &mut Ui, text: impl Into<String>) -> Response {
     } else {
         theme::TEXT_SECONDARY
     };
-    ui.painter().galley(rect.center() - galley.size() * 0.5, galley, fg);
+    ui.painter()
+        .galley(rect.center() - galley.size() * 0.5, galley, fg);
     response
 }
 
@@ -240,7 +262,10 @@ pub(crate) fn destructive_button(ui: &mut Ui, text: impl Into<String>) -> Respon
     let galley = ui
         .painter()
         .layout_no_wrap(text.into(), font, theme::ON_DESTRUCTIVE);
-    let size = vec2(galley.size().x + theme::SPACE_3 * 2.0, theme::CONTROL_HEIGHT);
+    let size = vec2(
+        galley.size().x + theme::SPACE_3 * 2.0,
+        theme::CONTROL_HEIGHT,
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let fill = if response.hovered() {
@@ -249,8 +274,11 @@ pub(crate) fn destructive_button(ui: &mut Ui, text: impl Into<String>) -> Respon
         theme::DESTRUCTIVE
     };
     ui.painter().rect_filled(rect, theme::RADIUS_CONTROL, fill);
-    ui.painter()
-        .galley(rect.center() - galley.size() * 0.5, galley, theme::ON_DESTRUCTIVE);
+    ui.painter().galley(
+        rect.center() - galley.size() * 0.5,
+        galley,
+        theme::ON_DESTRUCTIVE,
+    );
     response
 }
 
@@ -276,9 +304,15 @@ pub(crate) fn icon_button(
     } else {
         (Color32::TRANSPARENT, Stroke::NONE, theme::TEXT_SECONDARY)
     };
-    ui.painter()
-        .rect(rect, theme::RADIUS_CONTROL, fill, stroke, StrokeKind::Inside);
-    let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat((side * 0.5).clamp(14.0, 18.0)));
+    ui.painter().rect(
+        rect,
+        theme::RADIUS_CONTROL,
+        fill,
+        stroke,
+        StrokeKind::Inside,
+    );
+    let icon_rect =
+        Rect::from_center_size(rect.center(), Vec2::splat((side * 0.5).clamp(14.0, 18.0)));
     paint_icon(ui.painter(), icon_rect, fg);
     response.on_hover_text(tooltip)
 }
@@ -305,8 +339,13 @@ pub(crate) fn rail_button(
     } else {
         (Color32::TRANSPARENT, Stroke::NONE, theme::TEXT_SECONDARY)
     };
-    ui.painter()
-        .rect(rect, theme::RADIUS_CONTROL, fill, stroke, StrokeKind::Inside);
+    ui.painter().rect(
+        rect,
+        theme::RADIUS_CONTROL,
+        fill,
+        stroke,
+        StrokeKind::Inside,
+    );
     if active {
         let pill = Rect::from_center_size(
             Pos2::new(rect.left() - 3.0, rect.center().y),
@@ -404,8 +443,11 @@ pub(crate) fn status_pill(ui: &mut Ui, tone: Tone, label: &str, dot: bool) -> Re
             .circle_filled(Pos2::new(x + 3.0, rect.center().y), 3.0, fg);
         x += dot_space;
     }
-    ui.painter()
-        .galley(Pos2::new(x, rect.center().y - galley.size().y * 0.5), galley, fg);
+    ui.painter().galley(
+        Pos2::new(x, rect.center().y - galley.size().y * 0.5),
+        galley,
+        fg,
+    );
     response
 }
 
@@ -449,7 +491,8 @@ pub(crate) fn segmented_control<T: Copy + PartialEq>(
         .collect();
     let gap = 2.0;
     let pad = 2.0;
-    let min_total: f32 = widths.iter().sum::<f32>() + gap * items.len().saturating_sub(1) as f32 + pad * 2.0;
+    let min_total: f32 =
+        widths.iter().sum::<f32>() + gap * items.len().saturating_sub(1) as f32 + pad * 2.0;
     let available = ui.available_width();
     let overflows = min_total > available + 0.5;
 
@@ -491,10 +534,11 @@ pub(crate) fn segmented_control<T: Copy + PartialEq>(
                             theme::TEXT_SECONDARY
                         };
                         ui.painter().rect_filled(rect, 6.0, fill);
-                        let galley = ui
-                            .painter()
-                            .layout_no_wrap((*label).to_owned(), font.clone(), fg);
-                        ui.painter().galley(rect.center() - galley.size() * 0.5, galley, fg);
+                        let galley =
+                            ui.painter()
+                                .layout_no_wrap((*label).to_owned(), font.clone(), fg);
+                        ui.painter()
+                            .galley(rect.center() - galley.size() * 0.5, galley, fg);
                         if resp.clicked() && !selected {
                             *value = *item;
                             changed = true;
@@ -612,8 +656,7 @@ pub(crate) fn search_field(
                     let (cr, cresp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
                     let cresp = cresp.on_hover_cursor(CursorIcon::PointingHand);
                     if cresp.hovered() {
-                        ui.painter()
-                            .rect_filled(cr, 4.0, theme::BG_RAISED_HOVER);
+                        ui.painter().rect_filled(cr, 4.0, theme::BG_RAISED_HOVER);
                     }
                     icons::x(
                         ui.painter(),
@@ -632,8 +675,7 @@ pub(crate) fn search_field(
                     let (tr, tresp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                     let tresp = tresp.on_hover_cursor(CursorIcon::PointingHand);
                     if tresp.hovered() {
-                        ui.painter()
-                            .rect_filled(tr, 5.0, theme::BG_RAISED_HOVER);
+                        ui.painter().rect_filled(tr, 5.0, theme::BG_RAISED_HOVER);
                     }
                     icon_fn(
                         ui.painter(),

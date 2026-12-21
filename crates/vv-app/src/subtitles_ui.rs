@@ -174,7 +174,8 @@ pub(crate) fn template_name(id: &str) -> std::borrow::Cow<'static, str> {
 }
 
 fn primary_button(ui: &mut egui::Ui, text: String, enabled: bool) -> egui::Response {
-    let button = crate::ui_kit::primary_button_widget(text).min_size(egui::vec2(0.0, theme::FIELD_HEIGHT));
+    let button =
+        crate::ui_kit::primary_button_widget(text).min_size(egui::vec2(0.0, theme::FIELD_HEIGHT));
     ui.add_enabled(enabled, button)
 }
 

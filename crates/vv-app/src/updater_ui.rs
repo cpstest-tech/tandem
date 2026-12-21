@@ -107,9 +107,9 @@ impl VenturiApp {
             .backdrop_color(theme::MODAL_SCRIM)
             .frame(crate::ui_kit::modal_frame())
             .show(ctx, |ui| {
-            ui.set_max_width(420.0);
-            choice = dialog_body(ui, dialog);
-        });
+                ui.set_max_width(420.0);
+                choice = dialog_body(ui, dialog);
+            });
         if choice.is_none() && modal.should_close() {
             choice = Some(match dialog {
                 Dialog::Offer(..) => Choice::NotNow,

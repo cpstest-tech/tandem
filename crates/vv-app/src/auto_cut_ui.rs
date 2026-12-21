@@ -162,7 +162,9 @@ impl VenturiApp {
                                     apply |= ui
                                         .add_enabled(
                                             enabled,
-                                            crate::ui_kit::primary_button_widget(t!("auto_cut.delete")),
+                                            crate::ui_kit::primary_button_widget(t!(
+                                                "auto_cut.delete"
+                                            )),
                                         )
                                         .clicked();
                                     close |= ui.button(t!("common.cancel")).clicked();
