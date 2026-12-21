@@ -215,6 +215,7 @@ fn leaving_a_compound_puts_the_playhead_where_its_frame_is_outside() {
     );
     clip.source_offset = 10;
     let root = &mut app.session.project.timelines[root_id];
+    root.tracks.push(Track::new(TrackKind::Audio));
     let (video, _) = root.tracks_of_kind(TrackKind::Video).next().unwrap();
     root.tracks[video].insert_sorted(clip);
     app.timeline_state.playhead = 7;
@@ -268,6 +269,7 @@ fn enter_targets_the_selected_compound_counting_linked_parts_as_one() {
     let mut audio_part = clip.clone();
     audio_part.id = app.session.project.alloc_clip_id();
     let root = &mut app.session.project.timelines[root_id];
+    root.tracks.push(Track::new(TrackKind::Audio));
     let (video, _) = root.tracks_of_kind(TrackKind::Video).next().unwrap();
     let (audio, _) = root.tracks_of_kind(TrackKind::Audio).next().unwrap();
     root.tracks[video].insert_sorted(clip);
@@ -810,7 +812,10 @@ fn dropping_several_media_is_a_single_undo_step() {
         .iter()
         .map(|t| t.clips.len())
         .sum();
-    assert!(clips_after_drop >= 3, "video + audio of both media");
+    assert_eq!(
+        clips_after_drop, 2,
+        "one clip per media (audio is embedded)"
+    );
 
     app.session.history.undo(&mut app.session.project);
 
@@ -4292,7 +4297,8 @@ fn in_out_marks_on_the_preview_trim_the_clip_dropped_on_the_timeline() {
     );
     let timeline = &app.session.project.timelines[app.timeline_id.unwrap()];
     let clips: Vec<_> = timeline.tracks.iter().flat_map(|t| &t.clips).collect();
-    assert_eq!(clips.len(), 2, "video + audio");
+    assert_eq!(clips.len(), 1, "video with embedded audio");
+    assert!(clips[0].embedded_audio);
     for clip in clips {
         assert_eq!(
             (clip.source_in(), clip.source_out(), clip.timeline_start),
@@ -5219,34 +5225,10 @@ fn add_media_to_timeline_creates_one_audio_clip_per_audio_stream() {
     let timeline_id = app.timeline_id.unwrap();
     let tl = &app.session.project.timelines[timeline_id];
 
-    assert_eq!(
-        tl.tracks.len(),
-        3,
-        "video + 2 audio tracks (one created on the fly for the second stream)"
-    );
+    assert_eq!(tl.tracks.len(), 1, "video track only (audio is embedded)");
     assert_eq!(tl.tracks[0].kind, TrackKind::Video);
-    assert_eq!(tl.tracks[1].kind, TrackKind::Audio);
-    assert_eq!(tl.tracks[2].kind, TrackKind::Audio);
     assert_eq!(tl.tracks[0].clips.len(), 1);
-    assert_eq!(tl.tracks[1].clips.len(), 1);
-    assert_eq!(tl.tracks[2].clips.len(), 1);
-
-    let video_clip = &tl.tracks[0].clips[0];
-    let audio_clip_0 = &tl.tracks[1].clips[0];
-    let audio_clip_1 = &tl.tracks[2].clips[0];
-
-    assert_eq!(audio_clip_0.audio_stream_index, 0);
-    assert_eq!(audio_clip_1.audio_stream_index, 1);
-
-    // Video and *all* the audio streams end up in the same linked
-    // group (`Clip::linked_group`), not only the first.
-    let group = video_clip.linked_group.expect("the video is linked");
-    assert_eq!(audio_clip_0.linked_group, Some(group));
-    assert_eq!(
-        audio_clip_1.linked_group,
-        Some(group),
-        "the second audio stream is part of the same group too"
-    );
+    assert!(tl.tracks[0].clips[0].embedded_audio);
 }
 
 #[test]
@@ -5511,6 +5493,7 @@ fn inside_a_compound_clip_the_view_keeps_the_root_and_the_playhead_outside() {
     let media = insert_compound_media(&mut app, nested_id);
     let clip_id = app.session.project.alloc_clip_id();
     let root = &mut app.session.project.timelines[root_id];
+    root.tracks.push(Track::new(TrackKind::Audio));
     let (video, _) = root.tracks_of_kind(TrackKind::Video).next().unwrap();
     root.tracks[video].insert_sorted(vv_core::Clip::from_source_range(
         clip_id,
