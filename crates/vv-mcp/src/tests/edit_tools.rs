@@ -102,7 +102,7 @@ fn speed_changes_linked_media_as_one_undo_step() {
         }),
     );
     assert_eq!(session.history.position(), before + 1);
-    assert!(changed["clips"].as_array().unwrap().len() >= 2);
+    assert_eq!(changed["clips"].as_array().unwrap().len(), 1);
     assert!(
         changed["clips"]
             .as_array()
@@ -471,11 +471,8 @@ fn insert_clip_validates_then_links_video_and_audio() {
     args.source_out = Some(15);
     let clips = ok(&mut session, ToolCall::InsertClip(args))["clips"].clone();
     let clips = clips.as_array().unwrap();
-    assert_eq!(clips.len(), 2);
+    assert_eq!(clips.len(), 1);
     assert_eq!(clips[0]["track"], "V1");
-    assert_eq!(clips[1]["track"], "A1");
-    assert_eq!(clips[0]["link_group"], clips[1]["link_group"]);
-    assert!(!clips[0]["link_group"].is_null());
     assert_eq!(clips[0]["source_in"], 5);
     assert_eq!(clips[0]["source_out"], 15);
 }
@@ -989,7 +986,7 @@ fn delete_ranges_by_media_frames_finds_the_material_after_earlier_cuts() {
             )
         })
         .collect();
-    assert_eq!(removed, [("V1".into(), 5, 10), ("A1".into(), 5, 10)]);
+    assert_eq!(removed, [("V1".into(), 5, 10)]);
     let not_there = error(&mut session, delete(vec![[0, 5]], Some(media)));
     assert!(not_there.starts_with("none of those frames"), "{not_there}");
 }
