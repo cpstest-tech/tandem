@@ -1,4 +1,5 @@
 use super::*;
+use crate::run_headless;
 use rmcp::ClientHandler;
 use rmcp::model::{CallToolRequestParams, ClientConfig};
 
@@ -35,9 +36,56 @@ async fn tools_are_listed_with_schemas_and_errors_are_tool_errors() {
     let info = client.peer_info().unwrap();
     assert_eq!(info.server_info.as_ref().unwrap().name, "tandem");
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 66);
-    assert!(tools.iter().any(|tool| tool.name == "analyze_reference"));
-    assert!(tools.iter().any(|tool| tool.name == "set_clip_speed"));
+    assert_eq!(tools.len(), 115);
+    for expected in [
+        "analyze_reference",
+        "set_clip_speed",
+        "generate_captions",
+        "apply_subtitle_template",
+        "apply_filter",
+        "set_title_style",
+        "batch_edit",
+        "list_library",
+        "insert_library_item",
+        "generate_infographic",
+        "list_infographics",
+        "render_infographic_tsx",
+        "slip_clips",
+        "replace_clip_media",
+        "close_all_gaps",
+        "set_clips_reversed",
+        "remove_track",
+        "set_timeline_settings",
+        "copy_clip_attributes",
+        "get_history",
+        "create_folder",
+        "set_color_grade",
+        "set_clip_filter",
+        "set_clip_canvas",
+        "set_clip_blend_mode",
+        "set_clip_cutout",
+        "set_clip_motion",
+        "set_clip_voice",
+        "get_captions",
+        "edit_caption_line",
+        "import_srt",
+        "export_srt",
+        "list_subtitle_templates",
+        "list_text_anim_presets",
+        "set_beat_markers",
+        "add_audio_effect",
+        "render_media_frame",
+        "detect_silences",
+        "revise_infographic",
+        "cancel_infographic",
+        "delete_infographic",
+        "check_safe_zones",
+    ] {
+        assert!(
+            tools.iter().any(|tool| tool.name == expected),
+            "missing tool {expected}"
+        );
+    }
     let delete_ranges = tools.iter().find(|t| t.name == "delete_ranges").unwrap();
     assert!(delete_ranges.input_schema.contains_key("properties"));
 

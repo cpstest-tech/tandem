@@ -185,6 +185,8 @@ pub struct ExportProgress {
     pub error: Option<ExportError>,
     /// Updated along with `current_frame`, not only at the end.
     pub elapsed: std::time::Duration,
+    /// When the active export stage started, for live elapsed reporting.
+    pub started_at: Option<std::time::Instant>,
     pub decode: StageStats,
     pub compose: StageStats,
     pub encode: StageStats,
@@ -246,8 +248,17 @@ impl PreviewFrame {
 }
 
 impl ExportProgress {
+    pub fn live_elapsed(&self) -> std::time::Duration {
+        if !self.done && self.error.is_none() {
+            self.started_at
+                .map_or(self.elapsed, |started| started.elapsed())
+        } else {
+            self.elapsed
+        }
+    }
+
     pub fn fps(&self) -> Option<f64> {
-        rate(self.current_frame, self.elapsed)
+        rate(self.current_frame, self.live_elapsed())
     }
 
     /// Share of the elapsed time `stage` spent working; the rest it waited
@@ -634,7 +645,11 @@ fn export_video(
     let retimed = output_fps != timeline.fps;
     let total_frames =
         output_frame_count((range.end - range.start).max(0), timeline.fps, output_fps);
-    progress.lock().unwrap().total_frames = total_frames;
+    {
+        let mut p = progress.lock().unwrap();
+        p.total_frames = total_frames;
+        p.started_at = Some(started);
+    }
     if total_frames <= 0 {
         finish();
         return Ok(());
@@ -1109,6 +1124,7 @@ fn export_audio_file(
     if report {
         let mut p = progress.lock().unwrap();
         p.total_frames = (range.end - range.start).max(0);
+        p.started_at = Some(started);
         p.output_path = path.to_owned();
     }
     created.push(path.to_owned());

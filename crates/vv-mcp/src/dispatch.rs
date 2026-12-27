@@ -27,6 +27,14 @@ pub enum Pending {
     },
     /// Work on a thread of its own: the host checks it with `poll`.
     Worker(std::sync::mpsc::Receiver<ToolResult>),
+    /// Whisper transcription that commits captions once done.
+    Captions {
+        timeline: vv_core::TimelineId,
+        target_track: Option<usize>,
+        template: &'static vv_core::SubtitleTemplate,
+        linked: bool,
+        rx: std::sync::mpsc::Receiver<Result<vv_session::transcript::Transcript, ToolError>>,
+    },
 }
 
 impl Pending {
@@ -41,6 +49,46 @@ impl Pending {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 Some(Err(ToolError("the work failed unexpectedly".into())))
             }
+        }
+    }
+
+    pub fn poll_with_session(&self, session: &mut Session) -> Option<ToolResult> {
+        match self {
+            Pending::Worker(_) => self.poll(),
+            Pending::Captions {
+                timeline,
+                target_track,
+                template,
+                linked,
+                rx,
+            } => match rx.try_recv() {
+                Ok(Ok(found)) => {
+                    let words: Vec<vv_core::CaptionWord> = found
+                        .words
+                        .into_iter()
+                        .map(|w| vv_core::CaptionWord {
+                            text: w.text,
+                            start_ms: w.start_ms,
+                            end_ms: w.end_ms.max(w.start_ms),
+                        })
+                        .collect();
+                    Some(edit_tools::commit_captions(
+                        session,
+                        *timeline,
+                        *target_track,
+                        template,
+                        found.language,
+                        words,
+                        *linked,
+                    ))
+                }
+                Ok(Err(e)) => Some(Err(e)),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Err(ToolError(
+                    "caption transcription failed unexpectedly".into(),
+                ))),
+            },
+            _ => None,
         }
     }
 
@@ -104,6 +152,9 @@ pub fn dispatch(session: &mut Session, call: ToolCall) -> Dispatch {
         ToolCall::GetAudioLevels(args) => media_tools::audio_levels(session, args),
         ToolCall::Transcribe(args) => media_tools::transcribe(session, args),
         ToolCall::AnalyzeReference(args) => media_tools::analyze_reference(session, args),
+        ToolCall::GenerateCaptions(args) => media_tools::generate_captions(session, args),
+        ToolCall::RenderMediaFrame(args) => media_tools::render_media_frame(session, args),
+        ToolCall::DetectSilences(args) => media_tools::detect_silences(session, args),
         call => Dispatch::Handled(run(session, call)),
     }
 }
@@ -220,6 +271,51 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         ToolCall::SetClipColor(args) => edit_tools::set_clip_color(session, args),
         ToolCall::SetClipMasks(args) => edit_tools::set_clip_masks(session, args),
         ToolCall::SetTransition(args) => edit_tools::set_transition(session, args),
+        ToolCall::ApplySubtitleTemplate(args) => edit_tools::apply_subtitle_template(session, args),
+        ToolCall::ApplyFilter(args) => edit_tools::apply_filter(session, args),
+        ToolCall::SetTitleStyle(args) => edit_tools::set_title_style(session, args),
+        ToolCall::BatchEdit(args) => {
+            edit_tools::batch_edit(session, args, &mut |_, call| Err(call))
+        }
+        ToolCall::SlipClips(args) => crate::extra_tools::slip_clips(session, args),
+        ToolCall::ReplaceClipMedia(args) => crate::extra_tools::replace_clip_media(session, args),
+        ToolCall::CloseAllGaps(args) => crate::extra_tools::close_all_gaps(session, args),
+        ToolCall::SetClipsReversed(args) => crate::extra_tools::set_clips_reversed(session, args),
+        ToolCall::RemoveTrack(args) => crate::extra_tools::remove_track(session, args),
+        ToolCall::SetTimelineSettings(args) => {
+            crate::extra_tools::set_timeline_settings(session, args)
+        }
+        ToolCall::CopyClipAttributes(args) => {
+            crate::extra_tools::copy_clip_attributes(session, args)
+        }
+        ToolCall::GetHistory => crate::extra_tools::get_history(session),
+        ToolCall::CreateFolder(args) => crate::extra_tools::create_folder(session, args),
+        ToolCall::RenameFolder(args) => crate::extra_tools::rename_folder(session, args),
+        ToolCall::MoveFolder(args) => crate::extra_tools::move_folder(session, args),
+        ToolCall::DeleteFolder(args) => crate::extra_tools::delete_folder(session, args),
+        ToolCall::MoveMediaToFolder(args) => {
+            crate::extra_tools::move_media_to_folder(session, args)
+        }
+        ToolCall::RemoveMedia(args) => crate::extra_tools::remove_media(session, args),
+        ToolCall::RelinkMedia(args) => crate::extra_tools::relink_media(session, args),
+        ToolCall::SetMediaTags(args) => crate::extra_tools::set_media_tags(session, args),
+        ToolCall::SetColorGrade(args) => crate::extra_tools::set_color_grade(session, args),
+        ToolCall::SetClipFilter(args) => crate::extra_tools::set_clip_filter(session, args),
+        ToolCall::SetClipCanvas(args) => crate::extra_tools::set_clip_canvas(session, args),
+        ToolCall::SetClipBlendMode(args) => crate::extra_tools::set_clip_blend_mode(session, args),
+        ToolCall::SetClipCutout(args) => crate::extra_tools::set_clip_cutout(session, args),
+        ToolCall::SetClipMotion(args) => crate::extra_tools::set_clip_motion(session, args),
+        ToolCall::SetClipVoice(args) => crate::extra_tools::set_clip_voice(session, args),
+        ToolCall::GetCaptions(args) => crate::extra_tools::get_captions(session, args),
+        ToolCall::EditCaptionLine(args) => crate::extra_tools::edit_caption_line(session, args),
+        ToolCall::ImportSrt(args) => crate::extra_tools::import_srt(session, args),
+        ToolCall::ExportSrt(args) => crate::extra_tools::export_srt(session, args),
+        ToolCall::ListSubtitleTemplates => crate::extra_tools::list_subtitle_templates(),
+        ToolCall::ListTextAnimPresets => crate::extra_tools::list_text_anim_presets(),
+        ToolCall::SetBeatMarkers(args) => crate::extra_tools::set_beat_markers(session, args),
+        ToolCall::AddAudioEffect(args) => crate::extra_tools::add_audio_effect(session, args),
+        ToolCall::RemoveAudioEffect(args) => crate::extra_tools::remove_audio_effect(session, args),
+        ToolCall::MoveAudioEffect(args) => crate::extra_tools::move_audio_effect(session, args),
         ToolCall::Export(args) => media_tools::export(session, args),
         ToolCall::ExportStatus(args) => media_tools::export_status(session, args),
         ToolCall::CancelExport(args) => media_tools::cancel_export(session, args),
@@ -255,12 +351,26 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         | ToolCall::InsertAiClips(_) => Err(ToolError(
             "only available when attached to the Tandem window (tandem mcp --attach)".into(),
         )),
+        ToolCall::ListLibrary(_)
+        | ToolCall::InsertLibraryItem(_)
+        | ToolCall::GenerateInfographic(_)
+        | ToolCall::ListInfographics(_)
+        | ToolCall::RenderInfographicTsx(_)
+        | ToolCall::ReviseInfographic(_)
+        | ToolCall::CancelInfographic(_)
+        | ToolCall::DeleteInfographic(_)
+        | ToolCall::CheckSafeZones(_) => Err(ToolError(
+            "only available through the Tandem binary (tandem mcp)".into(),
+        )),
         ToolCall::ImportMedia(_)
         | ToolCall::ImportOtio(_)
         | ToolCall::RenderFrame(_)
         | ToolCall::GetAudioLevels(_)
         | ToolCall::Transcribe(_)
-        | ToolCall::AnalyzeReference(_) => Err(ToolError("deferred call run as immediate".into())),
+        | ToolCall::AnalyzeReference(_)
+        | ToolCall::GenerateCaptions(_)
+        | ToolCall::RenderMediaFrame(_)
+        | ToolCall::DetectSilences(_) => Err(ToolError("deferred call run as immediate".into())),
     }
 }
 

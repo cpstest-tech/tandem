@@ -220,6 +220,7 @@ fn host_loop(shared: &Shared, inbox: &vv_mcp::McpInbox, ctx: &egui::Context) {
                 for event in &ticked {
                     pending.resolve(session, event);
                 }
+                pending.poll_session(session);
                 shared.ui().events_for_ui.extend(ticked);
             }
         }
@@ -462,7 +463,37 @@ fn handle_request(
         _ => {}
     }
     let McpRequest { call, reply: to } = request;
-    match vv_mcp::dispatch(session, call) {
+    let load_settings = || {
+        settings::Settings::default_path()
+            .as_deref()
+            .map(settings::Settings::load)
+            .unwrap_or_default()
+    };
+    let dispatched = match call {
+        ToolCall::BatchEdit(args) => {
+            let settings = load_settings();
+            Dispatch::Handled(vv_mcp::batch_edit(session, args, &mut |s, c| {
+                mcp_ext::handle(s, &settings, c)
+            }))
+        }
+        call @ (ToolCall::ListLibrary(_)
+        | ToolCall::InsertLibraryItem(_)
+        | ToolCall::ListInfographics(_)
+        | ToolCall::GenerateInfographic(_)
+        | ToolCall::RenderInfographicTsx(_)
+        | ToolCall::ReviseInfographic(_)
+        | ToolCall::CancelInfographic(_)
+        | ToolCall::DeleteInfographic(_)
+        | ToolCall::CheckSafeZones(_)) => {
+            let settings = load_settings();
+            match mcp_ext::handle(session, &settings, call) {
+                Ok(d) => d,
+                Err(call) => vv_mcp::dispatch(session, call),
+            }
+        }
+        call => vv_mcp::dispatch(session, call),
+    };
+    match dispatched {
         Dispatch::Handled(result) => {
             let _ = to.send(result);
         }

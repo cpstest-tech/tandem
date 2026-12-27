@@ -157,6 +157,44 @@ fn snapped_to_a_common_rate(measured: i32) -> i32 {
         .unwrap_or(measured)
 }
 
+/// Display rotation from the stream's Display Matrix side data (or legacy
+/// `rotate` metadata tag), snapped to 0/90/180/270 degrees clockwise.
+pub fn video_rotation(stream: &ffmpeg::format::stream::Stream) -> u16 {
+    for data in stream.side_data() {
+        if data.kind() == ffmpeg::codec::packet::side_data::Type::DisplayMatrix {
+            return display_matrix_rotation_cw(data.data());
+        }
+    }
+    stream
+        .metadata()
+        .get("rotate")
+        .and_then(|v| v.parse::<f64>().ok())
+        .map(snap_rotation_cw)
+        .unwrap_or(0)
+}
+
+fn display_matrix_rotation_cw(data: &[u8]) -> u16 {
+    if data.len() < 36 {
+        return 0;
+    }
+    let m = |i: usize| i32::from_ne_bytes(data[i * 4..i * 4 + 4].try_into().unwrap()) as f64;
+    let sx = (m(0) * m(0) + m(3) * m(3)).sqrt();
+    let sy = (m(1) * m(1) + m(4) * m(4)).sqrt();
+    if sx == 0.0 || sy == 0.0 {
+        return 0;
+    }
+    // Matches FFmpeg's `av_display_rotation_get`, negated to clockwise degrees.
+    let cw_deg = (m(1) / sy).atan2(m(0) / sx).to_degrees();
+    snap_rotation_cw(cw_deg)
+}
+
+fn snap_rotation_cw(degrees: f64) -> u16 {
+    if !degrees.is_finite() {
+        return 0;
+    }
+    (((degrees / 90.0).round() as i32).rem_euclid(4) * 90) as u16
+}
+
 pub fn probe(path: &Path) -> Result<MediaMeta, crate::MediaError> {
     ensure_init();
     let input = ffmpeg::format::input(&path)?;
@@ -164,10 +202,16 @@ pub fn probe(path: &Path) -> Result<MediaMeta, crate::MediaError> {
     let video = match video_stream(&input) {
         Some(video) => {
             let fps = media_fps(path, &video);
+            let rotation = video_rotation(&video);
             let decoder = ffmpeg::codec::context::Context::from_parameters(video.parameters())?
                 .decoder()
                 .video()?;
-            Some((fps, decoder.width(), decoder.height()))
+            let (width, height) = if matches!(rotation, 90 | 270) {
+                (decoder.height(), decoder.width())
+            } else {
+                (decoder.width(), decoder.height())
+            };
+            Some((fps, width, height))
         }
         None => None,
     };

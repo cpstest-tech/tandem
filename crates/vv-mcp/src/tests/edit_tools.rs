@@ -1155,3 +1155,462 @@ fn masks_are_set_reported_and_validated() {
         json!([])
     );
 }
+
+#[test]
+fn generate_captions_and_apply_subtitle_template_use_native_templates() {
+    let mut session = Session::default();
+    let timeline = with_timeline(&mut session);
+    let generated = ok(
+        &mut session,
+        ToolCall::GenerateCaptions(GenerateCaptionsArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            template_id: Some("word_pop".into()),
+            track: Some("V1".into()),
+            language: Some("it".into()),
+            words: Some(vec![
+                CaptionWordArg {
+                    text: "ciao".into(),
+                    start_ms: 0,
+                    end_ms: 400,
+                },
+                CaptionWordArg {
+                    text: "mondo".into(),
+                    start_ms: 420,
+                    end_ms: 900,
+                },
+            ]),
+            media_id: None,
+            stream: None,
+            range: None,
+            force_transcribe: false,
+            linked: true,
+        }),
+    );
+    assert_eq!(generated["template_id"], "word_pop");
+    assert_eq!(generated["language"], "it");
+    assert_eq!(generated["track"], "V1");
+    assert_eq!(generated["clip_count"], 2);
+    let first_id = generated["clips"][0]["id"].as_str().unwrap().to_owned();
+    let fx = clip_effects(&mut session, &timeline, &first_id);
+    assert_eq!(fx["title"]["font_family"], "ZY Resolve");
+    assert_eq!(fx["title"]["case"], "Upper");
+    assert_eq!(fx["title"]["anim"]["enter"]["id"], "sub_pop");
+    assert_eq!(fx["filters"][0]["kind"], "DropShadow");
+
+    let switched = ok(
+        &mut session,
+        ToolCall::ApplySubtitleTemplate(ApplySubtitleTemplateArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            template_id: "line_classic".into(),
+            track: None,
+            language: None,
+            words: None,
+            linked: true,
+        }),
+    );
+    assert_eq!(switched["template_id"], "line_classic");
+    assert_eq!(switched["language"], "it");
+    assert_eq!(switched["clip_count"], 1);
+    let line_id = switched["clips"][0]["id"].as_str().unwrap().to_owned();
+    let line_fx = clip_effects(&mut session, &timeline, &line_id);
+    assert_eq!(line_fx["title"]["font_family"], "Montserrat");
+    assert_eq!(line_fx["title"]["background"]["enabled"], true);
+
+    assert!(
+        error(
+            &mut session,
+            ToolCall::ApplySubtitleTemplate(ApplySubtitleTemplateArgs {
+                timeline_id: timeline.clone(),
+                if_revision: None,
+                template_id: "nonexistent".into(),
+                track: None,
+                language: None,
+                words: None,
+                linked: true,
+            })
+        )
+        .contains("word_pop")
+    );
+}
+
+#[test]
+fn apply_filter_and_set_title_style_update_clips_ergonomically() {
+    let mut session = Session::default();
+    let timeline = with_timeline(&mut session);
+    let added = ok(
+        &mut session,
+        ToolCall::AddTitle(AddTitleArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            text: "Hello".into(),
+            at: 0,
+            duration: Some(30),
+            track: None,
+            size: None,
+            color: None,
+            position: None,
+        }),
+    );
+    let clip = added["clips"][0]["id"].as_str().unwrap().to_owned();
+
+    // Non-media clips keep consistent source_in / source_out.
+    let tl = ok(
+        &mut session,
+        ToolCall::GetTimeline(TimelineArgs {
+            timeline_id: timeline.clone(),
+        }),
+    );
+    let tl_clip = &tl["tracks"][0]["clips"][0];
+    let detail = ok(
+        &mut session,
+        ToolCall::GetClip(ClipArgs {
+            timeline_id: timeline.clone(),
+            clip_id: clip.clone(),
+        }),
+    );
+    assert_eq!(tl_clip["source_in"], 0);
+    assert_eq!(tl_clip["source_out"], 30);
+    assert_eq!(detail["source_in"], tl_clip["source_in"]);
+    assert_eq!(detail["source_out"], tl_clip["source_out"]);
+
+    let filtered = ok(
+        &mut session,
+        ToolCall::ApplyFilter(ApplyFilterArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            clip_ids: vec![clip.clone()],
+            asset_id: "filters/vivid".into(),
+            intensity: Some(0.8),
+            params: None,
+            enabled: Some(true),
+            remove: false,
+            replace: false,
+        }),
+    );
+    assert_eq!(filtered["asset_id"], "filters/vivid");
+    let fx = clip_effects(&mut session, &timeline, &clip);
+    assert_eq!(fx["assets"][0]["id"], "filters/vivid");
+    assert!((fx["assets"][0]["params"][0].as_f64().unwrap() - 0.8).abs() < 1e-5);
+
+    ok(
+        &mut session,
+        ToolCall::SetTitleStyle(SetTitleStyleArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            clip_ids: vec![clip.clone()],
+            text: Some("Boom".into()),
+            font_family: Some("Montserrat".into()),
+            font_weight: Some(800),
+            italic: Some(false),
+            size: Some(72.0),
+            color: Some([1.0, 0.9, 0.1, 1.0]),
+            case: Some(FontCaseArg::Upper),
+            align: Some(TextAlignArg::Center),
+            position: Some([0.0, -100.0]),
+            tracking: Some(10.0),
+            line_spacing: Some(4.0),
+            stroke: Some(TitleStrokeArg {
+                enabled: Some(true),
+                color: Some([0.0, 0.0, 0.0, 1.0]),
+                width: Some(5.0),
+                join: Some(StrokeJoinArg::Round),
+            }),
+            shadow: Some(TitleShadowArg {
+                enabled: Some(true),
+                color: Some([0.0, 0.0, 0.0, 1.0]),
+                offset: Some([0.0, 0.0]),
+                blur: Some(4.0),
+                opacity: Some(90.0),
+                grow: Some(2.0),
+                as_filter: true,
+            }),
+            background: Some(TitleBackgroundArg {
+                enabled: Some(true),
+                color: Some([0.0, 0.0, 0.0, 1.0]),
+                opacity: Some(60.0),
+                corner_radius: Some(0.2),
+                padding: Some(0.3),
+                outline_color: None,
+                outline_width: None,
+                width: None,
+                height: None,
+                shape: Some(BackgroundShapeArg::Pill),
+                rotation: None,
+            }),
+            anim_enter: Some("sub_pop".into()),
+            anim_enter_duration: Some(0.25),
+            anim_exit: None,
+            anim_loop: None,
+        }),
+    );
+    let styled = clip_effects(&mut session, &timeline, &clip);
+    assert_eq!(styled["title"]["content"]["default"], "Boom");
+    assert_eq!(styled["title"]["font_family"], "Montserrat");
+    assert_eq!(styled["title"]["font_weight"], 800);
+    assert_eq!(styled["title"]["case"], "Upper");
+    assert_eq!(styled["title"]["style"]["strokes"][0]["width"], 5.0);
+    assert_eq!(styled["title"]["background"]["shape"], "Pill");
+    assert_eq!(styled["title"]["anim"]["enter"]["id"], "sub_pop");
+    assert_eq!(styled["title"]["anim"]["enter"]["duration"], 0.25);
+    assert_eq!(styled["filters"][0]["kind"], "DropShadow");
+
+    ok(
+        &mut session,
+        ToolCall::ApplyFilter(ApplyFilterArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            clip_ids: vec![clip.clone()],
+            asset_id: "filters/vivid".into(),
+            intensity: None,
+            params: None,
+            enabled: None,
+            remove: true,
+            replace: false,
+        }),
+    );
+    assert_eq!(
+        clip_effects(&mut session, &timeline, &clip)["assets"],
+        json!([])
+    );
+}
+
+#[test]
+fn batch_edit_runs_atomically_in_one_undo_step() {
+    let mut session = Session::default();
+    let timeline = with_timeline(&mut session);
+    let res = ok(
+        &mut session,
+        ToolCall::BatchEdit(BatchEditArgs {
+            timeline_id: Some(timeline.clone()),
+            if_revision: None,
+            ops: vec![
+                BatchOp {
+                    tool: "add_title".into(),
+                    args: json!({ "text": "One", "at": 0, "duration": 20 }),
+                },
+                BatchOp {
+                    tool: "add_title".into(),
+                    args: json!({ "text": "Two", "at": 20, "duration": 20 }),
+                },
+            ],
+            stop_on_error: true,
+            atomic: true,
+        }),
+    );
+    assert_eq!(res["succeeded"], 2);
+    assert_eq!(res["failed"], 0);
+    let tl = ok(
+        &mut session,
+        ToolCall::GetTimeline(TimelineArgs {
+            timeline_id: timeline.clone(),
+        }),
+    );
+    assert_eq!(tl["tracks"][0]["clips"].as_array().unwrap().len(), 2);
+
+    // One undo reverts both titles.
+    ok(&mut session, ToolCall::Undo);
+    let tl = ok(
+        &mut session,
+        ToolCall::GetTimeline(TimelineArgs {
+            timeline_id: timeline.clone(),
+        }),
+    );
+    assert_eq!(tl["tracks"][0]["clips"].as_array().unwrap().len(), 0);
+
+    // Failing op rolls back the batch when atomic.
+    let err = error(
+        &mut session,
+        ToolCall::BatchEdit(BatchEditArgs {
+            timeline_id: Some(timeline.clone()),
+            if_revision: None,
+            ops: vec![
+                BatchOp {
+                    tool: "add_title".into(),
+                    args: json!({ "text": "Keep?", "at": 0, "duration": 20 }),
+                },
+                BatchOp {
+                    tool: "unknown_tool".into(),
+                    args: json!({}),
+                },
+            ],
+            stop_on_error: true,
+            atomic: true,
+        }),
+    );
+    assert!(err.contains("rolled back"));
+    let tl = ok(
+        &mut session,
+        ToolCall::GetTimeline(TimelineArgs {
+            timeline_id: timeline,
+        }),
+    );
+    assert_eq!(tl["tracks"][0]["clips"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn wave2_batch_refs_color_canvas_captions_srt_and_pool_work() {
+    let mut session = Session::default();
+    let timeline = with_timeline(&mut session);
+
+    // batch_edit with `$0.clips[0].id` cross-reference
+    let batched = ok(
+        &mut session,
+        ToolCall::BatchEdit(BatchEditArgs {
+            timeline_id: Some(timeline.clone()),
+            if_revision: None,
+            ops: vec![
+                BatchOp {
+                    tool: "add_title".into(),
+                    args: json!({ "text": "RefTest", "at": 10, "duration": 20 }),
+                },
+                BatchOp {
+                    tool: "set_color_grade".into(),
+                    args: json!({ "clip_ids": ["$0.clips[0].id"], "contrast": 1.2, "saturation": 1.3 }),
+                },
+                BatchOp {
+                    tool: "set_clip_canvas".into(),
+                    args: json!({ "clip_ids": ["$0.clips[0].id"], "mode": "blur", "radius": 32.0 }),
+                },
+                BatchOp {
+                    tool: "set_clip_blend_mode".into(),
+                    args: json!({ "clip_ids": ["$0.clips[0].id"], "blend_mode": "screen" }),
+                },
+                BatchOp {
+                    tool: "close_all_gaps".into(),
+                    args: json!({}),
+                },
+            ],
+            stop_on_error: true,
+            atomic: true,
+        }),
+    );
+    assert_eq!(batched["succeeded"], 5);
+    assert_eq!(batched["failed"], 0);
+    let clip_id = batched["results"][0]["result"]["clips"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let fx = clip_effects(&mut session, &timeline, &clip_id);
+    assert_eq!(fx["filters"][0]["kind"], "ColorCorrection");
+    assert_eq!(fx["canvas"]["Blur"]["radius"], 32.0);
+    assert_eq!(fx["blend_mode"], "Screen");
+
+    // Discovery tools
+    let templates = ok(&mut session, ToolCall::ListSubtitleTemplates);
+    assert_eq!(templates["templates"].as_array().unwrap().len(), 9);
+    let anims = ok(&mut session, ToolCall::ListTextAnimPresets);
+    assert!(anims["subtitle_in"].as_array().unwrap().len() >= 6);
+
+    // Import SRT -> inspect -> edit line -> export SRT
+    ok(
+        &mut session,
+        ToolCall::ImportSrt(ImportSrtArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            srt: Some("1\n00:00:00,000 --> 00:00:01,000\nHello world\n\n".into()),
+            path: None,
+            template_id: Some("line_classic".into()),
+            track: None,
+            language: Some("en".into()),
+            linked: true,
+        }),
+    );
+    let caps = ok(
+        &mut session,
+        ToolCall::GetCaptions(TimelineArgs {
+            timeline_id: timeline.clone(),
+        }),
+    );
+    assert_eq!(caps["has_captions"], true);
+    assert!(caps["srt"].as_str().unwrap().contains("Hello world"));
+
+    ok(
+        &mut session,
+        ToolCall::EditCaptionLine(EditCaptionLineArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            action: CaptionEditAction::SetText,
+            line_index: Some(0),
+            text: Some("Ciao mondo".into()),
+            start_ms: None,
+            end_ms: None,
+            linked: None,
+            template_id: None,
+            track: None,
+        }),
+    );
+    let exported = ok(
+        &mut session,
+        ToolCall::ExportSrt(ExportSrtArgs {
+            timeline_id: timeline.clone(),
+            path: None,
+            format: Some("srt".into()),
+        }),
+    );
+    assert!(exported["content"].as_str().unwrap().contains("Ciao mondo"));
+
+    // Pool folder CRUD
+    let folder = ok(
+        &mut session,
+        ToolCall::CreateFolder(CreateFolderArgs {
+            name: "B-Roll".into(),
+            parent: None,
+        }),
+    );
+    let folder_id = folder["id"].as_str().unwrap().to_owned();
+    ok(
+        &mut session,
+        ToolCall::RenameFolder(RenameFolderArgs {
+            folder_id: folder_id.clone(),
+            name: "Footage".into(),
+        }),
+    );
+    ok(
+        &mut session,
+        ToolCall::DeleteFolder(FolderArgs { folder_id }),
+    );
+
+    // Beat markers + mixer audio effect
+    let beats = ok(
+        &mut session,
+        ToolCall::SetBeatMarkers(SetBeatMarkersArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            beats: vec![0, 15, 30],
+            note: None,
+            color: None,
+            replace: true,
+        }),
+    );
+    assert_eq!(beats["added_count"], 3);
+    let fx_res = ok(
+        &mut session,
+        ToolCall::AddAudioEffect(AddAudioEffectArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            channel: "A1".into(),
+            kind: AudioEffectKindArg::Mono,
+            enabled: Some(true),
+            target_db: None,
+            normalize_mode: None,
+        }),
+    );
+    assert_eq!(fx_res["effects"].as_array().unwrap().len(), 1);
+    ok(
+        &mut session,
+        ToolCall::RemoveAudioEffect(RemoveAudioEffectArgs {
+            timeline_id: timeline.clone(),
+            if_revision: None,
+            channel: "A1".into(),
+            index: 0,
+        }),
+    );
+    assert!(
+        ok(&mut session, ToolCall::GetHistory)["total"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+}

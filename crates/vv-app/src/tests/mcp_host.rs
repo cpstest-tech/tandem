@@ -386,6 +386,14 @@ fn an_agent_export_shows_in_the_progress_window() {
             range: Some([0, 5]),
             scale_percent: Some(10),
             audio: false,
+            width: None,
+            height: None,
+            aspect: None,
+            fps: None,
+            codec: None,
+            audio_only: false,
+            audio_format: None,
+            audio_bitrate_kbps: None,
         }),
     )
     .unwrap();

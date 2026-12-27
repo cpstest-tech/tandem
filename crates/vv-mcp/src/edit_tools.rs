@@ -26,7 +26,7 @@ fn fail<T>(message: impl Into<String>) -> Result<T> {
 /// `apply` runs as one undo step, named `label` (or after its first
 /// command). It should not fail once it started changing things; if it
 /// does, what it applied is undone.
-fn one_step(
+pub(crate) fn one_step(
     session: &mut Session,
     timeline: TimelineId,
     label: Option<CommandLabel>,
@@ -60,7 +60,11 @@ fn one_step(
     }
 }
 
-fn ensure_unlocked(project: &Project, timeline: TimelineId, track_index: usize) -> Result<()> {
+pub(crate) fn ensure_unlocked(
+    project: &Project,
+    timeline: TimelineId,
+    track_index: usize,
+) -> Result<()> {
     if project.timelines[timeline].tracks[track_index].locked {
         return fail(format!(
             "track {} is locked",
@@ -70,7 +74,7 @@ fn ensure_unlocked(project: &Project, timeline: TimelineId, track_index: usize) 
     Ok(())
 }
 
-fn ensure_kind(
+pub(crate) fn ensure_kind(
     project: &Project,
     timeline: TimelineId,
     track_index: usize,
@@ -89,7 +93,7 @@ fn ensure_kind(
     Ok(())
 }
 
-fn clips_json(project: &Project, timeline: TimelineId, refs: &[ClipRef]) -> Vec<Value> {
+pub(crate) fn clips_json(project: &Project, timeline: TimelineId, refs: &[ClipRef]) -> Vec<Value> {
     refs.iter()
         .filter_map(|&(track, id)| {
             // A clip may have changed track, e.g. after a move.
@@ -104,7 +108,7 @@ fn clips_json(project: &Project, timeline: TimelineId, refs: &[ClipRef]) -> Vec<
         .collect()
 }
 
-fn rgba([r, g, b, a]: [f32; 4]) -> Result<Rgba> {
+pub(crate) fn rgba([r, g, b, a]: [f32; 4]) -> Result<Rgba> {
     if [r, g, b, a].iter().any(|c| !(0.0..=1.0).contains(c)) {
         return fail("color components go from 0 to 1");
     }
@@ -1283,7 +1287,7 @@ pub(crate) fn unlink_clips(session: &mut Session, args: ClipsArgs) -> ToolResult
     })
 }
 
-fn palette(color: PaletteColor) -> ClipColor {
+pub(crate) fn palette(color: PaletteColor) -> ClipColor {
     match color {
         PaletteColor::Red => ClipColor::Red,
         PaletteColor::Orange => ClipColor::Orange,
@@ -1599,6 +1603,725 @@ pub(crate) fn delete_marker(session: &mut Session, args: MarkerArgs) -> ToolResu
             .do_command(&mut s.project, Box::new(SetMarker::remove(timeline, id)));
         Ok(json!({ "deleted": args.marker_id }))
     })
+}
+
+pub(crate) fn resolve_subtitle_template(
+    template_id: &str,
+) -> Result<&'static vv_core::SubtitleTemplate> {
+    vv_core::SubtitleTemplate::find(template_id).ok_or_else(|| {
+        let valid: Vec<&str> = vv_core::captions::TEMPLATES.iter().map(|t| t.id).collect();
+        ToolError(format!(
+            "unknown subtitle template \"{template_id}\": one of {}",
+            valid.join(", ")
+        ))
+    })
+}
+
+pub(crate) fn resolve_subtitle_track(
+    project: &Project,
+    timeline: TimelineId,
+    track: Option<&str>,
+) -> Result<Option<usize>> {
+    let Some(name) = track else {
+        return Ok(None);
+    };
+    let index = ids::track_index(project, timeline, name)?;
+    ensure_kind(project, timeline, index, TrackKind::Video)?;
+    ensure_unlocked(project, timeline, index)?;
+    Ok(Some(index))
+}
+
+pub(crate) fn commit_captions(
+    session: &mut Session,
+    timeline: TimelineId,
+    target_track: Option<usize>,
+    template: &'static vv_core::SubtitleTemplate,
+    language: String,
+    words: Vec<vv_core::CaptionWord>,
+    linked: bool,
+) -> ToolResult {
+    let clips = vv_core::captions::build_clips(&mut session.project, timeline, &words, template);
+    let captions = vv_core::Captions {
+        language: language.clone(),
+        words: words.clone(),
+        template: template.id.to_owned(),
+        linked,
+    };
+    let mut cmd = vv_core::SetCaptions::new(timeline, Some(captions), clips);
+    if let Some(track) = target_track {
+        cmd = cmd.on_track(track);
+    }
+    one_step(session, timeline, Some(CommandLabel::SetCaptions), |s| {
+        s.history.do_command(&mut s.project, Box::new(cmd));
+        let track_idx = target_track
+            .or_else(|| vv_core::captions::subtitle_track(&s.project.timelines[timeline]))
+            .expect("subtitle track exists");
+        let refs: Vec<ClipRef> = s.project.timelines[timeline].tracks[track_idx]
+            .clips
+            .iter()
+            .map(|c| (track_idx, c.id))
+            .collect();
+        Ok(json!({
+            "template_id": template.id,
+            "language": language,
+            "track": track_name(&s.project, timeline, track_idx),
+            "words_count": words.len(),
+            "clip_count": refs.len(),
+            "clips": clips_json(&s.project, timeline, &refs),
+        }))
+    })
+}
+
+pub(crate) fn apply_subtitle_template(
+    session: &mut Session,
+    args: ApplySubtitleTemplateArgs,
+) -> ToolResult {
+    let timeline = ids::timeline_id(&session.project, &args.timeline_id)?;
+    ids::check_revision(session, timeline, args.if_revision.as_deref())?;
+    let template = resolve_subtitle_template(&args.template_id)?;
+    let target_track = resolve_subtitle_track(&session.project, timeline, args.track.as_deref())?;
+    let stored = session.project.captions.get(&timeline);
+    let words: Vec<vv_core::CaptionWord> = match args.words {
+        Some(words) => words
+            .into_iter()
+            .map(|w| vv_core::CaptionWord {
+                text: w.text,
+                start_ms: w.start_ms,
+                end_ms: w.end_ms.max(w.start_ms),
+            })
+            .collect(),
+        None => stored
+            .map(|c| c.words.clone())
+            .ok_or_else(|| {
+                ToolError(
+                    "no stored captions on this timeline: pass `words` or run `generate_captions` first"
+                        .into(),
+                )
+            })?,
+    };
+    if words.is_empty() {
+        return fail("caption words must not be empty");
+    }
+    let language = args
+        .language
+        .or_else(|| stored.map(|c| c.language.clone()))
+        .unwrap_or_default();
+    commit_captions(
+        session,
+        timeline,
+        target_track,
+        template,
+        language,
+        words,
+        args.linked,
+    )
+}
+
+pub(crate) fn apply_filter(session: &mut Session, args: ApplyFilterArgs) -> ToolResult {
+    let timeline = ids::timeline_id(&session.project, &args.timeline_id)?;
+    ids::check_revision(session, timeline, args.if_revision.as_deref())?;
+    let refs = ids::clip_refs(&session.project, timeline, &args.clip_ids)?;
+    for &(track, _) in &refs {
+        ensure_kind(&session.project, timeline, track, TrackKind::Video)?;
+        ensure_unlocked(&session.project, timeline, track)?;
+    }
+    if args.remove {
+        return one_step(session, timeline, Some(CommandLabel::ApplyPreset), |s| {
+            for &(track, id) in &refs {
+                let mut effects = s.project.timelines[timeline]
+                    .clip(track, id)
+                    .expect("found above")
+                    .effects
+                    .clone();
+                effects.assets.retain(|a| a.id != args.asset_id);
+                s.history.do_command(
+                    &mut s.project,
+                    Box::new(vv_core::SetClipValue::new(
+                        timeline,
+                        track,
+                        id,
+                        CommandLabel::ApplyPreset,
+                        effects,
+                        |clip| &mut clip.effects,
+                    )),
+                );
+            }
+            Ok(json!({ "clips": clips_json(&s.project, timeline, &refs) }))
+        });
+    }
+    let library = vv_render::assets::library();
+    let asset = library
+        .get(&args.asset_id)
+        .ok_or_else(|| ToolError(format!("unknown asset \"{}\"", args.asset_id)))?;
+    let mut params: Vec<f32> = asset.params.iter().map(|p| p.default).collect();
+    if let Some(given) = &args.params {
+        if given.len() > params.len() {
+            return fail(format!(
+                "asset \"{}\" accepts at most {} params, got {}",
+                args.asset_id,
+                params.len(),
+                given.len()
+            ));
+        }
+        for (i, &val) in given.iter().enumerate() {
+            let p = &asset.params[i];
+            if !val.is_finite() {
+                return fail(format!("param \"{}\" must be finite", p.id));
+            }
+            params[i] = val.clamp(p.min, p.max);
+        }
+    } else if let Some(intensity) = args.intensity {
+        if params.is_empty() {
+            return fail(format!("asset \"{}\" has no parameters", args.asset_id));
+        }
+        if !intensity.is_finite() {
+            return fail("`intensity` must be finite");
+        }
+        let idx = asset
+            .params
+            .iter()
+            .position(|p| matches!(p.id.as_str(), "intensity" | "amount" | "strength"))
+            .unwrap_or(0);
+        let p = &asset.params[idx];
+        params[idx] = intensity.clamp(p.min, p.max);
+    }
+    let enabled = args.enabled.unwrap_or(true);
+    let mut fx = vv_core::AssetFx::new(args.asset_id.clone(), params.clone());
+    fx.enabled = enabled;
+    one_step(session, timeline, Some(CommandLabel::ApplyPreset), |s| {
+        for &(track, id) in &refs {
+            let mut effects = s.project.timelines[timeline]
+                .clip(track, id)
+                .expect("found above")
+                .effects
+                .clone();
+            if args.replace {
+                effects.assets = vec![fx.clone()];
+            } else if let Some(existing) = effects.assets.iter_mut().find(|a| a.id == fx.id) {
+                *existing = fx.clone();
+            } else {
+                effects.assets.push(fx.clone());
+            }
+            s.history.do_command(
+                &mut s.project,
+                Box::new(vv_core::SetClipValue::new(
+                    timeline,
+                    track,
+                    id,
+                    CommandLabel::ApplyPreset,
+                    effects,
+                    |clip| &mut clip.effects,
+                )),
+            );
+        }
+        Ok(json!({
+            "asset_id": fx.id,
+            "params": params,
+            "enabled": enabled,
+            "clips": clips_json(&s.project, timeline, &refs),
+        }))
+    })
+}
+
+fn resolve_anim_preset(
+    name: &str,
+    lookup: fn(&str) -> Option<vv_core::text_anim::AnimDescriptor>,
+    kind: &str,
+) -> Result<Option<vv_core::text_anim::AnimDescriptor>> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    lookup(trimmed)
+        .map(Some)
+        .ok_or_else(|| ToolError(format!("unknown {kind} animation preset \"{trimmed}\"")))
+}
+
+pub(crate) fn set_title_style(session: &mut Session, args: SetTitleStyleArgs) -> ToolResult {
+    let timeline = ids::timeline_id(&session.project, &args.timeline_id)?;
+    ids::check_revision(session, timeline, args.if_revision.as_deref())?;
+    let refs = ids::clip_refs(&session.project, timeline, &args.clip_ids)?;
+    for &(track, id) in &refs {
+        ensure_unlocked(&session.project, timeline, track)?;
+        let clip = session.project.timelines[timeline]
+            .clip(track, id)
+            .expect("found above");
+        if !matches!(clip.source, ClipSource::Text) {
+            return fail(format!("clip {} is not a title clip", id.0));
+        }
+    }
+    if args.size.is_some_and(|s| !s.is_finite() || s <= 0.0) {
+        return fail("`size` must be positive");
+    }
+    if args.font_weight.is_some_and(|w| !(100..=900).contains(&w)) {
+        return fail("`font_weight` must be between 100 and 900");
+    }
+    if args
+        .anim_enter_duration
+        .is_some_and(|d| !d.is_finite() || d <= 0.0)
+    {
+        return fail("`anim_enter_duration` must be positive");
+    }
+    let color = args.color.map(rgba).transpose()?;
+    let stroke_color = args
+        .stroke
+        .as_ref()
+        .and_then(|s| s.color)
+        .map(rgba)
+        .transpose()?;
+    let shadow_color = args
+        .shadow
+        .as_ref()
+        .and_then(|s| s.color)
+        .map(rgba)
+        .transpose()?;
+    let bg_color = args
+        .background
+        .as_ref()
+        .and_then(|b| b.color)
+        .map(rgba)
+        .transpose()?;
+    let bg_outline = args
+        .background
+        .as_ref()
+        .and_then(|b| b.outline_color)
+        .map(rgba)
+        .transpose()?;
+    let enter_preset = args
+        .anim_enter
+        .as_deref()
+        .map(|name| {
+            resolve_anim_preset(
+                name,
+                |id| {
+                    vv_core::text_anim_presets::subtitle_in(id)
+                        .or_else(|| vv_core::text_anim_presets::in_preset(id))
+                },
+                "enter",
+            )
+        })
+        .transpose()?;
+    let exit_preset = args
+        .anim_exit
+        .as_deref()
+        .map(|name| resolve_anim_preset(name, vv_core::text_anim_presets::out_preset, "exit"))
+        .transpose()?;
+    let loop_preset = args
+        .anim_loop
+        .as_deref()
+        .map(|name| resolve_anim_preset(name, vv_core::text_anim_presets::loop_preset, "loop"))
+        .transpose()?;
+    one_step(session, timeline, None, |s| {
+        for &(track, id) in &refs {
+            let clip = s.project.timelines[timeline]
+                .clip(track, id)
+                .expect("found above");
+            let mut effects = clip.effects.clone();
+            let mut title = effects.title.clone().unwrap_or_default();
+            if let Some(text) = &args.text {
+                title.content = vv_core::Keyframed::constant(text.clone());
+            }
+            if let Some(family) = &args.font_family {
+                title.font_family = family.clone();
+            }
+            if let Some(weight) = args.font_weight {
+                title.font_weight = weight;
+            }
+            if let Some(italic) = args.italic {
+                title.italic = italic;
+            }
+            if let Some(size) = args.size {
+                title.size = size;
+            }
+            if let Some(color) = color {
+                title.color = color;
+            }
+            if let Some(case) = args.case {
+                title.case = match case {
+                    FontCaseArg::Mixed => vv_core::FontCase::Mixed,
+                    FontCaseArg::Upper => vv_core::FontCase::Upper,
+                    FontCaseArg::Lower => vv_core::FontCase::Lower,
+                    FontCaseArg::Title => vv_core::FontCase::Title,
+                };
+            }
+            if let Some(align) = args.align {
+                title.align = match align {
+                    TextAlignArg::Left => vv_core::TextAlign::Left,
+                    TextAlignArg::Center => vv_core::TextAlign::Center,
+                    TextAlignArg::Right => vv_core::TextAlign::Right,
+                    TextAlignArg::Justify => vv_core::TextAlign::Justify,
+                };
+            }
+            if let Some(position) = args.position {
+                title.position = position;
+            }
+            if let Some(tracking) = args.tracking {
+                title.tracking = tracking;
+            }
+            if let Some(line_spacing) = args.line_spacing {
+                title.line_spacing = line_spacing;
+            }
+            if let Some(stroke_arg) = &args.stroke {
+                if stroke_arg.enabled == Some(false) {
+                    title.style.strokes.clear();
+                } else {
+                    let mut stroke = title.style.strokes.first().cloned().unwrap_or_default();
+                    if let Some(c) = stroke_color {
+                        stroke.color = c;
+                    }
+                    if let Some(w) = stroke_arg.width {
+                        stroke.width = w.max(0.0);
+                    }
+                    if let Some(join) = stroke_arg.join {
+                        stroke.join = match join {
+                            StrokeJoinArg::Round => vv_core::text_style::StrokeJoin::Round,
+                            StrokeJoinArg::Miter => vv_core::text_style::StrokeJoin::Miter,
+                            StrokeJoinArg::Bevel => vv_core::text_style::StrokeJoin::Bevel,
+                        };
+                    }
+                    if title.style.strokes.is_empty() {
+                        title.style.strokes.push(stroke);
+                    } else {
+                        title.style.strokes[0] = stroke;
+                    }
+                }
+            }
+            if let Some(shadow_arg) = &args.shadow {
+                if shadow_arg.as_filter {
+                    effects
+                        .filters
+                        .retain(|f| f.kind != vv_core::FilterKind::DropShadow);
+                    if shadow_arg.enabled != Some(false) {
+                        let height = s.project.timelines[timeline].resolution.1 as f32;
+                        let mut filter = vv_core::ClipFilter::new(vv_core::FilterKind::DropShadow);
+                        filter.radius =
+                            vv_core::Keyframed::constant(shadow_arg.blur.unwrap_or(height * 0.004));
+                        filter.amount =
+                            vv_core::Keyframed::constant(shadow_arg.opacity.unwrap_or(100.0));
+                        filter.grow =
+                            vv_core::Keyframed::constant(shadow_arg.grow.unwrap_or(height * 0.003));
+                        filter.offset = shadow_arg
+                            .offset
+                            .unwrap_or([0.0, 0.0])
+                            .map(vv_core::Keyframed::constant);
+                        filter.color = shadow_color.unwrap_or(Rgba::BLACK);
+                        effects.filters.push(filter);
+                    }
+                } else if shadow_arg.enabled == Some(false) {
+                    title.style.shadows.clear();
+                } else {
+                    let mut shadow = title.style.shadows.first().cloned().unwrap_or_default();
+                    if let Some(c) = shadow_color {
+                        shadow.color = c;
+                    }
+                    if let Some(o) = shadow_arg.offset {
+                        shadow.offset = o;
+                    }
+                    if let Some(b) = shadow_arg.blur {
+                        shadow.blur = b.max(0.0);
+                    }
+                    if let Some(op) = shadow_arg.opacity {
+                        shadow.opacity = op.clamp(0.0, 100.0);
+                    }
+                    if title.style.shadows.is_empty() {
+                        title.style.shadows.push(shadow);
+                    } else {
+                        title.style.shadows[0] = shadow;
+                    }
+                }
+            }
+            if let Some(bg_arg) = &args.background {
+                let bg = &mut title.background;
+                bg.enabled = bg_arg.enabled.unwrap_or(true);
+                if let Some(c) = bg_color {
+                    bg.color = c;
+                }
+                if let Some(op) = bg_arg.opacity {
+                    bg.opacity = op.clamp(0.0, 100.0);
+                }
+                if let Some(r) = bg_arg.corner_radius {
+                    bg.corner_radius = r.clamp(0.0, 0.5);
+                }
+                if let Some(p) = bg_arg.padding {
+                    bg.padding = p.max(0.0);
+                }
+                if let Some(oc) = bg_outline {
+                    bg.outline_color = oc;
+                }
+                if let Some(ow) = bg_arg.outline_width {
+                    bg.outline_width = ow.max(0.0);
+                }
+                if let Some(w) = bg_arg.width {
+                    bg.width = w.max(0.0);
+                }
+                if let Some(h) = bg_arg.height {
+                    bg.height = h.max(0.0);
+                }
+                if let Some(shape) = bg_arg.shape {
+                    bg.shape = match shape {
+                        BackgroundShapeArg::RoundedRect => {
+                            vv_core::text_style::BackgroundShape::RoundedRect
+                        }
+                        BackgroundShapeArg::Pill => vv_core::text_style::BackgroundShape::Pill,
+                    };
+                }
+                if let Some(rot) = bg_arg.rotation {
+                    bg.rotation = rot;
+                }
+            }
+            if let Some(enter) = &enter_preset {
+                title.anim.enter = enter.clone();
+            }
+            if let Some(dur) = args.anim_enter_duration
+                && let Some(enter) = &mut title.anim.enter
+            {
+                enter.duration = dur;
+            }
+            if let Some(exit) = &exit_preset {
+                title.anim.exit = exit.clone();
+            }
+            if let Some(lp) = &loop_preset {
+                title.anim.looped = lp.clone();
+            }
+            effects.title = Some(title);
+            s.history.do_command(
+                &mut s.project,
+                Box::new(vv_core::SetClipValue::new(
+                    timeline,
+                    track,
+                    id,
+                    CommandLabel::Title,
+                    effects,
+                    |clip| &mut clip.effects,
+                )),
+            );
+        }
+        Ok(json!({ "clips": clips_json(&s.project, timeline, &refs) }))
+    })
+}
+
+fn parse_batch_op(op: &BatchOp, default_timeline: Option<&str>) -> Result<ToolCall> {
+    let mut args = if op.args.is_null() {
+        json!({})
+    } else {
+        op.args.clone()
+    };
+    if let (Some(tl), Some(obj)) = (default_timeline, args.as_object_mut()) {
+        obj.entry("timeline_id").or_insert_with(|| json!(tl));
+    }
+    fn de<T: serde::de::DeserializeOwned>(name: &str, v: Value) -> Result<T> {
+        serde_json::from_value(v).map_err(|e| ToolError(format!("invalid args for `{name}`: {e}")))
+    }
+    let name = op.tool.as_str();
+    Ok(match name {
+        "add_track" => ToolCall::AddTrack(de(name, args)?),
+        "set_track" => ToolCall::SetTrack(de(name, args)?),
+        "set_mixer" => ToolCall::SetMixer(de(name, args)?),
+        "set_mixer_effects" => ToolCall::SetMixerEffects(de(name, args)?),
+        "insert_clip" => ToolCall::InsertClip(de(name, args)?),
+        "split" => ToolCall::Split(de(name, args)?),
+        "delete_clips" => ToolCall::DeleteClips(de(name, args)?),
+        "delete_ranges" => ToolCall::DeleteRanges(de(name, args)?),
+        "move_clips" => ToolCall::MoveClips(de(name, args)?),
+        "trim_clip" => ToolCall::TrimClip(de(name, args)?),
+        "set_clip_speed" => ToolCall::SetClipSpeed(de(name, args)?),
+        "freeze_clips" => ToolCall::FreezeClips(de(name, args)?),
+        "set_keyframe" => ToolCall::SetKeyframe(de(name, args)?),
+        "remove_keyframe" => ToolCall::RemoveKeyframe(de(name, args)?),
+        "move_keyframe" => ToolCall::MoveKeyframe(de(name, args)?),
+        "set_keyframe_interpolation" => ToolCall::SetKeyframeInterpolation(de(name, args)?),
+        "make_compound" => ToolCall::MakeCompound(de(name, args)?),
+        "ungroup_compound" => ToolCall::UngroupCompound(de(name, args)?),
+        "set_clip_effects" => ToolCall::SetClipEffects(de(name, args)?),
+        "set_cross_transition" => ToolCall::SetCrossTransition(de(name, args)?),
+        "set_clip_properties" => ToolCall::SetClipProperties(de(name, args)?),
+        "add_title" => ToolCall::AddTitle(de(name, args)?),
+        "add_solid_color" => ToolCall::AddSolidColor(de(name, args)?),
+        "add_adjustment_clip" => ToolCall::AddAdjustmentClip(de(name, args)?),
+        "link_clips" => ToolCall::LinkClips(de(name, args)?),
+        "unlink_clips" => ToolCall::UnlinkClips(de(name, args)?),
+        "add_marker" => ToolCall::AddMarker(de(name, args)?),
+        "edit_marker" => ToolCall::EditMarker(de(name, args)?),
+        "delete_marker" => ToolCall::DeleteMarker(de(name, args)?),
+        "set_clip_color" => ToolCall::SetClipColor(de(name, args)?),
+        "set_clip_masks" => ToolCall::SetClipMasks(de(name, args)?),
+        "set_transition" => ToolCall::SetTransition(de(name, args)?),
+        "apply_filter" => ToolCall::ApplyFilter(de(name, args)?),
+        "set_title_style" => ToolCall::SetTitleStyle(de(name, args)?),
+        "apply_subtitle_template" => ToolCall::ApplySubtitleTemplate(de(name, args)?),
+        "insert_library_item" => ToolCall::InsertLibraryItem(de(name, args)?),
+        "slip_clips" => ToolCall::SlipClips(de(name, args)?),
+        "replace_clip_media" => ToolCall::ReplaceClipMedia(de(name, args)?),
+        "close_all_gaps" => ToolCall::CloseAllGaps(de(name, args)?),
+        "set_clips_reversed" => ToolCall::SetClipsReversed(de(name, args)?),
+        "remove_track" => ToolCall::RemoveTrack(de(name, args)?),
+        "set_timeline_settings" => ToolCall::SetTimelineSettings(de(name, args)?),
+        "copy_clip_attributes" => ToolCall::CopyClipAttributes(de(name, args)?),
+        "create_folder" => ToolCall::CreateFolder(de(name, args)?),
+        "rename_folder" => ToolCall::RenameFolder(de(name, args)?),
+        "move_folder" => ToolCall::MoveFolder(de(name, args)?),
+        "delete_folder" => ToolCall::DeleteFolder(de(name, args)?),
+        "move_media_to_folder" => ToolCall::MoveMediaToFolder(de(name, args)?),
+        "remove_media" => ToolCall::RemoveMedia(de(name, args)?),
+        "relink_media" => ToolCall::RelinkMedia(de(name, args)?),
+        "set_media_tags" => ToolCall::SetMediaTags(de(name, args)?),
+        "set_color_grade" => ToolCall::SetColorGrade(de(name, args)?),
+        "set_clip_filter" => ToolCall::SetClipFilter(de(name, args)?),
+        "set_clip_canvas" => ToolCall::SetClipCanvas(de(name, args)?),
+        "set_clip_blend_mode" => ToolCall::SetClipBlendMode(de(name, args)?),
+        "set_clip_cutout" => ToolCall::SetClipCutout(de(name, args)?),
+        "set_clip_motion" => ToolCall::SetClipMotion(de(name, args)?),
+        "set_clip_voice" => ToolCall::SetClipVoice(de(name, args)?),
+        "edit_caption_line" => ToolCall::EditCaptionLine(de(name, args)?),
+        "import_srt" => ToolCall::ImportSrt(de(name, args)?),
+        "set_beat_markers" => ToolCall::SetBeatMarkers(de(name, args)?),
+        "add_audio_effect" => ToolCall::AddAudioEffect(de(name, args)?),
+        "remove_audio_effect" => ToolCall::RemoveAudioEffect(de(name, args)?),
+        "move_audio_effect" => ToolCall::MoveAudioEffect(de(name, args)?),
+        _ => return fail(format!("tool \"{name}\" is not supported in batch_edit")),
+    })
+}
+
+fn resolve_batch_refs(value: &mut Value, prev: &[Value]) {
+    match value {
+        Value::String(s) if s.starts_with('$') => {
+            if let Some(resolved) = lookup_batch_ref(s, prev) {
+                *value = resolved;
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                resolve_batch_refs(item, prev);
+            }
+        }
+        Value::Object(map) => {
+            for v in map.values_mut() {
+                resolve_batch_refs(v, prev);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn lookup_batch_ref(expr: &str, prev: &[Value]) -> Option<Value> {
+    let rest = expr.strip_prefix('$')?;
+    let idx_end = rest.find(['.', '[']).unwrap_or(rest.len());
+    let idx: usize = rest[..idx_end].parse().ok()?;
+    let mut cur = prev.get(idx)?;
+    let mut path = &rest[idx_end..];
+    while !path.is_empty() {
+        if let Some(stripped) = path.strip_prefix('.') {
+            let end = stripped.find(['.', '[']).unwrap_or(stripped.len());
+            cur = cur.get(&stripped[..end])?;
+            path = &stripped[end..];
+        } else if let Some(stripped) = path.strip_prefix('[') {
+            let end = stripped.find(']')?;
+            let index: usize = stripped[..end].parse().ok()?;
+            cur = cur.get(index)?;
+            path = &stripped[end + 1..];
+        } else {
+            return None;
+        }
+    }
+    Some(cur.clone())
+}
+
+pub fn batch_edit(
+    session: &mut Session,
+    args: BatchEditArgs,
+    ext: &mut dyn FnMut(&mut Session, ToolCall) -> std::result::Result<crate::Dispatch, ToolCall>,
+) -> ToolResult {
+    if args.ops.is_empty() {
+        return fail("batch_edit requires at least one op");
+    }
+    let default_tl = match &args.timeline_id {
+        Some(id) => {
+            let tl = ids::timeline_id(&session.project, id)?;
+            ids::check_revision(session, tl, args.if_revision.as_deref())?;
+            Some(tl)
+        }
+        None => None,
+    };
+    let before = session.history.position();
+    let mark = session.history.begin_group();
+    let mut results = Vec::with_capacity(args.ops.len());
+    let mut raw_outputs: Vec<Value> = Vec::with_capacity(args.ops.len());
+    let mut succeeded = 0usize;
+    let mut failed = 0usize;
+    let mut aborted = false;
+    for (index, op) in args.ops.iter().enumerate() {
+        let mut resolved_op = op.clone();
+        resolve_batch_refs(&mut resolved_op.args, &raw_outputs);
+        let outcome = match parse_batch_op(&resolved_op, args.timeline_id.as_deref()) {
+            Ok(call) => match ext(session, call) {
+                Ok(crate::Dispatch::Handled(res)) => res,
+                Ok(crate::Dispatch::Deferred(_)) => Err(ToolError(
+                    "deferred tools are not supported in batch_edit".into(),
+                )),
+                Err(call) => match crate::dispatch(session, call) {
+                    crate::Dispatch::Handled(res) => res,
+                    crate::Dispatch::Deferred(_) => Err(ToolError(
+                        "deferred tools are not supported in batch_edit".into(),
+                    )),
+                },
+            },
+            Err(e) => Err(e),
+        };
+        match outcome {
+            Ok(out) => {
+                succeeded += 1;
+                raw_outputs.push(out.value.clone());
+                results.push(json!({
+                    "index": index,
+                    "tool": op.tool,
+                    "ok": true,
+                    "result": out.value,
+                }));
+            }
+            Err(err) => {
+                failed += 1;
+                raw_outputs.push(Value::Null);
+                results.push(json!({
+                    "index": index,
+                    "tool": op.tool,
+                    "ok": false,
+                    "error": err.0,
+                }));
+                if args.stop_on_error {
+                    aborted = true;
+                    break;
+                }
+            }
+        }
+    }
+    session.history.end_group(mark);
+    if aborted && args.atomic {
+        if session.history.position() > before {
+            session.history.undo(&mut session.project);
+        }
+        if let Some(tl) = default_tl {
+            session.sync_timeline_media(tl);
+        }
+        let msg = results
+            .last()
+            .and_then(|r| r.get("error"))
+            .and_then(Value::as_str)
+            .unwrap_or("batch_edit failed");
+        return Err(ToolError(format!(
+            "batch_edit rolled back at op {}: {msg}",
+            results.len() - 1
+        )));
+    }
+    let mut response = json!({
+        "results": results,
+        "succeeded": succeeded,
+        "failed": failed,
+    });
+    if let Some(tl) = default_tl {
+        session.sync_timeline_media(tl);
+        response["revision"] = json!(session.timeline_revision(tl));
+    }
+    Ok(ToolOutput::json(response))
 }
 
 #[cfg(test)]

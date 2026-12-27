@@ -261,6 +261,14 @@ fn export_runs_in_the_background_and_reports_its_state() {
             range: None,
             scale_percent: Some(10),
             audio: false,
+            width: None,
+            height: None,
+            aspect: None,
+            fps: None,
+            codec: None,
+            audio_only: false,
+            audio_format: None,
+            audio_bitrate_kbps: None,
         })
     };
     assert!(error(&mut session, export(dir.join("nope/out.mp4"))).starts_with("folder "));
@@ -415,4 +423,20 @@ fn a_contact_sheet_puts_the_stills_in_rows() {
     assert_eq!(sheet_columns(0), 1);
     assert_eq!(sheet_columns(16), 4);
     assert_eq!(sheet_columns(36), 6);
+}
+
+#[test]
+fn export_progress_live_elapsed_ticks_before_first_frame() {
+    let mut progress = vv_session::export::ExportProgress {
+        started_at: Some(std::time::Instant::now() - std::time::Duration::from_millis(250)),
+        total_frames: 100,
+        ..Default::default()
+    };
+    assert!(progress.live_elapsed().as_millis() >= 200);
+    assert!(progress.fps().is_none());
+    progress.current_frame = 10;
+    assert!(progress.fps().unwrap() > 0.0);
+    progress.done = true;
+    progress.elapsed = std::time::Duration::from_secs(2);
+    assert_eq!(progress.live_elapsed(), std::time::Duration::from_secs(2));
 }

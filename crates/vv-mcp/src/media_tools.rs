@@ -535,7 +535,63 @@ pub(crate) fn export(session: &mut Session, args: ExportArgs) -> ToolResult {
     }
     let mut settings = ExportSettings::preferred(path);
     settings.scale_percent = scale;
-    if !args.audio {
+    if let (Some(w), Some(h)) = (args.width, args.height) {
+        if w < 2 || h < 2 || w % 2 != 0 || h % 2 != 0 {
+            return Err(ToolError(
+                "custom width and height must be even and >= 2".into(),
+            ));
+        }
+        settings.custom_size = Some((w, h));
+    } else if args.width.is_some() || args.height.is_some() {
+        return Err(ToolError("pass both `width` and `height` together".into()));
+    }
+    if let Some(aspect) = args.aspect {
+        settings.aspect = match aspect {
+            ExportAspectArg::Fit => vv_session::export::AspectMode::Fit,
+            ExportAspectArg::Fill => vv_session::export::AspectMode::Fill,
+            ExportAspectArg::Stretch => vv_session::export::AspectMode::Stretch,
+        };
+    }
+    if let Some([num, den]) = args.fps {
+        if num <= 0 || den <= 0 {
+            return Err(ToolError(format!("invalid fps {num}/{den}")));
+        }
+        settings.fps = Some(Rational::new(num, den));
+    }
+    if let Some(codec) = args.codec {
+        let vc = match codec {
+            ExportCodecArg::X264 => vv_media::VideoCodec::X264,
+            ExportCodecArg::Nvenc => vv_media::VideoCodec::Nvenc,
+            ExportCodecArg::VideoToolbox => vv_media::VideoCodec::VideoToolbox,
+            ExportCodecArg::Vulkan => vv_media::VideoCodec::Vulkan,
+        };
+        settings.video = vv_media::VideoSettings::for_codec(vc);
+    }
+    if args.audio_only {
+        let format = match args.audio_format.unwrap_or(AudioFileFormatArg::Wav) {
+            AudioFileFormatArg::Mp3 => vv_media::AudioFileFormat::Mp3,
+            AudioFileFormatArg::Wav => vv_media::AudioFileFormat::Wav,
+            AudioFileFormatArg::Flac => vv_media::AudioFileFormat::Flac,
+            AudioFileFormatArg::Aac => vv_media::AudioFileFormat::Aac,
+        };
+        settings.video_enabled = false;
+        settings.audio_file = Some(vv_session::export::AudioFileExport {
+            format,
+            bitrate_kbps: args.audio_bitrate_kbps.unwrap_or(192),
+        });
+    } else if let Some(fmt) = args.audio_format {
+        let format = match fmt {
+            AudioFileFormatArg::Mp3 => vv_media::AudioFileFormat::Mp3,
+            AudioFileFormatArg::Wav => vv_media::AudioFileFormat::Wav,
+            AudioFileFormatArg::Flac => vv_media::AudioFileFormat::Flac,
+            AudioFileFormatArg::Aac => vv_media::AudioFileFormat::Aac,
+        };
+        settings.audio_file = Some(vv_session::export::AudioFileExport {
+            format,
+            bitrate_kbps: args.audio_bitrate_kbps.unwrap_or(192),
+        });
+    }
+    if !args.audio && !args.audio_only {
         settings.audio = None;
     }
     if session.export_waits_for_scan(timeline, settings.audio.is_some()) {
@@ -570,11 +626,14 @@ pub(crate) fn export_status(session: &Session, args: JobArgs) -> ToolResult {
         (None, true) => "done",
         (None, false) => "running",
     };
+    let elapsed = p.live_elapsed().as_secs_f64();
     Ok(ToolOutput::json(json!({
         "state": state,
         "current_frame": p.current_frame,
+        "frames_written": p.current_frame,
         "total_frames": p.total_frames,
-        "elapsed_secs": p.elapsed.as_secs_f64(),
+        "elapsed_secs": elapsed,
+        "elapsed_seconds": elapsed,
         "fps": p.fps(),
         "stage_fps": {
             "decode": p.decode.fps(),
@@ -583,6 +642,257 @@ pub(crate) fn export_status(session: &Session, args: JobArgs) -> ToolResult {
         },
         "error": p.error.as_ref().map(ToString::to_string),
     })))
+}
+
+pub(crate) fn render_media_frame(session: &Session, args: RenderMediaFrameArgs) -> Dispatch {
+    let item = match ids::media_id(&session.project, &args.media_id) {
+        Ok(id) => &session.project.media_pool[id],
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    if item.compound.is_some() {
+        return fail("that media is a timeline: use `render_frame`");
+    }
+    if !item.meta.has_video {
+        return fail("that media has no video stream");
+    }
+    if !item.path.exists() {
+        return fail(format!("media is offline: {}", item.path.display()));
+    }
+    let path = item.path.clone();
+    let is_image = item.meta.is_image();
+    let fps = item.meta.fps;
+    let duration = item.meta.duration_frames;
+    let frame = args.frame;
+    if frame < 0 || (!is_image && frame >= duration) {
+        return fail(format!("frame {frame} is outside [0, {duration})"));
+    }
+    let max_width = args.max_width.unwrap_or(DEFAULT_RENDER_WIDTH).max(1);
+    on_worker(session, move || {
+        let mut decoder = if is_image {
+            vv_media::Decoder::open_image(&path)
+        } else {
+            vv_media::Decoder::open(&path)
+        }
+        .map_err(|e| ToolError(format!("cannot open media: {e}")))?;
+        if !is_image && frame > 0 {
+            let secs = frame as f64 / fps.as_f64().max(1e-9);
+            decoder
+                .seek_to_time(secs)
+                .map_err(|e| ToolError(format!("seek failed: {e}")))?;
+        }
+        let decoded = loop {
+            match decoder
+                .next_frame()
+                .map_err(|e| ToolError(format!("decode failed: {e}")))?
+            {
+                Some((idx, f)) if is_image || idx >= frame => break f,
+                Some(_) => continue,
+                None => return Err(ToolError("no frame decoded at that position".into())),
+            }
+        };
+        let thumb = vv_media::thumbnail::downscale_to_rgba(&decoded, max_width);
+        Ok(ToolOutput {
+            value: json!({
+                "frame": frame,
+                "width": thumb.width,
+                "height": thumb.height,
+                "source_width": decoded.width,
+                "source_height": decoded.height,
+            }),
+            image_png: Some(encode_png(&thumb.rgba, (thumb.width, thumb.height))?),
+        })
+    })
+}
+
+pub(crate) fn detect_silences(session: &Session, args: DetectSilencesArgs) -> Dispatch {
+    let item = match ids::media_id(&session.project, &args.media_id) {
+        Ok(id) => &session.project.media_pool[id],
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    if item.compound.is_some() {
+        return fail("that media is a timeline: pass a media file");
+    }
+    if !item.path.exists() {
+        return fail(format!("media is offline: {}", item.path.display()));
+    }
+    let stream = match audio_stream(item, args.stream) {
+        Ok(s) => s,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let path = item.path.clone();
+    let fps = item.meta.fps;
+    let threshold = args.threshold.unwrap_or(0.5).clamp(0.0, 1.0);
+    let min_silence_secs = f64::from(args.min_silence_ms.unwrap_or(300)) / 1000.0;
+    on_worker(session, move || {
+        let analysis = vv_session::silence::media_speech(&path, stream, |_| {
+            std::ops::ControlFlow::Continue(())
+        })
+        .map_err(ToolError)?;
+        let spans = vv_session::silence::non_speech_spans(&analysis, threshold);
+        let rate = fps.as_f64().max(1e-9);
+        let silences: Vec<Value> = spans
+            .into_iter()
+            .filter(|&(s, e)| (e - s) >= min_silence_secs)
+            .map(|(s, e)| {
+                let start_frame = (s * rate).round() as i64;
+                let end_frame = (e * rate).round() as i64;
+                json!({
+                    "start_secs": s,
+                    "end_secs": e,
+                    "duration_secs": e - s,
+                    "start_frame": start_frame,
+                    "end_frame": end_frame,
+                })
+            })
+            .collect();
+        Ok(ToolOutput::json(json!({
+            "media_id": args.media_id,
+            "fps": crate::json::fps_json(fps),
+            "threshold": threshold,
+            "min_silence_ms": args.min_silence_ms.unwrap_or(300),
+            "silences": silences,
+            "count": silences.len(),
+        })))
+    })
+}
+
+pub(crate) fn generate_captions(session: &mut Session, args: GenerateCaptionsArgs) -> Dispatch {
+    let timeline = match ids::timeline_id(&session.project, &args.timeline_id) {
+        Ok(id) => id,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    if let Err(e) = ids::check_revision(session, timeline, args.if_revision.as_deref()) {
+        return Dispatch::Handled(Err(e));
+    }
+    let template_id = args
+        .template_id
+        .as_deref()
+        .unwrap_or(vv_core::captions::DEFAULT_TEMPLATE);
+    let template = match crate::edit_tools::resolve_subtitle_template(template_id) {
+        Ok(t) => t,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let target_track = match crate::edit_tools::resolve_subtitle_track(
+        &session.project,
+        timeline,
+        args.track.as_deref(),
+    ) {
+        Ok(t) => t,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let stored = session.project.captions.get(&timeline);
+    if let Some(words) = args.words {
+        let words: Vec<vv_core::CaptionWord> = words
+            .into_iter()
+            .map(|w| vv_core::CaptionWord {
+                text: w.text,
+                start_ms: w.start_ms,
+                end_ms: w.end_ms.max(w.start_ms),
+            })
+            .collect();
+        if words.is_empty() {
+            return fail("caption words must not be empty");
+        }
+        let language = args
+            .language
+            .or_else(|| stored.map(|c| c.language.clone()))
+            .unwrap_or_default();
+        return Dispatch::Handled(crate::edit_tools::commit_captions(
+            session,
+            timeline,
+            target_track,
+            template,
+            language,
+            words,
+            args.linked,
+        ));
+    }
+    if !args.force_transcribe
+        && args.media_id.is_none()
+        && let Some(existing) = stored
+        && !existing.words.is_empty()
+    {
+        let language = args.language.unwrap_or_else(|| existing.language.clone());
+        let words = existing.words.clone();
+        return Dispatch::Handled(crate::edit_tools::commit_captions(
+            session,
+            timeline,
+            target_track,
+            template,
+            language,
+            words,
+            args.linked,
+        ));
+    }
+    let language = args
+        .language
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty());
+    if let Some(code) = language
+        && !transcript::LANGUAGES.contains(&code)
+    {
+        return fail(format!(
+            "unknown language \"{code}\", one of {}; omit it to detect",
+            transcript::LANGUAGES.join(", ")
+        ));
+    }
+    let language = language.map(str::to_owned);
+    let Some(models_dir) = MODELS_DIR.read().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return fail("no folder for the speech model: choose one in the editor's settings");
+    };
+    let (tx, rx) = mpsc::channel();
+    let waker = session.waker();
+    if let Some(media_id) = &args.media_id {
+        let (item, range) =
+            match media_range(&session.project, media_id, args.range, transcript::MAX_SECS) {
+                Ok(found) => found,
+                Err(e) => return Dispatch::Handled(Err(e)),
+            };
+        let stream = match audio_stream(item, args.stream) {
+            Ok(stream) => stream,
+            Err(e) => return Dispatch::Handled(Err(e)),
+        };
+        let (path, fps) = (item.path.clone(), item.meta.fps);
+        std::thread::spawn(move || {
+            let secs = |frame: FrameIdx| frame as f64 / fps.as_f64().max(1e-9);
+            let res = transcript::media_words(
+                &path,
+                stream,
+                (secs(range.start), secs(range.end)),
+                language.as_deref(),
+                &models_dir,
+                &Arc::new(AtomicBool::new(false)),
+            )
+            .map_err(ToolError);
+            let _ = tx.send(res);
+            waker.wake();
+        });
+    } else {
+        if session.project.timelines[timeline].total_frames() <= 0 {
+            return fail("timeline is empty");
+        }
+        let snapshot = session.project.clone();
+        std::thread::spawn(move || {
+            let res = transcript::timeline_words(
+                &snapshot,
+                timeline,
+                language.as_deref(),
+                &models_dir,
+                &Arc::new(AtomicBool::new(false)),
+            )
+            .map_err(ToolError);
+            let _ = tx.send(res);
+            waker.wake();
+        });
+    }
+    Dispatch::Deferred(Pending::Captions {
+        timeline,
+        target_track,
+        template,
+        linked: args.linked,
+        rx,
+    })
 }
 
 pub(crate) fn cancel_export(session: &Session, args: JobArgs) -> ToolResult {

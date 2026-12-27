@@ -9,7 +9,7 @@ pub(crate) mod portable;
 pub(crate) mod process;
 mod provider;
 mod queue;
-mod render;
+pub(crate) mod render;
 pub(crate) mod revision;
 pub(crate) mod setup;
 pub use queue::Queue;

@@ -229,6 +229,38 @@ impl SubtitleTemplate {
         Self::find(DEFAULT_TEMPLATE).expect("the default template exists")
     }
 
+    pub fn reveal(&self) -> Reveal {
+        self.reveal
+    }
+
+    pub fn size_ratio(&self) -> f32 {
+        self.size
+    }
+
+    pub fn weight(&self) -> u16 {
+        self.weight
+    }
+
+    pub fn case(&self) -> FontCase {
+        self.case
+    }
+
+    pub fn color(&self) -> [f32; 3] {
+        self.color
+    }
+
+    pub fn box_alpha(&self) -> f32 {
+        self.box_alpha
+    }
+
+    pub fn halo(&self) -> bool {
+        self.halo
+    }
+
+    pub fn enter_preset(&self) -> Option<&'static str> {
+        self.enter
+    }
+
     /// The text style for a timeline of `resolution`, with `text` as content.
     pub fn title(&self, text: &str, resolution: (u32, u32)) -> TitleParams {
         let height = resolution.1 as f32;
@@ -749,14 +781,16 @@ pub struct SetCaptions {
     timeline: TimelineId,
     captions: Option<Captions>,
     clips: Vec<Clip>,
+    target_track: Option<usize>,
     undo: Option<Undo>,
 }
 
 #[derive(Debug)]
 struct Undo {
     captions: Option<Captions>,
-    /// The track index and its previous clips; `None` if the command made the track.
-    clips: Option<(usize, Vec<Clip>)>,
+    /// The track index, its previous `subtitles` flag, and its previous clips;
+    /// `None` if the command made the track.
+    clips: Option<(usize, bool, Vec<Clip>)>,
 }
 
 impl SetCaptions {
@@ -765,8 +799,14 @@ impl SetCaptions {
             timeline,
             captions,
             clips,
+            target_track: None,
             undo: None,
         }
+    }
+
+    pub fn on_track(mut self, track: usize) -> Self {
+        self.target_track = Some(track);
+        self
     }
 }
 
@@ -784,10 +824,18 @@ impl Command for SetCaptions {
             return;
         };
         let clips = std::mem::take(&mut self.clips);
-        let previous_clips = match subtitle_track(timeline) {
+        let chosen = self
+            .target_track
+            .filter(|&i| i < timeline.tracks.len())
+            .or_else(|| subtitle_track(timeline));
+        let previous_clips = match chosen {
             Some(index) => {
+                let was_subtitles = timeline.tracks[index].subtitles;
+                if self.target_track.is_some() {
+                    timeline.tracks[index].subtitles = true;
+                }
                 let old = std::mem::replace(&mut timeline.tracks[index].clips, clips);
-                Some((index, old))
+                Some((index, was_subtitles, old))
             }
             None => {
                 let mut track = Track::new(TrackKind::Video);
@@ -819,8 +867,9 @@ impl Command for SetCaptions {
             return;
         };
         match &undo.clips {
-            Some((index, clips)) => {
+            Some((index, was_subtitles, clips)) => {
                 if let Some(track) = timeline.tracks.get_mut(*index) {
+                    track.subtitles = *was_subtitles;
                     track.clips = clips.clone();
                 }
             }

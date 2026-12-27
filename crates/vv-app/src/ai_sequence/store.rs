@@ -84,6 +84,29 @@ impl Store {
         Ok(job)
     }
 
+    pub fn list(&self) -> Vec<Job> {
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return Vec::new();
+        };
+        let mut jobs = Vec::new();
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if id == ".analyses" {
+                continue;
+            }
+            if let Ok(job) = self.load(&id) {
+                jobs.push(job);
+            }
+        }
+        jobs.sort_by(|a, b| b.id.cmp(&a.id));
+        jobs
+    }
+
     pub fn load(&self, id: &str) -> Result<Job, String> {
         let path = self.directory(id)?.join("job.json");
         let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;

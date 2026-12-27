@@ -72,6 +72,56 @@ pub enum ToolCall {
     InsertAiClips(InsertAiClipsArgs),
     ListStickers(ListStickersArgs),
     InsertSticker(InsertStickerArgs),
+    GenerateCaptions(GenerateCaptionsArgs),
+    ApplySubtitleTemplate(ApplySubtitleTemplateArgs),
+    ApplyFilter(ApplyFilterArgs),
+    SetTitleStyle(SetTitleStyleArgs),
+    BatchEdit(BatchEditArgs),
+    ListLibrary(ListLibraryArgs),
+    InsertLibraryItem(InsertLibraryItemArgs),
+    GenerateInfographic(GenerateInfographicArgs),
+    ListInfographics(ListInfographicsArgs),
+    RenderInfographicTsx(RenderInfographicTsxArgs),
+    // Wave 2: full editor surface
+    SlipClips(SlipClipsArgs),
+    ReplaceClipMedia(ReplaceClipMediaArgs),
+    CloseAllGaps(CloseAllGapsArgs),
+    SetClipsReversed(SetClipsReversedArgs),
+    RemoveTrack(RemoveTrackArgs),
+    SetTimelineSettings(SetTimelineSettingsArgs),
+    CopyClipAttributes(CopyClipAttributesArgs),
+    GetHistory,
+    CreateFolder(CreateFolderArgs),
+    RenameFolder(RenameFolderArgs),
+    MoveFolder(MoveFolderArgs),
+    DeleteFolder(FolderArgs),
+    MoveMediaToFolder(MoveMediaToFolderArgs),
+    RemoveMedia(MediaIdArgs),
+    RelinkMedia(RelinkMediaArgs),
+    SetMediaTags(SetMediaTagsArgs),
+    SetColorGrade(SetColorGradeArgs),
+    SetClipFilter(SetClipFilterArgs),
+    SetClipCanvas(SetClipCanvasArgs),
+    SetClipBlendMode(SetClipBlendModeArgs),
+    SetClipCutout(SetClipCutoutArgs),
+    SetClipMotion(SetClipMotionArgs),
+    SetClipVoice(SetClipVoiceArgs),
+    GetCaptions(TimelineArgs),
+    EditCaptionLine(EditCaptionLineArgs),
+    ImportSrt(ImportSrtArgs),
+    ExportSrt(ExportSrtArgs),
+    ListSubtitleTemplates,
+    ListTextAnimPresets,
+    SetBeatMarkers(SetBeatMarkersArgs),
+    AddAudioEffect(AddAudioEffectArgs),
+    RemoveAudioEffect(RemoveAudioEffectArgs),
+    MoveAudioEffect(MoveAudioEffectArgs),
+    RenderMediaFrame(RenderMediaFrameArgs),
+    DetectSilences(DetectSilencesArgs),
+    ReviseInfographic(ReviseInfographicArgs),
+    CancelInfographic(JobArgs),
+    DeleteInfographic(JobArgs),
+    CheckSafeZones(CheckSafeZonesArgs),
 }
 
 impl ToolCall {
@@ -143,6 +193,55 @@ impl ToolCall {
             ToolCall::InsertAiClips(_) => "insert_ai_clips",
             ToolCall::ListStickers(_) => "list_stickers",
             ToolCall::InsertSticker(_) => "insert_sticker",
+            ToolCall::GenerateCaptions(_) => "generate_captions",
+            ToolCall::ApplySubtitleTemplate(_) => "apply_subtitle_template",
+            ToolCall::ApplyFilter(_) => "apply_filter",
+            ToolCall::SetTitleStyle(_) => "set_title_style",
+            ToolCall::BatchEdit(_) => "batch_edit",
+            ToolCall::ListLibrary(_) => "list_library",
+            ToolCall::InsertLibraryItem(_) => "insert_library_item",
+            ToolCall::GenerateInfographic(_) => "generate_infographic",
+            ToolCall::ListInfographics(_) => "list_infographics",
+            ToolCall::RenderInfographicTsx(_) => "render_infographic_tsx",
+            ToolCall::SlipClips(_) => "slip_clips",
+            ToolCall::ReplaceClipMedia(_) => "replace_clip_media",
+            ToolCall::CloseAllGaps(_) => "close_all_gaps",
+            ToolCall::SetClipsReversed(_) => "set_clips_reversed",
+            ToolCall::RemoveTrack(_) => "remove_track",
+            ToolCall::SetTimelineSettings(_) => "set_timeline_settings",
+            ToolCall::CopyClipAttributes(_) => "copy_clip_attributes",
+            ToolCall::GetHistory => "get_history",
+            ToolCall::CreateFolder(_) => "create_folder",
+            ToolCall::RenameFolder(_) => "rename_folder",
+            ToolCall::MoveFolder(_) => "move_folder",
+            ToolCall::DeleteFolder(_) => "delete_folder",
+            ToolCall::MoveMediaToFolder(_) => "move_media_to_folder",
+            ToolCall::RemoveMedia(_) => "remove_media",
+            ToolCall::RelinkMedia(_) => "relink_media",
+            ToolCall::SetMediaTags(_) => "set_media_tags",
+            ToolCall::SetColorGrade(_) => "set_color_grade",
+            ToolCall::SetClipFilter(_) => "set_clip_filter",
+            ToolCall::SetClipCanvas(_) => "set_clip_canvas",
+            ToolCall::SetClipBlendMode(_) => "set_clip_blend_mode",
+            ToolCall::SetClipCutout(_) => "set_clip_cutout",
+            ToolCall::SetClipMotion(_) => "set_clip_motion",
+            ToolCall::SetClipVoice(_) => "set_clip_voice",
+            ToolCall::GetCaptions(_) => "get_captions",
+            ToolCall::EditCaptionLine(_) => "edit_caption_line",
+            ToolCall::ImportSrt(_) => "import_srt",
+            ToolCall::ExportSrt(_) => "export_srt",
+            ToolCall::ListSubtitleTemplates => "list_subtitle_templates",
+            ToolCall::ListTextAnimPresets => "list_text_anim_presets",
+            ToolCall::SetBeatMarkers(_) => "set_beat_markers",
+            ToolCall::AddAudioEffect(_) => "add_audio_effect",
+            ToolCall::RemoveAudioEffect(_) => "remove_audio_effect",
+            ToolCall::MoveAudioEffect(_) => "move_audio_effect",
+            ToolCall::RenderMediaFrame(_) => "render_media_frame",
+            ToolCall::DetectSilences(_) => "detect_silences",
+            ToolCall::ReviseInfographic(_) => "revise_infographic",
+            ToolCall::CancelInfographic(_) => "cancel_infographic",
+            ToolCall::DeleteInfographic(_) => "delete_infographic",
+            ToolCall::CheckSafeZones(_) => "check_safe_zones",
         }
     }
 
@@ -166,6 +265,17 @@ impl ToolCall {
                 | ToolCall::ListAssets
                 | ToolCall::GetAiClips
                 | ToolCall::ListStickers(_)
+                | ToolCall::ListLibrary(_)
+                | ToolCall::ListInfographics(_)
+                | ToolCall::GetHistory
+                | ToolCall::GetCaptions(_)
+                | ToolCall::ExportSrt(_)
+                | ToolCall::ListSubtitleTemplates
+                | ToolCall::ListTextAnimPresets
+                | ToolCall::RenderMediaFrame(_)
+                | ToolCall::DetectSilences(_)
+                | ToolCall::CancelInfographic(_)
+                | ToolCall::CheckSafeZones(_)
         )
     }
 }
@@ -1070,10 +1180,37 @@ pub struct AnalyzeReferenceArgs {
     pub stills: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportAspectArg {
+    Fit,
+    Fill,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportCodecArg {
+    X264,
+    Nvenc,
+    VideoToolbox,
+    Vulkan,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioFileFormatArg {
+    Mp3,
+    Wav,
+    Flac,
+    Aac,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 pub struct ExportArgs {
     pub timeline_id: String,
-    /// Output file, e.g. `/home/me/out.mp4` (H.264 + AAC).
+    /// Output file, e.g. `/home/me/out.mp4` (H.264 + AAC) or `.wav`/`.mp3`/`.flac`
+    /// when `audio_only` is true.
     pub path: String,
     /// `[start, end)` timeline frames; default the whole timeline.
     #[serde(default)]
@@ -1084,9 +1221,1002 @@ pub struct ExportArgs {
     /// Include the audio. Default true.
     #[serde(default = "yes")]
     pub audio: bool,
+    /// Custom output width (requires `height`).
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// Custom output height (requires `width`).
+    #[serde(default)]
+    pub height: Option<u32>,
+    /// Scaling mode when custom resolution aspect differs: fit, fill, stretch.
+    #[serde(default)]
+    pub aspect: Option<ExportAspectArg>,
+    /// Output frame rate as `[num, den]`.
+    #[serde(default)]
+    pub fps: Option<[i32; 2]>,
+    /// Preferred video encoder: x264, nvenc, videotoolbox, vulkan.
+    #[serde(default)]
+    pub codec: Option<ExportCodecArg>,
+    /// Export only an audio file instead of video.
+    #[serde(default)]
+    pub audio_only: bool,
+    /// Separate/audio-only format: mp3, wav, flac, aac.
+    #[serde(default)]
+    pub audio_format: Option<AudioFileFormatArg>,
+    /// Audio file bitrate in kbps (default 192).
+    #[serde(default)]
+    pub audio_bitrate_kbps: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 pub struct JobArgs {
     pub job_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct CaptionWordArg {
+    pub text: String,
+    pub start_ms: u32,
+    pub end_ms: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct GenerateCaptionsArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Native template id: word_pop, word_yellow, word_build, line_classic,
+    /// line_outline, line_yellow, word_slam, word_drop, line_typewriter.
+    #[serde(default)]
+    pub template_id: Option<String>,
+    /// Target video track ("V1", "V2", ...). Defaults to the subtitle track
+    /// (created if missing).
+    #[serde(default)]
+    pub track: Option<String>,
+    /// Spoken language code (it, en, es, fr, de, pt, nl, ru, pl, tr, ja, zh).
+    /// Optional when words already exist in `Project::captions` or `words`.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Optional word-level timestamps in ms from timeline frame 0.
+    #[serde(default)]
+    pub words: Option<Vec<CaptionWordArg>>,
+    /// Transcribe this media instead of the timeline audio mix when no words
+    /// are stored yet (or when `force_transcribe` is true).
+    #[serde(default)]
+    pub media_id: Option<String>,
+    /// Audio stream index of `media_id` (default 0).
+    #[serde(default)]
+    pub stream: Option<usize>,
+    /// Optional `[start, end)` range in media frames when `media_id` is set.
+    #[serde(default)]
+    pub range: Option<[i64; 2]>,
+    /// Re-run Whisper even if `Project::captions` already has words.
+    #[serde(default)]
+    pub force_transcribe: bool,
+    /// Keep subtitle look linked across clips (default true).
+    #[serde(default = "yes")]
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ApplySubtitleTemplateArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Native template id: word_pop, word_yellow, word_build, line_classic,
+    /// line_outline, line_yellow, word_slam, word_drop, line_typewriter.
+    pub template_id: String,
+    /// Target video track ("V1", "V2", ...). Defaults to the subtitle track
+    /// (created if missing).
+    #[serde(default)]
+    pub track: Option<String>,
+    /// Optional language tag to store/update in `Project::captions`.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Optional word-level timestamps in ms from timeline frame 0. If omitted,
+    /// reuses `Project::captions` stored on this timeline.
+    #[serde(default)]
+    pub words: Option<Vec<CaptionWordArg>>,
+    /// Keep subtitle look linked across clips (default true).
+    #[serde(default = "yes")]
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ApplyFilterArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    /// Asset filter/effect id from `list_assets`, e.g. `"filters/vivid"`.
+    pub asset_id: String,
+    /// Shorthand value for the primary intensity/amount parameter (index 0
+    /// or the first param named intensity/amount/strength).
+    #[serde(default)]
+    pub intensity: Option<f32>,
+    /// Explicit parameter values in manifest order.
+    #[serde(default)]
+    pub params: Option<Vec<f32>>,
+    /// Whether the asset effect is enabled (default true).
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    /// Remove the matching `asset_id` from the clips instead of setting it.
+    #[serde(default)]
+    pub remove: bool,
+    /// Replace the entire `effects.assets` stack instead of updating/appending.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FontCaseArg {
+    Mixed,
+    Upper,
+    Lower,
+    Title,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlignArg {
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum StrokeJoinArg {
+    Round,
+    Miter,
+    Bevel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundShapeArg {
+    RoundedRect,
+    Pill,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct TitleStrokeArg {
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub width: Option<f32>,
+    #[serde(default)]
+    pub join: Option<StrokeJoinArg>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct TitleShadowArg {
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub offset: Option<[f32; 2]>,
+    #[serde(default)]
+    pub blur: Option<f32>,
+    /// 0-100.
+    #[serde(default)]
+    pub opacity: Option<f32>,
+    /// Used when `as_filter` is true (`DropShadow` filter grow in px).
+    #[serde(default)]
+    pub grow: Option<f32>,
+    /// Apply as a clip-level `DropShadow` filter (subtitle halo) instead of
+    /// `title.style.shadows`.
+    #[serde(default)]
+    pub as_filter: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct TitleBackgroundArg {
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+    /// 0-100.
+    #[serde(default)]
+    pub opacity: Option<f32>,
+    #[serde(default)]
+    pub corner_radius: Option<f32>,
+    #[serde(default)]
+    pub padding: Option<f32>,
+    #[serde(default)]
+    pub outline_color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub outline_width: Option<f32>,
+    #[serde(default)]
+    pub width: Option<f32>,
+    #[serde(default)]
+    pub height: Option<f32>,
+    #[serde(default)]
+    pub shape: Option<BackgroundShapeArg>,
+    #[serde(default)]
+    pub rotation: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetTitleStyleArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub font_family: Option<String>,
+    #[serde(default)]
+    pub font_weight: Option<u16>,
+    #[serde(default)]
+    pub italic: Option<bool>,
+    #[serde(default)]
+    pub size: Option<f32>,
+    /// `[r, g, b, a]` in 0-1.
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+    #[serde(default)]
+    pub case: Option<FontCaseArg>,
+    #[serde(default)]
+    pub align: Option<TextAlignArg>,
+    /// `[x, y]` from frame center in timeline pixels, Y up.
+    #[serde(default)]
+    pub position: Option<[f32; 2]>,
+    #[serde(default)]
+    pub tracking: Option<f32>,
+    #[serde(default)]
+    pub line_spacing: Option<f32>,
+    #[serde(default)]
+    pub stroke: Option<TitleStrokeArg>,
+    #[serde(default)]
+    pub shadow: Option<TitleShadowArg>,
+    #[serde(default)]
+    pub background: Option<TitleBackgroundArg>,
+    /// Preset name (`sub_pop`, `sub_rise`, `sub_fade`, `sub_slam`, `sub_drop`,
+    /// `sub_typewriter`, `pop`, `fade`, `slide`, `bounce`, etc.) or `"none"`.
+    #[serde(default)]
+    pub anim_enter: Option<String>,
+    /// Override enter animation duration in seconds.
+    #[serde(default)]
+    pub anim_enter_duration: Option<f32>,
+    /// Out animation preset name or `"none"`.
+    #[serde(default)]
+    pub anim_exit: Option<String>,
+    /// Loop animation preset name or `"none"`.
+    #[serde(default)]
+    pub anim_loop: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct BatchOp {
+    /// Tool name to run (e.g. `add_title`, `insert_clip`, `apply_filter`,
+    /// `set_title_style`, `set_clip_properties`, `insert_library_item`, ...).
+    pub tool: String,
+    #[serde(default)]
+    pub args: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct BatchEditArgs {
+    /// Default timeline id inherited by ops that omit `timeline_id`.
+    #[serde(default)]
+    pub timeline_id: Option<String>,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub ops: Vec<BatchOp>,
+    /// Stop on the first failing op (default true).
+    #[serde(default = "yes")]
+    pub stop_on_error: bool,
+    /// Undo all ops in the batch if an op fails and `stop_on_error` is true
+    /// (default true).
+    #[serde(default = "yes")]
+    pub atomic: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ListLibraryArgs {
+    /// Case-insensitive substring match against asset name, id or folder.
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Folder id or name (e.g. `ribbon-audio-music`, `ribbon-audio-sfx`,
+    /// `ribbon-sticker-catalog`, `music`, `sfx`, `sticker`).
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub offset: usize,
+    /// Defaults to 100, maximum 500.
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct InsertLibraryItemArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Library asset id from `list_library`.
+    #[serde(default)]
+    pub item_id: Option<String>,
+    /// Match asset by name/id when `item_id` is omitted.
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Optional folder/category filter when matching by `query`.
+    #[serde(default)]
+    pub category: Option<String>,
+    /// Timeline start frame.
+    pub at: i64,
+    #[serde(default)]
+    pub source_in: Option<i64>,
+    #[serde(default)]
+    pub source_out: Option<i64>,
+    #[serde(default)]
+    pub video_track: Option<String>,
+    #[serde(default)]
+    pub audio_track: Option<String>,
+    #[serde(default = "yes")]
+    pub video: bool,
+    #[serde(default = "yes")]
+    pub audio: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InfographicPlacementArg {
+    Fullscreen,
+    Pill,
+    AboveHead,
+    Side,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InfographicProviderArg {
+    Codex,
+    Claude,
+    OpenCode,
+    Antigravity,
+    Gemini,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct GenerateInfographicArgs {
+    pub prompt: String,
+    #[serde(default)]
+    pub style: Option<String>,
+    #[serde(default)]
+    pub placement: Option<InfographicPlacementArg>,
+    /// Render with transparent alpha channel (ProRes 4444 `.mov`). Default true.
+    #[serde(default = "yes")]
+    pub transparent: bool,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub fps: Option<f64>,
+    /// Duration in seconds (default 4.0) when `frames` is omitted.
+    #[serde(default)]
+    pub duration_secs: Option<f64>,
+    /// Exact frame count override.
+    #[serde(default)]
+    pub frames: Option<u32>,
+    #[serde(default)]
+    pub auto_duration: bool,
+    #[serde(default)]
+    pub light_3d: bool,
+    #[serde(default)]
+    pub accent_color: Option<String>,
+    /// Speech context JSON array of `{start_ms, end_ms, text}` words.
+    #[serde(default)]
+    pub context: Option<String>,
+    #[serde(default)]
+    pub provider: Option<InfographicProviderArg>,
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Timeline to import/insert the rendered clip into (and inherit size/fps from).
+    #[serde(default)]
+    pub timeline_id: Option<String>,
+    #[serde(default)]
+    pub video_track: Option<String>,
+    /// Start frame on the timeline (default 0).
+    #[serde(default)]
+    pub at: Option<i64>,
+    /// Automatically import and insert onto the timeline when done (default true
+    /// when `timeline_id` is set).
+    #[serde(default)]
+    pub insert: Option<bool>,
+    /// Wait for generation and rendering to finish before returning (default true).
+    #[serde(default = "yes")]
+    pub wait: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ListInfographicsArgs {
+    /// Optional job id to inspect in full.
+    #[serde(default)]
+    pub job_id: Option<String>,
+    /// Include TSX source in the output (default false).
+    #[serde(default)]
+    pub include_source: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RenderInfographicTsxArgs {
+    /// React/Remotion TSX source exporting a default component.
+    pub source: String,
+    #[serde(default)]
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub fps: Option<f64>,
+    /// Duration in seconds (default 3.0) when `frames` is omitted.
+    #[serde(default)]
+    pub duration_secs: Option<f64>,
+    /// Exact frame count override.
+    #[serde(default)]
+    pub frames: Option<u32>,
+    /// Render with transparent alpha channel (ProRes 4444 `.mov`). Default true.
+    #[serde(default = "yes")]
+    pub transparent: bool,
+    /// Run Remotion validation pass before rendering (default true).
+    #[serde(default = "yes")]
+    pub validate: bool,
+    /// Optional file path to copy the rendered `.mov`/`.mp4` to.
+    #[serde(default)]
+    pub output_path: Option<String>,
+    /// Timeline to import/insert the rendered clip into (and inherit size/fps from).
+    #[serde(default)]
+    pub timeline_id: Option<String>,
+    #[serde(default)]
+    pub video_track: Option<String>,
+    /// Start frame on the timeline (default 0).
+    #[serde(default)]
+    pub at: Option<i64>,
+    /// Automatically import and insert onto the timeline (default true when
+    /// `timeline_id` is set).
+    #[serde(default)]
+    pub insert: Option<bool>,
+}
+
+// --- Wave 2 tool argument structs ---
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SlipClipsArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    /// Timeline frames to slide the source window (positive or negative).
+    pub delta: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ReplaceClipMediaArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_id: String,
+    pub media_id: String,
+    #[serde(default)]
+    pub source_in: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct CloseAllGapsArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Only report gaps without closing them.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipsReversedArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub reversed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RemoveTrackArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Track name: "V1", "V2", "A1", ...
+    pub track: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PrecisionArg {
+    Fast,
+    High,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetTimelineSettingsArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    #[serde(default)]
+    pub fps: Option<[i32; 2]>,
+    #[serde(default)]
+    pub resolution: Option<[u32; 2]>,
+    #[serde(default)]
+    pub precision: Option<PrecisionArg>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct CopyClipAttributesArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub source_clip_id: String,
+    pub target_clip_ids: Vec<String>,
+    #[serde(default = "yes")]
+    pub transform: bool,
+    #[serde(default = "yes")]
+    pub filters: bool,
+    #[serde(default = "yes")]
+    pub assets: bool,
+    #[serde(default)]
+    pub masks: bool,
+    #[serde(default)]
+    pub blend_mode: bool,
+    #[serde(default)]
+    pub gain: bool,
+    #[serde(default)]
+    pub fades: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct CreateFolderArgs {
+    pub name: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RenameFolderArgs {
+    pub folder_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MoveFolderArgs {
+    pub folder_id: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct FolderArgs {
+    pub folder_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MoveMediaToFolderArgs {
+    pub media_ids: Vec<String>,
+    #[serde(default)]
+    pub folder_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MediaIdArgs {
+    pub media_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RelinkMediaArgs {
+    pub media_id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetMediaTagsArgs {
+    pub media_ids: Vec<String>,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetColorGradeArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    /// Clear existing ColorCorrection filter instead of updating it.
+    #[serde(default)]
+    pub clear: bool,
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    #[serde(default)]
+    pub tint: Option<f32>,
+    #[serde(default)]
+    pub brightness: Option<f32>,
+    #[serde(default)]
+    pub contrast: Option<f32>,
+    #[serde(default)]
+    pub saturation: Option<f32>,
+    #[serde(default)]
+    pub highlights: Option<f32>,
+    #[serde(default)]
+    pub shadows: Option<f32>,
+    #[serde(default)]
+    pub vignette: Option<f32>,
+    #[serde(default)]
+    pub offset_luma: Option<f32>,
+    /// Path to a `.cube` LUT file (empty string removes it).
+    #[serde(default)]
+    pub lut: Option<String>,
+    /// LUT blend amount (0-100).
+    #[serde(default)]
+    pub lut_amount: Option<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BuiltinFilterKindArg {
+    GaussianBlur,
+    BoxBlur,
+    Exposure,
+    DropShadow,
+    Colorize,
+    ChromaKey,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipFilterArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub kind: BuiltinFilterKindArg,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    #[serde(default)]
+    pub remove: bool,
+    /// Blur radius / drop shadow softness / chroma key spill.
+    #[serde(default)]
+    pub radius: Option<f32>,
+    /// Exposure stops / drop shadow opacity (0-100) / chroma key tolerance (0-100).
+    #[serde(default)]
+    pub amount: Option<f32>,
+    /// Drop shadow grow / chroma key edge softness.
+    #[serde(default)]
+    pub grow: Option<f32>,
+    /// Drop shadow offset `[x, y]` in timeline px, Y up.
+    #[serde(default)]
+    pub offset: Option<[f32; 2]>,
+    /// Filter color `[r, g, b, a]` in 0-1 (drop shadow, colorize, chroma key).
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CanvasModeArg {
+    None,
+    Blur,
+    Color,
+    Image,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipCanvasArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub mode: CanvasModeArg,
+    /// Blur radius in timeline pixels (default 40.0).
+    #[serde(default)]
+    pub radius: Option<f32>,
+    /// Color `[r, g, b, a]` in 0-1 for `mode: color`.
+    #[serde(default)]
+    pub color: Option<[f32; 4]>,
+    /// Image file path for `mode: image`.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BlendModeArg {
+    Normal,
+    Add,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    HardLight,
+    SoftLight,
+    Difference,
+    Exclusion,
+    Subtract,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipBlendModeArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub blend_mode: BlendModeArg,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipCutoutArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub enabled: bool,
+    #[serde(default)]
+    pub threshold: Option<f32>,
+    #[serde(default)]
+    pub softness: Option<f32>,
+    #[serde(default)]
+    pub expand: Option<f32>,
+    #[serde(default)]
+    pub invert: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WigglePresetArg {
+    None,
+    Handheld,
+    Shake,
+    Earthquake,
+    Drift,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipMotionArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    #[serde(default)]
+    pub wiggle_preset: Option<WigglePresetArg>,
+    #[serde(default)]
+    pub position: Option<f32>,
+    #[serde(default)]
+    pub rotation: Option<f32>,
+    #[serde(default)]
+    pub zoom: Option<f32>,
+    #[serde(default)]
+    pub frequency: Option<f32>,
+    #[serde(default)]
+    pub seed: Option<u32>,
+    #[serde(default)]
+    pub cover: Option<bool>,
+    /// Hold clip frames at this fps (0 clears it).
+    #[serde(default)]
+    pub posterize_fps: Option<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceEffectArg {
+    None,
+    Chipmunk,
+    Deep,
+    Robot,
+    Echo,
+    Telephone,
+    Megaphone,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetClipVoiceArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub clip_ids: Vec<String>,
+    pub voice: VoiceEffectArg,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionEditAction {
+    SetText,
+    Retime,
+    Insert,
+    SetLinked,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct EditCaptionLineArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub action: CaptionEditAction,
+    /// Zero-based line index (for `set_text` and `retime`).
+    #[serde(default)]
+    pub line_index: Option<usize>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub start_ms: Option<u32>,
+    #[serde(default)]
+    pub end_ms: Option<u32>,
+    #[serde(default)]
+    pub linked: Option<bool>,
+    /// Optional template id to rebuild clips with.
+    #[serde(default)]
+    pub template_id: Option<String>,
+    #[serde(default)]
+    pub track: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ImportSrtArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Raw SRT text content.
+    #[serde(default)]
+    pub srt: Option<String>,
+    /// Or path to an `.srt` file on disk.
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub template_id: Option<String>,
+    #[serde(default)]
+    pub track: Option<String>,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default = "yes")]
+    pub linked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ExportSrtArgs {
+    pub timeline_id: String,
+    /// Optional output path to write the SRT file to.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// Export format: `srt` (default) or `txt`.
+    #[serde(default)]
+    pub format: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct SetBeatMarkersArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Beat frames in timeline coordinates (empty clears beat markers).
+    #[serde(default)]
+    pub beats: Vec<i64>,
+    /// Optional note prefix (default "Beat").
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub color: Option<PaletteColor>,
+    /// Replace existing beat markers (default true).
+    #[serde(default = "yes")]
+    pub replace: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioEffectKindArg {
+    Mono,
+    Normalize,
+    Equalizer,
+    Compressor,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NormalizeModeArg {
+    SamplePeak,
+    TruePeak,
+    Loudness,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct AddAudioEffectArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    /// Audio track name ("A1", ...) or `"master"`.
+    pub channel: String,
+    pub kind: AudioEffectKindArg,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    /// Target dB for `normalize` (default -1.0 for peaks, -14.0 for loudness).
+    #[serde(default)]
+    pub target_db: Option<f32>,
+    #[serde(default)]
+    pub normalize_mode: Option<NormalizeModeArg>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RemoveAudioEffectArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub channel: String,
+    pub index: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MoveAudioEffectArgs {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+    pub channel: String,
+    pub from: usize,
+    pub to: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct RenderMediaFrameArgs {
+    pub media_id: String,
+    /// Media frame index (default 0).
+    #[serde(default)]
+    pub frame: i64,
+    #[serde(default)]
+    pub max_width: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct DetectSilencesArgs {
+    pub media_id: String,
+    #[serde(default)]
+    pub stream: Option<usize>,
+    /// VAD speech probability threshold (0-1, default 0.5).
+    #[serde(default)]
+    pub threshold: Option<f32>,
+    /// Minimum silence duration in milliseconds (default 300).
+    #[serde(default)]
+    pub min_silence_ms: Option<u32>,
+    /// Optionally remove detected silences on this timeline with ripple delete.
+    #[serde(default)]
+    pub apply_timeline_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ReviseInfographicArgs {
+    pub parent_job_id: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub style: Option<String>,
+    #[serde(default)]
+    pub accent_color: Option<String>,
+    #[serde(default)]
+    pub timeline_id: Option<String>,
+    #[serde(default)]
+    pub video_track: Option<String>,
+    #[serde(default)]
+    pub at: Option<i64>,
+    #[serde(default)]
+    pub insert: Option<bool>,
+    #[serde(default = "yes")]
+    pub wait: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct CheckSafeZonesArgs {
+    pub timeline_id: String,
+    /// Optional platform filter: `tiktok`, `reels`, `shorts` (default all).
+    #[serde(default)]
+    pub platform: Option<String>,
 }

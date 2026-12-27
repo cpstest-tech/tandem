@@ -60,6 +60,7 @@ mod lyrics_ui;
 mod mask_overlay;
 mod mask_panel;
 mod matte_worker;
+mod mcp_ext;
 mod mcp_host;
 mod media_drop;
 mod media_pool;
@@ -3948,12 +3949,11 @@ fn run_mcp_server(project: Option<PathBuf>) -> ! {
     };
     let settings_path = settings::Settings::default_path();
     seed_installed_from_settings(settings_path.as_deref());
-    subtitles::set_models_dir(
-        settings_path
-            .as_deref()
-            .map(settings::Settings::load)
-            .and_then(|s| s.models_dir),
-    );
+    let settings = settings_path
+        .as_deref()
+        .map(settings::Settings::load)
+        .unwrap_or_default();
+    subtitles::set_models_dir(settings.models_dir.clone());
     let mut session = vv_session::Session::default();
     if let Some(path) = project
         && let Err(e) = session.open(&path)
@@ -3961,7 +3961,9 @@ fn run_mcp_server(project: Option<PathBuf>) -> ! {
         eprintln!("cannot open {}: {e}", path.display());
         std::process::exit(1);
     }
-    match vv_mcp::serve_headless_stdio(session, protocol_out) {
+    match vv_mcp::serve_headless_stdio_with(session, protocol_out, move |session, call| {
+        mcp_ext::handle(session, &settings, call)
+    }) {
         Ok(()) => std::process::exit(0),
         Err(e) => {
             eprintln!("MCP server: {e}");

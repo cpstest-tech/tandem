@@ -132,6 +132,21 @@ impl PendingCalls {
         }
     }
 
+    /// Replies to `Worker` and `Captions` calls that finished, committing
+    /// deferred session edits.
+    pub fn poll_session(&mut self, session: &mut Session) {
+        let mut index = 0;
+        while index < self.0.len() {
+            match self.0[index].0.poll_with_session(session) {
+                Some(result) => {
+                    let (_, reply) = self.0.swap_remove(index);
+                    let _ = reply.send(result);
+                }
+                None => index += 1,
+            }
+        }
+    }
+
     pub fn resolve(&mut self, session: &mut Session, event: &vv_session::SessionEvent) {
         let mut index = 0;
         while index < self.0.len() {
@@ -148,24 +163,46 @@ impl PendingCalls {
 
 /// Serves calls on `session` until every `McpHandle` is dropped, then
 /// returns it. No UI: the whole program is this loop.
-pub fn run_headless(mut session: Session, inbox: McpInbox) -> Session {
+pub fn run_headless(session: Session, inbox: McpInbox) -> Session {
+    run_headless_with(session, inbox, |_, call| Err(call))
+}
+
+/// Like `run_headless`, with a host extension hook for app-owned tools
+/// (user library, Remotion infographics).
+pub fn run_headless_with(
+    mut session: Session,
+    inbox: McpInbox,
+    mut ext: impl FnMut(&mut Session, ToolCall) -> Result<Dispatch, ToolCall>,
+) -> Session {
     session.set_waker(inbox.waker());
     let mut pending = PendingCalls::default();
     loop {
         match inbox.recv_timeout(Duration::from_millis(50)) {
-            Ok(Some(request)) => match dispatch(&mut session, request.call) {
-                Dispatch::Handled(result) => {
-                    let _ = request.reply.send(result);
+            Ok(Some(request)) => {
+                let dispatched =
+                    match request.call {
+                        ToolCall::BatchEdit(args) => Dispatch::Handled(
+                            crate::edit_tools::batch_edit(&mut session, args, &mut ext),
+                        ),
+                        call => match ext(&mut session, call) {
+                            Ok(d) => d,
+                            Err(call) => dispatch(&mut session, call),
+                        },
+                    };
+                match dispatched {
+                    Dispatch::Handled(result) => {
+                        let _ = request.reply.send(result);
+                    }
+                    Dispatch::Deferred(call) => pending.push(call, request.reply),
                 }
-                Dispatch::Deferred(call) => pending.push(call, request.reply),
-            },
+            }
             Ok(None) => {}
             Err(Disconnected) => return session,
         }
         for event in session.tick() {
             pending.resolve(&mut session, &event);
         }
-        pending.poll();
+        pending.poll_session(&mut session);
     }
 }
 

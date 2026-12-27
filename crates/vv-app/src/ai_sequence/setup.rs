@@ -112,6 +112,53 @@ pub fn ready(runtime: &Runtime) -> bool {
         && root.join("node_modules/@remotion/bundler").is_dir()
 }
 
+/// Returns `configured` if ready, otherwise scans `default_directory()` for
+/// an existing portable Node + Remotion + Chromium install.
+pub fn discover(configured: &Runtime) -> Option<Runtime> {
+    if ready(configured) {
+        return Some(configured.clone());
+    }
+    let directory = default_directory()?;
+    let node = if cfg!(windows) {
+        directory.join("node/node.exe")
+    } else {
+        directory.join("node/bin/node")
+    };
+    let browser = find_browser(&directory.join("node_modules/.remotion"))?;
+    let runtime = Runtime {
+        directory,
+        node,
+        browser,
+    };
+    ready(&runtime).then_some(runtime)
+}
+
+fn find_browser(root: &Path) -> Option<PathBuf> {
+    let target = if cfg!(windows) {
+        ["chrome-headless-shell.exe", "chrome.exe"]
+    } else {
+        ["chrome-headless-shell", "chrome"]
+    };
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = std::fs::read_dir(dir).ok()?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| target.contains(&name))
+                && path.is_file()
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 fn install(directory: &Path, step: &AtomicU8, cancel: &AtomicBool) -> Result<Runtime, String> {
     std::fs::create_dir_all(directory).map_err(|e| format!("Cannot create {directory:?}: {e}"))?;
     let node = install_node(directory, cancel)?;

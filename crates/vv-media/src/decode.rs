@@ -157,6 +157,8 @@ pub struct Decoder {
     scaler: Option<Scaler>,
     /// See `set_max_size`.
     max_size: Option<(u32, u32)>,
+    /// Clockwise display rotation (0, 90, 180 or 270) from stream metadata.
+    rotation: u16,
     video_stream_index: usize,
     time_base: ffmpeg::Rational,
     fps: vv_core::Rational,
@@ -216,6 +218,7 @@ impl Decoder {
         let video_stream_index = video_stream.index();
         let time_base = video_stream.time_base();
         let fps = crate::probe::media_fps(path, &video_stream);
+        let rotation = crate::probe::video_rotation(&video_stream);
 
         let alpha_codec = crate::probe::libvpx_for_alpha(&video_stream);
         let mut decoder_ctx =
@@ -252,6 +255,7 @@ impl Decoder {
             decoder,
             scaler: None,
             max_size: None,
+            rotation,
             video_stream_index,
             time_base,
             fps,
@@ -287,11 +291,23 @@ impl Decoder {
     }
 
     pub fn width(&self) -> u32 {
-        self.decoder.width()
+        if matches!(self.rotation, 90 | 270) {
+            self.decoder.height()
+        } else {
+            self.decoder.width()
+        }
     }
 
     pub fn height(&self) -> u32 {
-        self.decoder.height()
+        if matches!(self.rotation, 90 | 270) {
+            self.decoder.width()
+        } else {
+            self.decoder.height()
+        }
+    }
+
+    pub fn rotation(&self) -> u16 {
+        self.rotation
     }
 
     pub fn fps(&self) -> vv_core::Rational {
@@ -732,10 +748,128 @@ impl Decoder {
             && (decoded.color_range() == color::Range::JPEG
                 || without_deprecated_range(format) != format);
         decoded.set_format(without_deprecated_range(format));
+        let pre_max_size = if matches!(self.rotation, 90 | 270) {
+            self.max_size.map(|(w, h)| (h, w))
+        } else {
+            self.max_size
+        };
         let frame =
-            yuv420_from_decoded(&mut self.scaler, decoded, matrix, full_range, self.max_size)?;
+            yuv420_from_decoded(&mut self.scaler, decoded, matrix, full_range, pre_max_size)?;
+        let frame = rotate_frame(frame, self.rotation);
         Ok(Arc::new(frame))
     }
+}
+
+fn rotate_frame(frame: FrameYuv420, cw: u16) -> FrameYuv420 {
+    if !matches!(cw, 90 | 180 | 270) {
+        return frame;
+    }
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    let (chr_w, chr_h) = (frame.chroma_width as usize, frame.chroma_height as usize);
+    let (width, height, chroma_width, chroma_height) = if cw == 180 {
+        (
+            frame.width,
+            frame.height,
+            frame.chroma_width,
+            frame.chroma_height,
+        )
+    } else {
+        (
+            frame.height,
+            frame.width,
+            frame.chroma_height,
+            frame.chroma_width,
+        )
+    };
+    let y = rotate_plane(&frame.y, w, h, cw);
+    let chroma = match frame.chroma {
+        Chroma::Planar { u, v } => Chroma::Planar {
+            u: rotate_plane(&u, chr_w, chr_h, cw),
+            v: rotate_plane(&v, chr_w, chr_h, cw),
+        },
+        Chroma::Interleaved(uv) => Chroma::Interleaved(rotate_uv_plane(&uv, chr_w, chr_h, cw)),
+    };
+    let alpha = frame.alpha.map(|a| rotate_plane(&a, w, h, cw));
+    FrameYuv420 {
+        width,
+        height,
+        y,
+        chroma,
+        chroma_width,
+        chroma_height,
+        matrix: frame.matrix,
+        full_range: frame.full_range,
+        alpha,
+    }
+}
+
+fn rotate_plane(src: &[u8], w: usize, h: usize, cw: u16) -> Vec<u8> {
+    let mut dst = vec![0u8; w * h];
+    match cw {
+        90 => {
+            for y in 0..h {
+                let dx = h - 1 - y;
+                let row = y * w;
+                for x in 0..w {
+                    dst[x * h + dx] = src[row + x];
+                }
+            }
+        }
+        180 => {
+            for i in 0..w * h {
+                dst[w * h - 1 - i] = src[i];
+            }
+        }
+        270 => {
+            for y in 0..h {
+                let row = y * w;
+                for x in 0..w {
+                    dst[(w - 1 - x) * h + y] = src[row + x];
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+    dst
+}
+
+fn rotate_uv_plane(src: &[u8], w: usize, h: usize, cw: u16) -> Vec<u8> {
+    let mut dst = vec![0u8; w * h * 2];
+    match cw {
+        90 => {
+            for y in 0..h {
+                let dx = h - 1 - y;
+                let row = y * w * 2;
+                for x in 0..w {
+                    let s = row + x * 2;
+                    let d = (x * h + dx) * 2;
+                    dst[d] = src[s];
+                    dst[d + 1] = src[s + 1];
+                }
+            }
+        }
+        180 => {
+            for i in 0..w * h {
+                let s = i * 2;
+                let d = (w * h - 1 - i) * 2;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+            }
+        }
+        270 => {
+            for y in 0..h {
+                let row = y * w * 2;
+                for x in 0..w {
+                    let s = row + x * 2;
+                    let d = ((w - 1 - x) * h + y) * 2;
+                    dst[d] = src[s];
+                    dst[d + 1] = src[s + 1];
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+    dst
 }
 
 /// The flags of `format`: ffmpeg-next does not expose

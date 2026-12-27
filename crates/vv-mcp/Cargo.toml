@@ -16,11 +16,11 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 tokio = { version = "1", features = ["sync", "rt", "io-std", "net", "macros", "fs"] }
 vv-core = { path = "../vv-core" }
+vv-media = { path = "../vv-media" }
 vv-render = { path = "../vv-render" }
 vv-session = { path = "../vv-session" }
 
 [dev-dependencies]
 rmcp = { version = "3.4.1", features = ["client"] }
 tokio = { version = "1", features = ["macros", "rt", "io-util"] }
-vv-media = { path = "../vv-media" }
 vv-plugin = { path = "../vv-plugin", features = ["testing"] }

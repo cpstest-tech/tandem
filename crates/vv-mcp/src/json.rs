@@ -216,12 +216,12 @@ pub(crate) fn clip_json(
         }),
         ClipSource::Adjustment => json!({ "type": "adjustment" }),
     };
-    if let ClipSource::Media(_) = clip.source {
-        value["source_in"] = json!(clip.source_in());
-        value["source_out"] = json!(clip.source_out());
-        if project.timelines[timeline].tracks[track_index].kind == TrackKind::Audio {
-            value["audio_stream"] = json!(clip.audio_stream_index);
-        }
+    value["source_in"] = json!(clip.source_in());
+    value["source_out"] = json!(clip.source_out());
+    if let ClipSource::Media(_) = clip.source
+        && project.timelines[timeline].tracks[track_index].kind == TrackKind::Audio
+    {
+        value["audio_stream"] = json!(clip.audio_stream_index);
     }
     if clip.speed() != Rational::one() {
         value["speed"] = json!(clip.speed().as_f64());

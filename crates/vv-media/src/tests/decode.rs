@@ -921,3 +921,98 @@ fn keyframe_before_decodes_the_keyframe_alone_and_a_seek_resumes_after_it() {
         "usable again after a seek"
     );
 }
+
+#[test]
+fn display_matrix_rotation_swaps_dimensions_and_rotates_pixels() {
+    let dir = crate::test_support::TempDir::new("vv-display-rot");
+    let base = dir.join("base.mp4");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=64x16:d=0.4",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=64x16:d=0.4",
+            "-filter_complex",
+            "[0][1]vstack",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&base)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let rot90 = dir.join("rot_neg90.mp4");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-display_rotation:v:0",
+            "-90",
+            "-i",
+        ])
+        .arg(&base)
+        .args(["-c", "copy"])
+        .arg(&rot90)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let meta = crate::probe(&rot90).unwrap();
+    assert_eq!((meta.width, meta.height), (32, 64));
+
+    let mut decoder = Decoder::open(&rot90).unwrap();
+    assert_eq!((decoder.width(), decoder.height()), (32, 64));
+    assert_eq!(decoder.rotation(), 90);
+    let (_, frame) = decoder.next_frame().unwrap().unwrap();
+    assert_eq!((frame.width, frame.height), (32, 64));
+    let reader = RgbReader::new(&frame);
+    let [lr, _lg, lb] = reader.at(2, 32);
+    let [rr, _rg, rb] = reader.at(29, 32);
+    assert!(
+        lb > lr,
+        "left should be blue after -90 display matrix, got {lr},{lb}"
+    );
+    assert!(
+        rr > rb,
+        "right should be red after -90 display matrix, got {rr},{rb}"
+    );
+
+    let rot180 = dir.join("rot_180.mp4");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-display_rotation:v:0",
+            "180",
+            "-i",
+        ])
+        .arg(&base)
+        .args(["-c", "copy"])
+        .arg(&rot180)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let meta180 = crate::probe(&rot180).unwrap();
+    assert_eq!((meta180.width, meta180.height), (64, 32));
+    let mut dec180 = Decoder::open(&rot180).unwrap();
+    assert_eq!(dec180.rotation(), 180);
+    let (_, frame180) = dec180.next_frame().unwrap().unwrap();
+    let reader180 = RgbReader::new(&frame180);
+    let [tr, _tg, tb] = reader180.at(32, 2);
+    let [br, _bg, bb] = reader180.at(32, 29);
+    assert!(tb > tr, "top should be blue after 180 display matrix");
+    assert!(br > bb, "bottom should be red after 180 display matrix");
+}

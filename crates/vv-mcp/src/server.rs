@@ -10,7 +10,7 @@ use vv_session::Session;
 
 use crate::stdout_guard::ProtocolOut;
 use crate::tools::*;
-use crate::{McpHandle, channel, run_headless};
+use crate::{McpHandle, channel};
 
 const INSTRUCTIONS: &str = "\
 Tandem is a video editor. Ids (media, timelines, clips, markers) are strings. \
@@ -520,6 +520,376 @@ impl VenturiServer {
     async fn redo(&self) -> ToolReturn {
         self.call(ToolCall::Redo).await
     }
+
+    #[tool(
+        description = "Generates native template subtitles on a video track (word_pop, word_yellow, word_build, line_classic, line_outline, line_yellow, word_slam, word_drop, line_typewriter). Reuses stored Whisper words in Project::captions or accepts `words`; otherwise runs Whisper on the timeline or `media_id`."
+    )]
+    async fn generate_captions(
+        &self,
+        Parameters(args): Parameters<GenerateCaptionsArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::GenerateCaptions(args)).await
+    }
+
+    #[tool(
+        description = "Rebuilds subtitle clips from stored Project::captions words (or passed `words`) using a native template (word_pop, word_yellow, word_build, line_classic, line_outline, line_yellow, word_slam, word_drop, line_typewriter), preserving font, auto-fit size, case, halo DropShadow and enter animation."
+    )]
+    async fn apply_subtitle_template(
+        &self,
+        Parameters(args): Parameters<ApplySubtitleTemplateArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::ApplySubtitleTemplate(args)).await
+    }
+
+    #[tool(
+        description = "Applies, updates or removes an asset filter/effect (e.g. filters/vivid with intensity) on one or more video clips without resending the full effects object."
+    )]
+    async fn apply_filter(&self, Parameters(args): Parameters<ApplyFilterArgs>) -> ToolReturn {
+        self.call(ToolCall::ApplyFilter(args)).await
+    }
+
+    #[tool(
+        description = "Updates typography, case, stroke, shadow, background and enter/exit/loop animation presets (e.g. sub_pop) on one or more title clips without resending the full effects object."
+    )]
+    async fn set_title_style(&self, Parameters(args): Parameters<SetTitleStyleArgs>) -> ToolReturn {
+        self.call(ToolCall::SetTitleStyle(args)).await
+    }
+
+    #[tool(
+        description = "Runs multiple synchronous editing tool calls in one round-trip and one undo step (atomic rollback on error by default)."
+    )]
+    async fn batch_edit(&self, Parameters(args): Parameters<BatchEditArgs>) -> ToolReturn {
+        self.call(ToolCall::BatchEdit(args)).await
+    }
+
+    #[tool(
+        description = "Lists assets in the local Tandem user library (~/.local/share/tandem/library), including ribbon-audio-music, ribbon-audio-sfx and ribbon-sticker-catalog."
+    )]
+    async fn list_library(&self, Parameters(args): Parameters<ListLibraryArgs>) -> ToolReturn {
+        self.call(ToolCall::ListLibrary(args)).await
+    }
+
+    #[tool(
+        description = "Imports (if needed) and inserts a Tandem user library item onto an audio/video track by item_id or query/category."
+    )]
+    async fn insert_library_item(
+        &self,
+        Parameters(args): Parameters<InsertLibraryItemArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::InsertLibraryItem(args)).await
+    }
+
+    #[tool(
+        description = "Generates and renders a native Remotion infographic using Tandem's VISUAL_RULES queue (ProRes 4444 alpha .mov when transparent), working headlessly or in the GUI, and optionally inserts it on a video track."
+    )]
+    async fn generate_infographic(
+        &self,
+        Parameters(args): Parameters<GenerateInfographicArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::GenerateInfographic(args)).await
+    }
+
+    #[tool(
+        description = "Lists Remotion infographic jobs for the current project (stage, prompt, output_path, error, optional source) and reports whether the local Remotion runtime is ready."
+    )]
+    async fn list_infographics(
+        &self,
+        Parameters(args): Parameters<ListInfographicsArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::ListInfographics(args)).await
+    }
+
+    #[tool(
+        description = "Renders raw Remotion TSX source directly to ProRes 4444 alpha (.mov) or H.264 (.mp4) without a second LLM call, and optionally imports/inserts it onto a video track."
+    )]
+    async fn render_infographic_tsx(
+        &self,
+        Parameters(args): Parameters<RenderInfographicTsxArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::RenderInfographicTsx(args)).await
+    }
+
+    #[tool(
+        description = "Slides the source window of media clips inside their timeline span without moving them."
+    )]
+    async fn slip_clips(&self, Parameters(args): Parameters<SlipClipsArgs>) -> ToolReturn {
+        self.call(ToolCall::SlipClips(args)).await
+    }
+
+    #[tool(
+        description = "Replaces a clip's source media keeping its position, length (clamped to media end), effects and fades."
+    )]
+    async fn replace_clip_media(
+        &self,
+        Parameters(args): Parameters<ReplaceClipMediaArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::ReplaceClipMedia(args)).await
+    }
+
+    #[tool(
+        description = "Finds and optionally closes all empty gaps spanning every track of a timeline in one undo step."
+    )]
+    async fn close_all_gaps(&self, Parameters(args): Parameters<CloseAllGapsArgs>) -> ToolReturn {
+        self.call(ToolCall::CloseAllGaps(args)).await
+    }
+
+    #[tool(description = "Reverses or un-reverses media clips.")]
+    async fn set_clips_reversed(
+        &self,
+        Parameters(args): Parameters<SetClipsReversedArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::SetClipsReversed(args)).await
+    }
+
+    #[tool(description = "Removes an unlocked track from a timeline.")]
+    async fn remove_track(&self, Parameters(args): Parameters<RemoveTrackArgs>) -> ToolReturn {
+        self.call(ToolCall::RemoveTrack(args)).await
+    }
+
+    #[tool(description = "Updates a timeline's fps, resolution or project processing precision.")]
+    async fn set_timeline_settings(
+        &self,
+        Parameters(args): Parameters<SetTimelineSettingsArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::SetTimelineSettings(args)).await
+    }
+
+    #[tool(
+        description = "Selectively copies transform, filters, asset effects, masks, blend mode, gain or fades from one clip to target clips."
+    )]
+    async fn copy_clip_attributes(
+        &self,
+        Parameters(args): Parameters<CopyClipAttributesArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::CopyClipAttributes(args)).await
+    }
+
+    #[tool(description = "Returns undo/redo history position and labels.")]
+    async fn get_history(&self) -> ToolReturn {
+        self.call(ToolCall::GetHistory).await
+    }
+
+    #[tool(description = "Creates a folder in the media pool.")]
+    async fn create_folder(&self, Parameters(args): Parameters<CreateFolderArgs>) -> ToolReturn {
+        self.call(ToolCall::CreateFolder(args)).await
+    }
+
+    #[tool(description = "Renames a media pool folder.")]
+    async fn rename_folder(&self, Parameters(args): Parameters<RenameFolderArgs>) -> ToolReturn {
+        self.call(ToolCall::RenameFolder(args)).await
+    }
+
+    #[tool(description = "Moves a media pool folder under another parent folder (or root).")]
+    async fn move_folder(&self, Parameters(args): Parameters<MoveFolderArgs>) -> ToolReturn {
+        self.call(ToolCall::MoveFolder(args)).await
+    }
+
+    #[tool(description = "Deletes a media pool folder.")]
+    async fn delete_folder(&self, Parameters(args): Parameters<FolderArgs>) -> ToolReturn {
+        self.call(ToolCall::DeleteFolder(args)).await
+    }
+
+    #[tool(
+        description = "Moves media pool items into a folder (or root when folder_id is omitted)."
+    )]
+    async fn move_media_to_folder(
+        &self,
+        Parameters(args): Parameters<MoveMediaToFolderArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::MoveMediaToFolder(args)).await
+    }
+
+    #[tool(description = "Removes a media item from the media pool.")]
+    async fn remove_media(&self, Parameters(args): Parameters<MediaIdArgs>) -> ToolReturn {
+        self.call(ToolCall::RemoveMedia(args)).await
+    }
+
+    #[tool(description = "Relinks a media pool item to a new file path and re-probes it.")]
+    async fn relink_media(&self, Parameters(args): Parameters<RelinkMediaArgs>) -> ToolReturn {
+        self.call(ToolCall::RelinkMedia(args)).await
+    }
+
+    #[tool(description = "Sets tags on one or more media pool items.")]
+    async fn set_media_tags(&self, Parameters(args): Parameters<SetMediaTagsArgs>) -> ToolReturn {
+        self.call(ToolCall::SetMediaTags(args)).await
+    }
+
+    #[tool(
+        description = "Applies or clears ColorCorrection grade adjustments (temperature, tint, brightness, contrast, saturation, highlights, shadows, vignette, offset_luma) and optional .cube LUT."
+    )]
+    async fn set_color_grade(&self, Parameters(args): Parameters<SetColorGradeArgs>) -> ToolReturn {
+        self.call(ToolCall::SetColorGrade(args)).await
+    }
+
+    #[tool(
+        description = "Sets, updates or removes a built-in clip filter (gaussian_blur, box_blur, exposure, drop_shadow, colorize, chroma_key)."
+    )]
+    async fn set_clip_filter(&self, Parameters(args): Parameters<SetClipFilterArgs>) -> ToolReturn {
+        self.call(ToolCall::SetClipFilter(args)).await
+    }
+
+    #[tool(
+        description = "Sets background canvas fill behind a video clip (none, blur, color, image) — ideal for fitting horizontal clips in 9:16."
+    )]
+    async fn set_clip_canvas(&self, Parameters(args): Parameters<SetClipCanvasArgs>) -> ToolReturn {
+        self.call(ToolCall::SetClipCanvas(args)).await
+    }
+
+    #[tool(description = "Sets the compositing blend mode on one or more video clips.")]
+    async fn set_clip_blend_mode(
+        &self,
+        Parameters(args): Parameters<SetClipBlendModeArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::SetClipBlendMode(args)).await
+    }
+
+    #[tool(
+        description = "Enables or configures AI background removal (cutout threshold, softness, expand, invert) on video clips."
+    )]
+    async fn set_clip_cutout(&self, Parameters(args): Parameters<SetClipCutoutArgs>) -> ToolReturn {
+        self.call(ToolCall::SetClipCutout(args)).await
+    }
+
+    #[tool(
+        description = "Sets procedural clip motion (wiggle presets: none/handheld/shake/earthquake/drift, position/rotation/zoom/frequency, posterize_fps)."
+    )]
+    async fn set_clip_motion(&self, Parameters(args): Parameters<SetClipMotionArgs>) -> ToolReturn {
+        self.call(ToolCall::SetClipMotion(args)).await
+    }
+
+    #[tool(
+        description = "Sets or clears a voice changer effect on audio clips (none, chipmunk, deep, robot, echo, telephone, megaphone)."
+    )]
+    async fn set_clip_voice(&self, Parameters(args): Parameters<SetClipVoiceArgs>) -> ToolReturn {
+        self.call(ToolCall::SetClipVoice(args)).await
+    }
+
+    #[tool(
+        description = "Returns stored captions (words, lines, template, linked) along with SRT and plain-text output."
+    )]
+    async fn get_captions(&self, Parameters(args): Parameters<TimelineArgs>) -> ToolReturn {
+        self.call(ToolCall::GetCaptions(args)).await
+    }
+
+    #[tool(
+        description = "Edits a single caption line (set_text, retime, insert, set_linked) and rebuilds the subtitle clips."
+    )]
+    async fn edit_caption_line(
+        &self,
+        Parameters(args): Parameters<EditCaptionLineArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::EditCaptionLine(args)).await
+    }
+
+    #[tool(
+        description = "Imports SRT subtitles (inline text or file path), stores word timestamps and builds subtitle clips from a template."
+    )]
+    async fn import_srt(&self, Parameters(args): Parameters<ImportSrtArgs>) -> ToolReturn {
+        self.call(ToolCall::ImportSrt(args)).await
+    }
+
+    #[tool(
+        description = "Exports a timeline's captions as SRT or plain text (inline and optionally to disk)."
+    )]
+    async fn export_srt(&self, Parameters(args): Parameters<ExportSrtArgs>) -> ToolReturn {
+        self.call(ToolCall::ExportSrt(args)).await
+    }
+
+    #[tool(description = "Lists all built-in subtitle templates with their styling defaults.")]
+    async fn list_subtitle_templates(&self) -> ToolReturn {
+        self.call(ToolCall::ListSubtitleTemplates).await
+    }
+
+    #[tool(
+        description = "Lists all built-in text animation preset ids (enter, exit, loop, subtitle_in)."
+    )]
+    async fn list_text_anim_presets(&self) -> ToolReturn {
+        self.call(ToolCall::ListTextAnimPresets).await
+    }
+
+    #[tool(description = "Adds, replaces or clears beat markers on a timeline ruler.")]
+    async fn set_beat_markers(
+        &self,
+        Parameters(args): Parameters<SetBeatMarkersArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::SetBeatMarkers(args)).await
+    }
+
+    #[tool(
+        description = "Appends a built-in audio effect (mono, normalize, equalizer, compressor) to a mixer track or master."
+    )]
+    async fn add_audio_effect(
+        &self,
+        Parameters(args): Parameters<AddAudioEffectArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::AddAudioEffect(args)).await
+    }
+
+    #[tool(description = "Removes an audio effect by index from a mixer track or master.")]
+    async fn remove_audio_effect(
+        &self,
+        Parameters(args): Parameters<RemoveAudioEffectArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::RemoveAudioEffect(args)).await
+    }
+
+    #[tool(description = "Reorders an audio effect on a mixer track or master.")]
+    async fn move_audio_effect(
+        &self,
+        Parameters(args): Parameters<MoveAudioEffectArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::MoveAudioEffect(args)).await
+    }
+
+    #[tool(description = "Decodes and returns a single frame of a media pool item as a PNG image.")]
+    async fn render_media_frame(
+        &self,
+        Parameters(args): Parameters<RenderMediaFrameArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::RenderMediaFrame(args)).await
+    }
+
+    #[tool(
+        description = "Detects non-speech/silence spans in a media file using Tandem's native VAD analyzer."
+    )]
+    async fn detect_silences(
+        &self,
+        Parameters(args): Parameters<DetectSilencesArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::DetectSilences(args)).await
+    }
+
+    #[tool(
+        description = "Revises an existing completed Remotion infographic job using its parent id and source."
+    )]
+    async fn revise_infographic(
+        &self,
+        Parameters(args): Parameters<ReviseInfographicArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::ReviseInfographic(args)).await
+    }
+
+    #[tool(description = "Requests cancellation of an active Remotion infographic job.")]
+    async fn cancel_infographic(&self, Parameters(args): Parameters<JobArgs>) -> ToolReturn {
+        self.call(ToolCall::CancelInfographic(args)).await
+    }
+
+    #[tool(
+        description = "Deletes an infographic job folder from the project's AI sequences store."
+    )]
+    async fn delete_infographic(&self, Parameters(args): Parameters<JobArgs>) -> ToolReturn {
+        self.call(ToolCall::DeleteInfographic(args)).await
+    }
+
+    #[tool(
+        description = "Checks title clips on a timeline against bundled 9:16 social safe zones (TikTok, Instagram Reels, YouTube Shorts)."
+    )]
+    async fn check_safe_zones(
+        &self,
+        Parameters(args): Parameters<CheckSafeZonesArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::CheckSafeZones(args)).await
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -560,9 +930,17 @@ pub fn serve_stdio(handle: McpHandle, out: ProtocolOut) -> std::io::Result<()> {
 /// `vv-app mcp`: the session is served on this thread, the protocol on
 /// another; returns when the client disconnects.
 pub fn serve_headless_stdio(session: Session, out: ProtocolOut) -> std::io::Result<()> {
+    serve_headless_stdio_with(session, out, |_, call| Err(call))
+}
+
+pub fn serve_headless_stdio_with(
+    session: Session,
+    out: ProtocolOut,
+    ext: impl FnMut(&mut Session, ToolCall) -> Result<crate::Dispatch, ToolCall>,
+) -> std::io::Result<()> {
     let (handle, inbox) = channel(|| {});
     let transport = std::thread::spawn(move || serve_stdio(handle, out));
-    run_headless(session, inbox);
+    crate::run_headless_with(session, inbox, ext);
     transport
         .join()
         .unwrap_or_else(|_| Err(std::io::Error::other("MCP transport panicked")))
