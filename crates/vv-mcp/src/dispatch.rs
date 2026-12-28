@@ -275,7 +275,9 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         ToolCall::ApplyFilter(args) => edit_tools::apply_filter(session, args),
         ToolCall::SetTitleStyle(args) => edit_tools::set_title_style(session, args),
         ToolCall::BatchEdit(args) => {
-            edit_tools::batch_edit(session, args, &mut |_, call| Err(call))
+            #[allow(clippy::result_large_err)]
+            let mut reject = |_: &mut Session, call: ToolCall| Err(call);
+            edit_tools::batch_edit(session, args, &mut reject)
         }
         ToolCall::SlipClips(args) => crate::extra_tools::slip_clips(session, args),
         ToolCall::ReplaceClipMedia(args) => crate::extra_tools::replace_clip_media(session, args),

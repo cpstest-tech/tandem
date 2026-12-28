@@ -2,12 +2,28 @@
   "name": "tandem-remotion-runtime",
   "private": true,
   "version": "1.0.0",
-  "scripts": { "setup-browser": "node setup-browser.cjs" },
+  "scripts": {
+    "setup-browser": "node setup-browser.cjs"
+  },
   "dependencies": {
+    "@fontsource/bricolage-grotesque": "^6.0.1",
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/cormorant-garamond": "^6.0.1",
+    "@fontsource/dm-sans": "^6.0.0",
+    "@fontsource/fredoka": "^6.0.0",
+    "@fontsource/instrument-serif": "^6.0.0",
+    "@fontsource/inter": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/oswald": "^6.0.1",
+    "@fontsource/patrick-hand": "^6.0.1",
+    "@fontsource/playfair-display": "^6.0.1",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
+    "@fontsource/space-grotesk": "^6.0.1",
+    "@fontsource/syne": "^6.0.0",
     "@remotion/bundler": "4.0.237",
     "@remotion/renderer": "4.0.237",
-    "remotion": "4.0.237",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "remotion": "4.0.237"
   }
 }

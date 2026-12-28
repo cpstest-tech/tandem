@@ -215,7 +215,10 @@ impl VenturiApp {
             self.timeline_state
                 .clipboard
                 .iter()
-                .find(|e| e.track_kind == kind)
+                .find(|e| match kind {
+                    TrackKind::Video => e.track_kind == TrackKind::Video,
+                    TrackKind::Audio => e.track_kind == TrackKind::Audio || e.clip.embedded_audio,
+                })
                 .map(|e| e.clip.clone())
         };
         let source_video = source_of(TrackKind::Video);
@@ -241,7 +244,15 @@ impl VenturiApp {
         let count_of = |kind: TrackKind| {
             targets
                 .iter()
-                .filter(|&&(track_index, _)| tl.tracks[track_index].kind == kind)
+                .filter(|&&(track_index, clip_id)| match kind {
+                    TrackKind::Video => tl.tracks[track_index].kind == TrackKind::Video,
+                    TrackKind::Audio => {
+                        tl.tracks[track_index].kind == TrackKind::Audio
+                            || tl
+                                .clip(track_index, clip_id)
+                                .is_some_and(|c| c.embedded_audio)
+                    }
+                })
                 .count()
         };
         let (video_targets, audio_targets) =
@@ -266,12 +277,7 @@ impl VenturiApp {
                 .project
                 .media_pool
                 .get(*media_id)
-                .map(|item| {
-                    item.path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| item.path.to_string_lossy().into_owned())
-                })
+                .map(|item| self.media_display_name(*media_id, item))
                 .unwrap_or_default(),
             vv_core::ClipSource::SolidColor => t!("generator.solid_color").into_owned(),
             vv_core::ClipSource::Text => t!("generator.text").into_owned(),
@@ -396,18 +402,64 @@ impl VenturiApp {
                 if tl.is_locked(track_index) {
                     continue;
                 }
-                let source = match track.kind {
-                    TrackKind::Video => source_video,
-                    TrackKind::Audio => source_audio,
+                let (source, attrs) = match track.kind {
+                    TrackKind::Audio => {
+                        let Some(source) = source_audio else {
+                            continue;
+                        };
+                        (
+                            source,
+                            merge(source, target, selected, &conversion(source, target, tl)),
+                        )
+                    }
+                    TrackKind::Video => {
+                        let (primary_source, mut merged) = if let Some(source) = source_video {
+                            let video_selected: HashSet<Attribute> = selected
+                                .iter()
+                                .copied()
+                                .filter(|a| a.section() != Section::Audio)
+                                .collect();
+                            (
+                                source,
+                                merge(
+                                    source,
+                                    target,
+                                    &video_selected,
+                                    &conversion(source, target, tl),
+                                ),
+                            )
+                        } else if target.embedded_audio
+                            && let Some(source) = source_audio
+                        {
+                            let audio_selected: HashSet<Attribute> = selected
+                                .iter()
+                                .copied()
+                                .filter(|a| matches!(a.section(), Section::Audio | Section::Clip))
+                                .collect();
+                            (
+                                source,
+                                merge(
+                                    source,
+                                    target,
+                                    &audio_selected,
+                                    &conversion(source, target, tl),
+                                ),
+                            )
+                        } else {
+                            continue;
+                        };
+                        if source_video.is_some()
+                            && target.embedded_audio
+                            && selected.contains(&Attribute::Volume)
+                            && let Some(source) = source_audio
+                        {
+                            let conv = conversion(source, target, tl);
+                            merged.effects.gain_db = conv.remap.apply(&source.effects.gain_db);
+                        }
+                        (primary_source, merged)
+                    }
                 };
-                let Some(source) = source else {
-                    continue;
-                };
-                commands.push((
-                    track_index,
-                    clip_id,
-                    merge(source, target, selected, &conversion(source, target, tl)),
-                ));
+                commands.push((track_index, clip_id, attrs));
                 if selected.contains(&Attribute::Speed)
                     && matches!(target.source, vv_core::ClipSource::Media(_))
                     && (target.speed(), target.pitch_correction)

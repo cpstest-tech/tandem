@@ -17,6 +17,9 @@ fn frame(width: u32, height: u32, alpha: Option<Vec<u8>>) -> FrameYuv420 {
         matrix: ColorMatrix::Bt709,
         full_range: true,
         alpha,
+        transfer: vv_media::ColorTransfer::Sdr,
+        primaries: vv_media::ColorPrimaries::Bt709,
+        rotation: 0,
     }
 }
 

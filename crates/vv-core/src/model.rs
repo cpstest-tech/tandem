@@ -193,6 +193,24 @@ pub enum ColorMatrix {
     Bt2020,
 }
 
+/// Transfer characteristic of a decoded frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorTransfer {
+    #[default]
+    Sdr,
+    Hlg,
+    Pq,
+}
+
+/// Color primaries of a decoded frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorPrimaries {
+    #[default]
+    Bt709,
+    Bt2020,
+    DisplayP3,
+}
+
 /// Frame index, always relative to the context it is used in: source
 /// frame of a media (native fps) or Timeline frame (fps of the
 /// Timeline containing it). The two spaces must never be confused.

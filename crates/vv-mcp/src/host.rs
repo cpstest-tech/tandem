@@ -17,6 +17,7 @@ pub struct McpRequest {
     pub reply: oneshot::Sender<ToolResult>,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Message {
     Request(McpRequest),
     Wake,
@@ -163,8 +164,11 @@ impl PendingCalls {
 
 /// Serves calls on `session` until every `McpHandle` is dropped, then
 /// returns it. No UI: the whole program is this loop.
+#[allow(clippy::result_large_err)]
 pub fn run_headless(session: Session, inbox: McpInbox) -> Session {
-    run_headless_with(session, inbox, |_, call| Err(call))
+    #[allow(clippy::result_large_err)]
+    let reject = |_: &mut Session, call: ToolCall| Err(call);
+    run_headless_with(session, inbox, reject)
 }
 
 /// Like `run_headless`, with a host extension hook for app-owned tools

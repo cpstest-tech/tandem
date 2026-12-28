@@ -1,7 +1,7 @@
 //! «Match color»: of two selected clips, the one under the playhead gets the
 //! look of the other.
 
-use vv_core::{ClipId, ClipSource, ColorMatrix, FrameIdx, GradeParam, TrackKind};
+use vv_core::{ClipId, ClipSource, FrameIdx, GradeParam, TrackKind};
 
 use crate::grade_panel::GradeSectionResponse;
 use crate::{PanelTarget, VenturiApp};
@@ -11,45 +11,16 @@ const GRID: usize = 48;
 
 /// RGB 0–1 of a grid of points of `frame`.
 fn sample_rgb(frame: &vv_media::FrameYuv420) -> Vec<[f32; 3]> {
-    let (w, h) = (frame.width as usize, frame.height as usize);
-    let (kr, kb) = match frame.matrix {
-        ColorMatrix::Bt601 => (0.299, 0.114),
-        ColorMatrix::Bt709 => (0.2126, 0.0722),
-        ColorMatrix::Bt2020 => (0.2627, 0.0593),
-    };
-    let kg = 1.0 - kr - kb;
+    let (w, h) = (
+        frame.display_width() as usize,
+        frame.display_height() as usize,
+    );
+    let rgb = vv_media::RgbReader::new(frame);
     let mut out = Vec::with_capacity(GRID * GRID);
     for gy in 0..GRID {
         for gx in 0..GRID {
             let (x, y) = ((gx * 2 + 1) * w / (GRID * 2), (gy * 2 + 1) * h / (GRID * 2));
-            let (cx, cy) = (
-                (x / 2).min(frame.chroma_width as usize - 1),
-                (y / 2).min(frame.chroma_height as usize - 1),
-            );
-            let yv = frame.y[y * w + x] as f32 / 255.0;
-            let (u, v) = match &frame.chroma {
-                vv_media::Chroma::Planar { u, v } => {
-                    let i = cy * frame.chroma_width as usize + cx;
-                    (u[i] as f32 / 255.0, v[i] as f32 / 255.0)
-                }
-                vv_media::Chroma::Interleaved(uv) => {
-                    let i = cy * frame.chroma_width as usize * 2 + cx * 2;
-                    (uv[i] as f32 / 255.0, uv[i + 1] as f32 / 255.0)
-                }
-            };
-            let (yn, un, vn) = if frame.full_range {
-                (yv, u - 0.5, v - 0.5)
-            } else {
-                (
-                    (yv - 16.0 / 255.0) * 255.0 / 219.0,
-                    (u - 128.0 / 255.0) * 255.0 / 224.0,
-                    (v - 128.0 / 255.0) * 255.0 / 224.0,
-                )
-            };
-            let r = yn + 2.0 * (1.0 - kr) * vn;
-            let b = yn + 2.0 * (1.0 - kb) * un;
-            let g = (yn - kr * r - kb * b) / kg;
-            out.push([r, g, b].map(|c| c.clamp(0.0, 1.0)));
+            out.push(rgb.at(x, y));
         }
     }
     out

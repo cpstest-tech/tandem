@@ -472,9 +472,9 @@ fn handle_request(
     let dispatched = match call {
         ToolCall::BatchEdit(args) => {
             let settings = load_settings();
-            Dispatch::Handled(vv_mcp::batch_edit(session, args, &mut |s, c| {
-                mcp_ext::handle(s, &settings, c)
-            }))
+            #[allow(clippy::result_large_err)]
+            let mut ext = |s: &mut Session, c: ToolCall| mcp_ext::handle(s, &settings, c);
+            Dispatch::Handled(vv_mcp::batch_edit(session, args, &mut ext))
         }
         call @ (ToolCall::ListLibrary(_)
         | ToolCall::InsertLibraryItem(_)

@@ -16,6 +16,9 @@ fn flat_frame(width: u32, height: u32, luma: u8, chroma: u8) -> FrameYuv420 {
         matrix: ColorMatrix::Bt709,
         full_range: false,
         alpha: None,
+        transfer: vv_media::ColorTransfer::Sdr,
+        primaries: vv_media::ColorPrimaries::Bt709,
+        rotation: 0,
     }
 }
 

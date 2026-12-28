@@ -102,7 +102,7 @@ struct Look {
 
 const DEFAULT_LOOK: usize = 1;
 
-const LOOKS: [Look; 10] = [
+const LOOKS: [Look; 11] = [
     Look {
         label: "ai_sequence.look_simple",
         hint: "ai_sequence.look_simple_hint",
@@ -162,6 +162,12 @@ const LOOKS: [Look; 10] = [
         hint: "ai_sequence.look_elegant_hint",
         prompt: "Elegant: luxury black and gold, thin serif type, fine lines and generous spacing, slow refined reveals",
         art: crate::ai_sequence_cards::art_elegant,
+    },
+    Look {
+        label: "ai_sequence.look_video_essay",
+        hint: "ai_sequence.look_video_essay_hint",
+        prompt: "Editorial Video-Essay (Tactile 2D Flat & Paper Collage):\n- Aesthetic & Surface: Warm, handcrafted 2D flat editorial motion graphics inspired by Vox / Kurzgesagt-lite / YouTube video-essays. Replace any sterile tech/architectural hairline grid with a subtle tactile paper/chalkboard surface: rich matte base tones, soft radial edge vignette (12-18% dark falloff), and an inline-SVG feTurbulence paper/film grain overlay at 4-6% opacity. Strictly NO glassmorphism, NO neon glow, NO glossy 3D gradients, NO generic SaaS cards, and NO thin corporate line-art icons.\n- Color System & Scene Contrast: Alternate between two signature high-contrast matte canvases across major beats or scene shifts:\n  1. Primary Canvas: Deep chalkboard forest green (#223F24) with warm off-white text (#F4F1E8) and bold canary yellow (#F6DC18) accent.\n  2. Secondary Canvas (for reveals/punchlines): Warm vintage cream paper (#EFECE1) with deep charcoal ink (#1A1A1A) and forest green (#3B6E34) or canary yellow (#F6DC18) props.\n  Keep fills flat and solid; use tonal shades (e.g., #4A7A3F, #182E1A, #D9C014) only for simple 2D layering and depth, never soft blurry drop-shadows.\n- Typography (Mixed Kinetic Pairing): Pair a clean, tight-tracked geometric sans-serif (Inter / Helvetica Neue / system-ui, bold/medium) for setup phrases with an expressive, high-contrast italic serif (Georgia / Playfair Display / Times italic) for hero keywords, punchlines, and emotional emphasis. Color hero italic words in canary yellow (#F6DC18) on dark green, or oversized charcoal italic on cream. Use masked vertical word-swaps (overflow: hidden + translateY) to morph phrases in place instead of fading whole blocks out and in.\n- Custom SVG Props & Visual Metaphors: Every beat must feature a bold, charming, chunky flat-vector inline-SVG illustration or retro mockup (e.g., stylized CRT TVs, phones, analog timers, pie dials, expressive everyday objects with simple cartoon faces/eyes) placed in an asymmetrical split layout (copy on one side, hero SVG prop on the other) or centered hero staging. Build props with clean geometric shapes, thick rounded corners, and crisp color blocking so sub-parts (antennas, dials, pie slices, eyes, pop-up elements) can animate independently in sync with text beats.\n- Choreography & Transitions: Punchy, tactile, slightly playful pacing. Use snappy spring entrances with a hint of overshoot (`spring({config: {damping: 12, stiffness: 200}})`), quick staggered pop-ins (3-5 frames apart), and expressive micro-reactions (subtle tilt, playful shake, or shape morph/pop when a keyword lands). Keep hero props alive with gentle sine-wave float or subtle tilt (`Math.sin`). Between major scenes, favor physical editorial transitions: expanding yellow circle wipes, fast horizontal whip-pan slides uncovering the contrasting cream/green canvas, or curtain-style reveals—never plain crossfades.",
+        art: crate::ai_sequence_cards::art_video_essay,
     },
 ];
 
@@ -309,7 +315,7 @@ impl VenturiApp {
             if empty > 0 && !job.request.render_only {
                 self.toast(t!("ai_sequence.material_waiting", count = empty));
             } else {
-                self.toast(format!("AI sequence {} is ready", job.id));
+                self.toast(format!("AI sequence {} is ready", job.display_title()));
             }
             self.import_ai_sequence(&job);
         }
@@ -678,8 +684,8 @@ impl VenturiApp {
                                     ui.spinner();
                                 }
                                 let stage_label = job.stage.label();
-                                let prompt_text =
-                                    job.request.prompt.chars().take(60).collect::<String>();
+                                let title_text =
+                                    job.display_title().chars().take(60).collect::<String>();
                                 let left_w = (ui.available_width() - 96.0).max(60.0);
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(left_w, 20.0),
@@ -687,7 +693,7 @@ impl VenturiApp {
                                     |ui| {
                                         ui.add(
                                             egui::Label::new(
-                                                egui::RichText::new(prompt_text)
+                                                egui::RichText::new(title_text)
                                                     .size(theme::FONT_BODY)
                                                     .color(theme::TEXT_PRIMARY),
                                             )
@@ -1642,7 +1648,7 @@ impl VenturiApp {
                                 ui.label(format!(
                                     "{}: {}",
                                     version.stage.label(),
-                                    version.request.prompt.chars().take(55).collect::<String>()
+                                    version.display_title().chars().take(55).collect::<String>()
                                 ));
                             });
                             if let Some(error) = &version.error {
@@ -2392,7 +2398,7 @@ impl VenturiApp {
                             ui.label(format!(
                                 "{:?} · {}",
                                 job.stage,
-                                job.request.prompt.chars().take(40).collect::<String>()
+                                job.display_title().chars().take(40).collect::<String>()
                             ));
                             if !job.stage.terminal()
                                 && ui.small_button(t!("ai_sequence.cancel")).clicked()
@@ -2436,6 +2442,26 @@ impl VenturiApp {
         self.ai_sequences
             .import_jobs
             .contains_key(&(self.session.epoch(), job))
+    }
+
+    pub(crate) fn ai_media_title(&self, media: MediaId) -> Option<&str> {
+        let project_path = self.session.path()?;
+        let job_id = self.session.project.ai_sequences.get(&media)?;
+        let queue = self.ai_sequences.queues.get(project_path)?;
+        queue
+            .jobs
+            .iter()
+            .find(|job| &job.id == job_id)?
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+    }
+
+    pub(crate) fn media_display_name(&self, media: MediaId, item: &vv_core::MediaItem) -> String {
+        self.ai_media_title(media)
+            .map(str::to_owned)
+            .unwrap_or_else(|| file_label(&item.path))
     }
 
     fn ai_media_for_version(&self, job: &Job) -> Option<MediaId> {

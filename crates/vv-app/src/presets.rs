@@ -102,7 +102,12 @@ impl VenturiApp {
         let first_of = |kind: TrackKind| {
             clips
                 .iter()
-                .find(|(track, _)| tl.tracks[*track].kind == kind)
+                .find(|(track, clip)| match kind {
+                    TrackKind::Video => tl.tracks[*track].kind == TrackKind::Video,
+                    TrackKind::Audio => {
+                        tl.tracks[*track].kind == TrackKind::Audio || clip.embedded_audio
+                    }
+                })
                 .map(|(_, clip)| (*clip).clone())
         };
         let (video, audio) = (first_of(TrackKind::Video), first_of(TrackKind::Audio));

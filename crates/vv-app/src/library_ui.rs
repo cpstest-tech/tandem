@@ -98,7 +98,7 @@ impl VenturiApp {
             let Some(item) = self.session.project.media_pool.get(id) else {
                 continue;
             };
-            let name = file_label(&item.path);
+            let name = self.media_display_name(id, item);
             let payload = vv_core::clipboard::ClipboardPayload::new(
                 origin,
                 &self.session.project,

@@ -1032,3 +1032,39 @@ fn speech_context_asks_for_sync_only_when_words_exist() {
     let context = queue::speech_context(words);
     assert!(context.contains("MUST be synchronized") && context.ends_with(words));
 }
+
+#[test]
+fn provider_title_is_parsed_cleaned_and_falls_back_to_prompt() {
+    assert_eq!(
+        provider::parse_title(r#"{"title":"  \"Crescita\n  fatturato 2026\"  "}"#),
+        Some("Crescita fatturato 2026".into())
+    );
+    assert_eq!(provider::parse_title(r#"{"title":"   "}"#), None);
+    assert_eq!(provider::parse_title(r#"{"title":42}"#), None);
+    assert_eq!(provider::parse_title("{}"), None);
+    let long = "a".repeat(120);
+    assert_eq!(
+        provider::parse_title(&format!(r#"{{"title":"{long}"}}"#))
+            .unwrap()
+            .chars()
+            .count(),
+        80
+    );
+
+    let store = Store::new(&directory()).unwrap();
+    let mut job = store.create(request()).unwrap();
+    assert_eq!(job.display_title(), "Animated bars");
+    job.title = Some("Sales growth chart".into());
+    assert_eq!(job.display_title(), "Sales growth chart");
+}
+
+#[test]
+fn jobs_saved_before_title_existed_load_without_it() {
+    let store = Store::new(&directory()).unwrap();
+    let job = store.create(request()).unwrap();
+    let mut value = serde_json::to_value(&job).unwrap();
+    value.as_object_mut().unwrap().remove("title");
+    let loaded: Job = serde_json::from_value(value).unwrap();
+    assert_eq!(loaded.title, None);
+    assert_eq!(loaded.display_title(), "Animated bars");
+}

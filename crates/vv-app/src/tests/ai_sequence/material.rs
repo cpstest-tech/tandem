@@ -187,6 +187,25 @@ fn entry_rejects_unsafe_file_names() {
     let source = entry(&job).unwrap();
     assert!(source.contains("\"slot-a.png\""));
     assert!(source.contains("component={Root}"));
+    for pkg in [
+        "inter",
+        "plus-jakarta-sans",
+        "dm-sans",
+        "playfair-display",
+        "instrument-serif",
+        "cormorant-garamond",
+        "syne",
+        "bricolage-grotesque",
+        "fredoka",
+        "oswald",
+        "space-grotesk",
+        "jetbrains-mono",
+        "caveat",
+        "patrick-hand",
+    ] {
+        assert!(source.contains(&format!("@fontsource/{pkg}/")), "{pkg}");
+    }
+    assert!(!source.contains("http://") && !source.contains("https://"));
     std::fs::remove_dir_all(root).unwrap();
 }
 

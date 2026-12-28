@@ -31,6 +31,9 @@ impl OwnedYuvFrame {
             full_range: self.full_range,
             alpha: OPAQUE,
             alpha_size: None,
+            transfer: ColorTransfer::Sdr,
+            primaries: ColorPrimaries::Bt709,
+            rotation: 0,
         }
     }
 }
@@ -1609,6 +1612,9 @@ fn an_interleaved_chroma_renders_like_the_planar_one() {
         full_range: false,
         alpha: OPAQUE,
         alpha_size: None,
+        transfer: ColorTransfer::Sdr,
+        primaries: ColorPrimaries::Bt709,
+        rotation: 0,
     };
     let render = |chroma| {
         compositor.render_frame(
@@ -2930,4 +2936,97 @@ fn sharpen_raises_the_contrast_of_an_edge() {
     let (dark_sharp, bright_sharp) = render(1.0);
     assert!(dark_sharp < dark, "{dark_sharp} vs {dark}");
     assert!(bright_sharp > bright, "{bright_sharp} vs {bright}");
+}
+
+#[test]
+fn gpu_rotation_matches_clockwise_display_matrix() {
+    let compositor = Compositor::new_headless();
+    // 4x2 frame: top row bright (235), bottom row dark (16).
+    let (w, h, cw, ch) = (4u32, 2u32, 2u32, 1u32);
+    let y = vec![235, 235, 235, 235, 16, 16, 16, 16];
+    let uv = vec![128; (cw * ch) as usize];
+    let render = |rotation, ow, oh| {
+        compositor.render_frame(
+            &YuvFrame {
+                y: &y,
+                width: w,
+                height: h,
+                chroma: YuvChroma::Planar { u: &uv, v: &uv },
+                chroma_width: cw,
+                chroma_height: ch,
+                matrix: ColorMatrix::Bt709,
+                full_range: false,
+                alpha: OPAQUE,
+                alpha_size: None,
+                transfer: ColorTransfer::Sdr,
+                primaries: ColorPrimaries::Bt709,
+                rotation,
+            },
+            &Transform::default(),
+            OutputFrame::exact(ow, oh),
+        )
+    };
+    let out90 = render(90, 2, 4);
+    assert!(
+        out90[0] < 30 && out90[4] > 220,
+        "90cw puts dark left, bright right: {out90:?}"
+    );
+    let out180 = render(180, 4, 2);
+    assert!(
+        out180[0] < 30 && out180[4 * 4] > 220,
+        "180 puts dark top, bright bottom: {out180:?}"
+    );
+    let out270 = render(270, 2, 4);
+    assert!(
+        out270[0] > 220 && out270[4] < 30,
+        "270cw puts bright left, dark right: {out270:?}"
+    );
+}
+
+#[test]
+fn gpu_hlg_bt2020_tone_mapping_matches_sdr_reference() {
+    let compositor = Compositor::new_headless();
+    let render_gray = |luma: u8, transfer, primaries| {
+        let frame = solid_frame(4, 4, luma, 128, 128, ColorMatrix::Bt2020, true);
+        let out = compositor.render_frame(
+            &YuvFrame {
+                transfer,
+                primaries,
+                ..frame.as_yuv_frame()
+            },
+            &Transform::default(),
+            OutputFrame::exact(4, 4),
+        );
+        out[0]
+    };
+    // HLG keeps mid-bright highlights (~0.75 -> 191) accurate instead of blowing out to white,
+    // and compresses saturated BT.2020 blues without shifting them toward cyan.
+    let hlg_white = render_gray(191, ColorTransfer::Hlg, ColorPrimaries::Bt2020);
+    let hlg_peak = render_gray(255, ColorTransfer::Hlg, ColorPrimaries::Bt2020);
+    assert!(
+        (190..=210).contains(&hlg_white) && hlg_peak >= 250,
+        "white={hlg_white}, peak={hlg_peak}"
+    );
+    let blue = solid_frame(4, 4, 153, 160, 113, ColorMatrix::Bt2020, false);
+    let blue_out = compositor.render_frame(
+        &YuvFrame {
+            transfer: ColorTransfer::Hlg,
+            primaries: ColorPrimaries::Bt2020,
+            ..blue.as_yuv_frame()
+        },
+        &Transform::default(),
+        OutputFrame::exact(4, 4),
+    );
+    assert!(
+        blue_out[1] < 180 && blue_out[2] > blue_out[1] + 50,
+        "expected deep blue without cyan shift, got {:?}",
+        &blue_out[..4]
+    );
+    // PQ diffuse white (~0.58 -> 148) should land clearly bright without clipping highlights.
+    let pq_white = render_gray(148, ColorTransfer::Pq, ColorPrimaries::Bt2020);
+    let pq_peak = render_gray(255, ColorTransfer::Pq, ColorPrimaries::Bt2020);
+    assert!(
+        pq_white > 210 && pq_peak >= pq_white,
+        "pq_white={pq_white}, pq_peak={pq_peak}"
+    );
 }

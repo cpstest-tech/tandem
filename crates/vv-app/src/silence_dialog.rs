@@ -47,6 +47,14 @@ impl VenturiApp {
         let mut audio = Vec::new();
         for (track_index, track) in tl.tracks.iter().enumerate() {
             if track.kind != TrackKind::Audio {
+                for c in &track.clips {
+                    if c.embedded_audio
+                        && targets.contains(&(track_index, c.id))
+                        && matches!(c.source, vv_core::ClipSource::Media(_))
+                    {
+                        audio.push((track_index, c.id));
+                    }
+                }
                 continue;
             }
             for c in &track.clips {

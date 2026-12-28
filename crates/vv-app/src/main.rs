@@ -3140,7 +3140,12 @@ impl VenturiApp {
                 let target =
                     panel_target(timeline_id, track_index, clip, self.timeline_state.playhead);
                 match track.kind {
-                    vv_core::TrackKind::Video => video_targets.push(target),
+                    vv_core::TrackKind::Video => {
+                        video_targets.push(target);
+                        if clip.embedded_audio {
+                            audio_targets.push(target);
+                        }
+                    }
                     vv_core::TrackKind::Audio => audio_targets.push(target),
                 }
             }
@@ -3350,7 +3355,7 @@ impl VenturiApp {
                 .project
                 .media_pool
                 .iter()
-                .map(|(id, item)| (id, file_label(&item.path)))
+                .map(|(id, item)| (id, self.media_display_name(id, item)))
                 .collect();
             let buffered_ranges = self.buffered_timeline_ranges();
             let keyframe_ranges = self.keyframe_timeline_ranges();
@@ -3674,7 +3679,10 @@ impl VenturiApp {
                 if resp.dragged()
                     && let Some(item) = self.browsed_item(&browsed)
                 {
-                    let name = file_label(&item.path);
+                    let name = match &browsed {
+                        Browsed::Media(id) => self.media_display_name(*id, item),
+                        Browsed::Asset(_) => file_label(&item.path),
+                    };
                     let ghost = match streams {
                         timeline_ui::DragStreams::All => name,
                         timeline_ui::DragStreams::VideoOnly => {
@@ -3961,9 +3969,11 @@ fn run_mcp_server(project: Option<PathBuf>) -> ! {
         eprintln!("cannot open {}: {e}", path.display());
         std::process::exit(1);
     }
-    match vv_mcp::serve_headless_stdio_with(session, protocol_out, move |session, call| {
+    #[allow(clippy::result_large_err)]
+    let ext = move |session: &mut vv_session::Session, call: vv_mcp::ToolCall| {
         mcp_ext::handle(session, &settings, call)
-    }) {
+    };
+    match vv_mcp::serve_headless_stdio_with(session, protocol_out, ext) {
         Ok(()) => std::process::exit(0),
         Err(e) => {
             eprintln!("MCP server: {e}");

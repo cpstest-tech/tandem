@@ -232,33 +232,18 @@ pub struct Preview {
 }
 
 fn to_rgba(frame: &crate::decode::FrameYuv420) -> Vec<u8> {
-    let (kr, kb) = match frame.matrix {
-        crate::decode::ColorMatrix::Bt709 => (0.2126f32, 0.0722f32),
-        crate::decode::ColorMatrix::Bt2020 => (0.2627, 0.0593),
-        _ => (0.299, 0.114),
-    };
-    let kg = 1.0 - kr - kb;
-    let (y_off, y_scale, c_scale) = if frame.full_range {
-        (0.0, 1.0, 1.0)
-    } else {
-        (16.0, 255.0 / 219.0, 255.0 / 224.0)
-    };
-    let (w, h) = (frame.width as usize, frame.height as usize);
+    let oriented = frame.oriented();
+    let rgb = crate::decode::RgbReader::new(&oriented);
+    let (w, h) = (oriented.width as usize, oriented.height as usize);
     let mut out = Vec::with_capacity(w * h * 4);
     for y in 0..h {
         for x in 0..w {
-            let luma = (f32::from(frame.y[y * w + x]) - y_off) * y_scale;
-            let (u, v) = frame.chroma_at(x / 2, y / 2);
-            let cb = (f32::from(u) - 128.0) * c_scale;
-            let cr = (f32::from(v) - 128.0) * c_scale;
-            let r = luma + 2.0 * (1.0 - kr) * cr;
-            let b = luma + 2.0 * (1.0 - kb) * cb;
-            let g = (luma - kr * r - kb * b) / kg;
-            let alpha = frame.alpha.as_ref().map_or(255, |a| a[y * w + x]);
+            let [r, g, b] = rgb.at(x, y);
+            let alpha = oriented.alpha.as_ref().map_or(255, |a| a[y * w + x]);
             out.extend_from_slice(&[
-                r.clamp(0.0, 255.0) as u8,
-                g.clamp(0.0, 255.0) as u8,
-                b.clamp(0.0, 255.0) as u8,
+                (r * 255.0).round() as u8,
+                (g * 255.0).round() as u8,
+                (b * 255.0).round() as u8,
                 alpha,
             ]);
         }
@@ -290,7 +275,7 @@ pub fn decode_preview(path: &Path, size: u32) -> Result<Preview, crate::MediaErr
     let (mut width, mut height) = (0, 0);
     let mut frames = Vec::new();
     while let Some((_, frame)) = decoder.next_frame()? {
-        (width, height) = (frame.width, frame.height);
+        (width, height) = frame.display_size();
         frames.push(to_rgba(&frame));
     }
     if frames.is_empty() {

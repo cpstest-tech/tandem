@@ -1687,8 +1687,8 @@ fn plan_media_drop(
     let mut audio = Vec::new();
     for seg in &segments {
         let start = frame + seg.offset;
-        let has_audio_tracks = !existing.is_empty() || new_count > 0;
-        let streams = if seg.has_audio && (has_audio_tracks || !seg.has_video) {
+        // Videos keep their audio embedded; only audio-only drops plan audio tracks.
+        let streams = if seg.has_audio && !seg.has_video {
             seg.audio_streams
         } else {
             0
@@ -3109,7 +3109,13 @@ pub fn show_timeline(
                     // Waveform: maximum of the bins per column, shape independent of the zoom.
                     let is_audio_track = track_kinds[visual.track_index] == TrackKind::Audio;
                     let shows_embedded_wave = !is_audio_track && visual.clip.embedded_audio;
-                    if (is_audio_track || shows_embedded_wave)
+                    let has_clip_audio = is_audio_track || shows_embedded_wave;
+                    let audio_rect = if is_audio_track {
+                        clip_rect
+                    } else {
+                        embedded_audio_wave_rect(clip_rect)
+                    };
+                    if has_clip_audio
                         && visual.clip.freeze.is_none()
                         && let ClipSource::Media(media_id) = &visual.clip.source
                         && let Some(item) = project.media_pool.get(*media_id)
@@ -3130,27 +3136,17 @@ pub fn show_timeline(
                         } else {
                             (visual.clip.timeline_start, visual.clip.timeline_end())
                         };
-                        let wave_rect = if is_audio_track {
-                            clip_rect
-                        } else {
-                            let strip_h = (clip_rect.height() * 0.45)
-                                .max(12.0)
-                                .min(clip_rect.height());
-                            let rect = egui::Rect::from_min_max(
-                                egui::pos2(clip_rect.left(), clip_rect.bottom() - strip_h),
-                                clip_rect.right_bottom(),
-                            );
+                        if !is_audio_track {
                             painter.rect_filled(
-                                rect,
+                                audio_rect,
                                 0.0,
                                 egui::Color32::from_rgba_unmultiplied(12, 22, 28, 185),
                             );
-                            rect
-                        };
+                        }
                         let fps = timeline_fps.as_f64();
                         draw_clip_waveform(
                             &painter,
-                            wave_rect,
+                            audio_rect,
                             &wf.peaks,
                             visual.clip.media_secs_at(wave_start, fps),
                             visual.clip.media_secs_at(wave_end, fps),
@@ -3228,20 +3224,18 @@ pub fn show_timeline(
                     // vertically, centered at 0 dB (see `gain_offset`). Only
                     // if the gain is not keyframed: a flat line would lie
                     // about the real curve, which is edited from the properties panel.
-                    if track_kinds[visual.track_index] == TrackKind::Audio
-                        && visual.clip.effects.gain_db.is_constant()
-                    {
+                    if has_clip_audio && visual.clip.effects.gain_db.is_constant() {
                         let dragging = matches!(
                             &state.gesture,
                             Some(Gesture::Volume(d)) if d.clip_id == visual.clip.id
                         );
-                        let line_y = gain_line_y(visual.clip.effects.gain_db.default, clip_rect);
-                        paint_gain_line(&painter, clip_rect, line_y, dragging);
+                        let line_y = gain_line_y(visual.clip.effects.gain_db.default, audio_rect);
+                        paint_gain_line(&painter, audio_rect, line_y, dragging);
                         let pointer = ui.input(|i| i.pointer.latest_pos());
                         if let Some(pos) = pointer.filter(|&p| {
                             dragging
                                 || (state.gesture.is_none()
-                                    && volume_line_hit(p, clip_rect, line_y))
+                                    && volume_line_hit(p, audio_rect, line_y))
                         }) {
                             paint_pointer_overlay(
                                 ui.ctx(),
@@ -3398,12 +3392,12 @@ pub fn show_timeline(
                     );
                     let edge_at = |pos: egui::Pos2| zones.at(pos.x - clip_rect.left());
                     let volume_hit = |pos: egui::Pos2| {
-                        track_kinds[visual.track_index] == TrackKind::Audio
+                        has_clip_audio
                             && visual.clip.effects.gain_db.is_constant()
                             && volume_line_hit(
                                 pos,
-                                clip_rect,
-                                gain_line_y(visual.clip.effects.gain_db.default, clip_rect),
+                                audio_rect,
+                                gain_line_y(visual.clip.effects.gain_db.default, audio_rect),
                             )
                     };
                     let idle_hover = resp.hovered() && state.gesture.is_none();
@@ -4014,9 +4008,12 @@ pub fn show_timeline(
                                     }
                                 }
                             });
-                            let has_audio = targets()
-                                .iter()
-                                .any(|&(track, _)| track_kinds[track] == TrackKind::Audio);
+                            let has_audio = targets().iter().any(|&(track, id)| {
+                                track_kinds[track] == TrackKind::Audio
+                                    || project.timelines[timeline_id]
+                                        .clip(track, id)
+                                        .is_some_and(|c| c.embedded_audio)
+                            });
                             if ui
                                 .add_enabled(
                                     has_audio,
@@ -5321,6 +5318,16 @@ fn gain_offset(db: f32) -> f32 {
     } else {
         -0.8 - 0.2 * ((db - FADER_KNEE_DB) / (vv_core::GAIN_DB_MIN - FADER_KNEE_DB)).min(1.0)
     }
+}
+
+fn embedded_audio_wave_rect(clip_rect: egui::Rect) -> egui::Rect {
+    let strip_h = (clip_rect.height() * 0.45)
+        .max(12.0)
+        .min(clip_rect.height());
+    egui::Rect::from_min_max(
+        egui::pos2(clip_rect.left(), clip_rect.bottom() - strip_h),
+        clip_rect.right_bottom(),
+    )
 }
 
 /// Y coordinate of the volume line for a gain in dB.

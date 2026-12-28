@@ -14,6 +14,9 @@ fn frame() -> Arc<FrameYuv420> {
         matrix: vv_media::ColorMatrix::Bt601,
         full_range: false,
         alpha: None,
+        transfer: vv_media::ColorTransfer::Sdr,
+        primaries: vv_media::ColorPrimaries::Bt709,
+        rotation: 0,
     })
 }
 

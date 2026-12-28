@@ -37,8 +37,26 @@ fn a_complete_runtime_is_ready_only_with_chromium_inside_it() {
 }
 
 #[test]
-fn the_embedded_runtime_pins_the_remotion_packages() {
-    for package in ["@remotion/renderer", "@remotion/bundler", "remotion"] {
+fn the_embedded_runtime_pins_the_remotion_and_font_packages() {
+    for package in [
+        "@remotion/renderer",
+        "@remotion/bundler",
+        "remotion",
+        "@fontsource/inter",
+        "@fontsource/plus-jakarta-sans",
+        "@fontsource/dm-sans",
+        "@fontsource/playfair-display",
+        "@fontsource/instrument-serif",
+        "@fontsource/cormorant-garamond",
+        "@fontsource/syne",
+        "@fontsource/bricolage-grotesque",
+        "@fontsource/fredoka",
+        "@fontsource/oswald",
+        "@fontsource/space-grotesk",
+        "@fontsource/jetbrains-mono",
+        "@fontsource/caveat",
+        "@fontsource/patrick-hand",
+    ] {
         assert!(PACKAGE_JSON.contains(package), "{package}");
         assert!(
             PACKAGE_LOCK.contains(&format!("node_modules/{package}")),

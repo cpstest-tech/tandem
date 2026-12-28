@@ -470,7 +470,7 @@ pub fn matte_media_range(
         .map_err(media)?
         .ok_or_else(|| Error::Media("no video frames".into()))?;
     drop(probe);
-    let input = padded((first.1.width, first.1.height));
+    let input = padded(first.1.display_size());
     // ORT WebGPU EP 1.31 miscomputes RVM MobileNetV3/ConvGRU outputs (empty alpha),
     // while ORT CPU Level3 is both accurate and faster with parallel stretches.
     let frames = span.1 - span.0;
@@ -582,7 +582,8 @@ fn matte_stretch(
             matter.reset();
             skipped = false;
         }
-        let matte = matter.matte(&frame)?;
+        let oriented = frame.oriented();
+        let matte = matter.matte(&oriented)?;
         if idx >= start && !matte::matte_frame_exists(content_hash, idx) {
             matte::write_matte(content_hash, idx, &matte)
                 .map_err(|e| Error::Media(e.to_string()))?;

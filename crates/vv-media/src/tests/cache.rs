@@ -43,6 +43,9 @@ fn frame_of_size(bytes: usize) -> Arc<FrameYuv420> {
         matrix: crate::decode::ColorMatrix::Bt601,
         full_range: false,
         alpha: None,
+        transfer: crate::decode::ColorTransfer::Sdr,
+        primaries: crate::decode::ColorPrimaries::Bt709,
+        rotation: 0,
     })
 }
 

@@ -28,6 +28,7 @@ fn fail<T>(msg: impl Into<String>) -> Result<T> {
     Err(ToolError(msg.into()))
 }
 
+#[allow(clippy::result_large_err)]
 pub(crate) fn handle(
     session: &mut Session,
     settings: &Settings,
@@ -528,6 +529,7 @@ fn job_json(store: &Store, job: &ai_sequence::Job, include_source: bool) -> Valu
     let output_path = job_output_file(store, job);
     let mut obj = json!({
         "id": job.id,
+        "title": job.title,
         "stage": format!("{:?}", job.stage),
         "prompt": job.request.prompt,
         "style": job.request.style,

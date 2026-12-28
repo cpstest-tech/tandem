@@ -636,6 +636,14 @@ ai_sequence.look_elegant_hint:
   en: "Luxury black and gold, thin serif type"
   it: "Nero e oro di lusso, caratteri serif sottili"
 
+ai_sequence.look_video_essay:
+  en: "Video-Essay"
+  it: "Video-Essay"
+
+ai_sequence.look_video_essay_hint:
+  en: "Tactile 2D flat, chalkboard green, cream paper and canary yellow"
+  it: "2D piatto tattile, verde lavagna, carta crema e giallo canarino"
+
 ai_sequence.look_custom:
   en: "Custom"
   it: "Personalizzato"

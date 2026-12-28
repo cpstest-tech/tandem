@@ -415,9 +415,11 @@ fn analyze_stretch(
         }
         out.histograms.push((idx, FrameHistogram::of(&frame)));
         if idx >= from && (idx - start) % step == 0 {
-            let faces = detect(&frame)?
+            let oriented = frame.oriented();
+            let prev_oriented = previous.as_deref().map(FrameYuv420::oriented);
+            let faces = detect(&oriented)?
                 .iter()
-                .map(|d| to_face(d, &frame, previous.as_deref()))
+                .map(|d| to_face(d, &oriented, prev_oriented.as_ref()))
                 .collect();
             out.samples.push(Sample { frame: idx, faces });
         }

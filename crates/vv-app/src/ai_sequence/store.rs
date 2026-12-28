@@ -64,6 +64,7 @@ impl Store {
         let job = Job {
             id,
             request,
+            title: None,
             stage: Stage::Queued,
             error: None,
             attempt: 0,

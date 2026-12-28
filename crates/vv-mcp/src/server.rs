@@ -930,7 +930,9 @@ pub fn serve_stdio(handle: McpHandle, out: ProtocolOut) -> std::io::Result<()> {
 /// `vv-app mcp`: the session is served on this thread, the protocol on
 /// another; returns when the client disconnects.
 pub fn serve_headless_stdio(session: Session, out: ProtocolOut) -> std::io::Result<()> {
-    serve_headless_stdio_with(session, out, |_, call| Err(call))
+    #[allow(clippy::result_large_err)]
+    let reject = |_: &mut Session, call: ToolCall| Err(call);
+    serve_headless_stdio_with(session, out, reject)
 }
 
 pub fn serve_headless_stdio_with(

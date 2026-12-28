@@ -473,7 +473,7 @@ fn suggestion_cards_fit_narrow_panels() {
 #[test]
 fn every_style_and_placement_card_is_translated_and_distinct() {
     let prompts: std::collections::HashSet<_> = LOOKS.iter().map(|look| look.prompt).collect();
-    assert_eq!(prompts.len(), 10);
+    assert_eq!(prompts.len(), 11);
     let keys = LOOKS.iter().flat_map(|look| [look.label, look.hint]).chain(
         PLACEMENTS
             .iter()

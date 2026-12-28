@@ -9,7 +9,9 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use vv_core::{BlendMode, ColorMatrix, ProcessingPrecision, Transform};
+use vv_core::{
+    BlendMode, ColorMatrix, ColorPrimaries, ColorTransfer, ProcessingPrecision, Transform,
+};
 use wgpu::util::DeviceExt;
 
 /// What leaves the compositor (preview, readback): the work textures are
@@ -44,6 +46,9 @@ const SOLID_PLACEHOLDER: YuvFrame<'static> = YuvFrame {
     full_range: true,
     alpha: OPAQUE,
     alpha_size: None,
+    transfer: ColorTransfer::Sdr,
+    primaries: ColorPrimaries::Bt709,
+    rotation: 0,
 };
 /// Placeholder for `YuvFrame::alpha` when the layer carries no real
 /// per-pixel coverage: a single byte, sampled everywhere (`ClampToEdge`) —
@@ -62,6 +67,31 @@ fn shader_matrix_id(matrix: ColorMatrix) -> f32 {
         ColorMatrix::Bt601 => 0.0,
         ColorMatrix::Bt709 => 1.0,
         ColorMatrix::Bt2020 => 2.0,
+    }
+}
+
+fn shader_transfer_id(transfer: ColorTransfer) -> f32 {
+    match transfer {
+        ColorTransfer::Sdr => 0.0,
+        ColorTransfer::Hlg => 1.0,
+        ColorTransfer::Pq => 2.0,
+    }
+}
+
+fn shader_primaries_id(primaries: ColorPrimaries) -> f32 {
+    match primaries {
+        ColorPrimaries::Bt709 => 0.0,
+        ColorPrimaries::Bt2020 => 1.0,
+        ColorPrimaries::DisplayP3 => 2.0,
+    }
+}
+
+fn shader_rotation_step(cw: u16) -> u32 {
+    match cw {
+        90 => 1,
+        180 => 2,
+        270 => 3,
+        _ => 0,
     }
 }
 
@@ -88,6 +118,20 @@ pub struct YuvFrame<'a> {
     /// Size of `alpha` when it is not the frame's: a background-removal matte
     /// is computed smaller and sampled by uv.
     pub alpha_size: Option<(u32, u32)>,
+    pub transfer: ColorTransfer,
+    pub primaries: ColorPrimaries,
+    /// Clockwise display rotation (0, 90, 180 or 270) applied in the shader.
+    pub rotation: u16,
+}
+
+impl YuvFrame<'_> {
+    pub fn display_size(&self) -> (u32, u32) {
+        if matches!(self.rotation, 90 | 270) {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2056,7 +2100,7 @@ impl Compositor {
                 transform,
                 output,
                 *source_size,
-                (frame.width, frame.height),
+                frame.display_size(),
                 Fill::Video,
                 *opacity,
                 filters,
@@ -2208,9 +2252,7 @@ impl Compositor {
         stack: &wgpu::TextureView,
     ) -> (wgpu::Texture, (u32, u32), (u32, u32)) {
         let (texture_size, source_size) = match content {
-            LayerContent::Video { frame, source_size } => {
-                ((frame.width, frame.height), *source_size)
-            }
+            LayerContent::Video { frame, source_size } => (frame.display_size(), *source_size),
             LayerContent::Texture {
                 texture,
                 source_size,
@@ -2807,8 +2849,20 @@ impl Compositor {
             filters,
             blend,
         );
-        if matches!(frame.chroma, YuvChroma::Interleaved(_)) {
-            uniform.planes[0] = 1.0;
+        if matches!(fill, Fill::Video) {
+            let interleaved = if matches!(frame.chroma, YuvChroma::Interleaved(_)) {
+                1.0
+            } else {
+                0.0
+            };
+            let rot = shader_rotation_step(frame.rotation)
+                | if frame.alpha_size.is_some() { 4 } else { 0 };
+            uniform.planes = [
+                interleaved,
+                rot as f32,
+                shader_transfer_id(frame.transfer),
+                shader_primaries_id(frame.primaries),
+            ];
         }
         let lut = self.lut_for(filters);
         let bind_group = self.bind_group_for(

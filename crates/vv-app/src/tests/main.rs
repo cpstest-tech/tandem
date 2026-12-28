@@ -5229,6 +5229,14 @@ fn add_media_to_timeline_creates_one_audio_clip_per_audio_stream() {
     assert_eq!(tl.tracks[0].kind, TrackKind::Video);
     assert_eq!(tl.tracks[0].clips.len(), 1);
     assert!(tl.tracks[0].clips[0].embedded_audio);
+
+    let clip_id = tl.tracks[0].clips[0].id;
+    app.timeline_state.selected.clear();
+    app.timeline_state.selected.insert((0, clip_id));
+    let (video_targets, audio_targets) = app.selection_targets();
+    assert_eq!(video_targets.len(), 1);
+    assert_eq!(audio_targets.len(), 1);
+    assert_eq!(audio_targets[0].clip_id, clip_id);
 }
 
 #[test]

@@ -975,7 +975,9 @@ fn display_matrix_rotation_swaps_dimensions_and_rotates_pixels() {
     assert_eq!((decoder.width(), decoder.height()), (32, 64));
     assert_eq!(decoder.rotation(), 90);
     let (_, frame) = decoder.next_frame().unwrap().unwrap();
-    assert_eq!((frame.width, frame.height), (32, 64));
+    assert_eq!((frame.width, frame.height), (64, 32));
+    assert_eq!(frame.display_size(), (32, 64));
+    assert_eq!(frame.rotation, 90);
     let reader = RgbReader::new(&frame);
     let [lr, _lg, lb] = reader.at(2, 32);
     let [rr, _rg, rb] = reader.at(29, 32);
@@ -987,6 +989,14 @@ fn display_matrix_rotation_swaps_dimensions_and_rotates_pixels() {
         rr > rb,
         "right should be red after -90 display matrix, got {rr},{rb}"
     );
+
+    let oriented = frame.oriented();
+    assert_eq!((oriented.width, oriented.height), (32, 64));
+    assert_eq!(oriented.rotation, 0);
+    let oriented_reader = RgbReader::new(&oriented);
+    let [olr, _, olb] = oriented_reader.at(2, 32);
+    let [orr, _, orb] = oriented_reader.at(29, 32);
+    assert!(olb > olr && orr > orb);
 
     let rot180 = dir.join("rot_180.mp4");
     let status = std::process::Command::new("ffmpeg")
@@ -1015,4 +1025,40 @@ fn display_matrix_rotation_swaps_dimensions_and_rotates_pixels() {
     let [br, _bg, bb] = reader180.at(32, 29);
     assert!(tb > tr, "top should be blue after 180 display matrix");
     assert!(br > bb, "bottom should be red after 180 display matrix");
+}
+
+#[test]
+fn hdr_to_sdr_rgb_maps_hlg_and_pq_and_preserves_sdr() {
+    let sdr = hdr_to_sdr_rgb([0.2, 0.4, 0.8], ColorTransfer::Sdr, ColorPrimaries::Bt709);
+    assert_eq!(sdr, [0.2, 0.4, 0.8]);
+
+    let hlg_white = hdr_to_sdr_rgb([0.75; 3], ColorTransfer::Hlg, ColorPrimaries::Bt2020);
+    let hlg_peak = hdr_to_sdr_rgb([1.0; 3], ColorTransfer::Hlg, ColorPrimaries::Bt2020);
+    assert!(
+        (0.74..=0.82).contains(&hlg_white[0]) && hlg_peak[0] > 0.98,
+        "HLG white={hlg_white:?}, peak={hlg_peak:?}"
+    );
+    let bt2020_blue = hdr_to_sdr_rgb(
+        [0.2, 0.55, 0.95],
+        ColorTransfer::Hlg,
+        ColorPrimaries::Bt2020,
+    );
+    assert!(
+        bt2020_blue[2] > bt2020_blue[1] + 0.25,
+        "blue={bt2020_blue:?}"
+    );
+
+    let pq_mid = hdr_to_sdr_rgb([0.58; 3], ColorTransfer::Pq, ColorPrimaries::Bt2020);
+    assert!(
+        pq_mid[0] > 0.85 && pq_mid[0] < 1.0,
+        "PQ diffuse white: {pq_mid:?}"
+    );
+
+    let p3_red = hdr_to_sdr_rgb(
+        [1.0, 0.0, 0.0],
+        ColorTransfer::Sdr,
+        ColorPrimaries::DisplayP3,
+    );
+    assert_eq!(p3_red[0], 1.0);
+    assert!(p3_red[1] < 0.05, "p3_red={p3_red:?}");
 }

@@ -25,8 +25,9 @@ struct TransformUniform {
     // opacity). y: id of the compositing method (see `blend_shader_id`).
     // z: opacity of an adjustment layer (`x` is then 1). w: 1 if it is one.
     extra: vec4<f32>,
-    // Video: x is 1 if U/V are interleaved in u_tex (NV12), v_tex then
-    // unused. Text mask: the uv rectangle (x0, y0, x1, y1) the mask covers.
+    // Video: x = NV12 interleaved, y = cw rotation step (0..3) | 4 if a_tex is
+    // already display-oriented, z = transfer (0 SDR, 1 HLG, 2 PQ), w = primaries
+    // (0 BT.709, 1 BT.2020, 2 Display P3). Text mask: uv rect (x0, y0, x1, y1).
     planes: vec4<f32>,
     // Shader ids of the clip's active filters, in order of application
     // (0 = empty slot); see `filter_shader_id` in compositor.rs, the only
@@ -381,7 +382,14 @@ fn apply_grade(rgb: vec3<f32>) -> vec3<f32> {
     return clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-fn yuv_to_rgb(y_sample: f32, u_sample: f32, v_sample: f32, matrix_id: i32, full_range: bool) -> vec3<f32> {
+fn yuv_to_rgb(
+    y_sample: f32,
+    u_sample: f32,
+    v_sample: f32,
+    matrix_id: i32,
+    full_range: bool,
+    clamp_out: bool,
+) -> vec3<f32> {
     var y_n: f32;
     var u_n: f32;
     var v_n: f32;
@@ -406,7 +414,93 @@ fn yuv_to_rgb(y_sample: f32, u_sample: f32, v_sample: f32, matrix_id: i32, full_
     let r = y_n + 2.0 * (1.0 - kr) * v_n;
     let b = y_n + 2.0 * (1.0 - kb) * u_n;
     let g = y_n - (2.0 * kr * (1.0 - kr) / kg) * v_n - (2.0 * kb * (1.0 - kb) / kg) * u_n;
-    return clamp(vec3<f32>(r, g, b), vec3<f32>(0.0), vec3<f32>(1.0));
+    let rgb = vec3<f32>(r, g, b);
+    if (clamp_out) {
+        return clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    return rgb;
+}
+
+fn rotate_display_uv(uv: vec2<f32>, step: i32) -> vec2<f32> {
+    if (step == 1) { return vec2<f32>(uv.y, 1.0 - uv.x); }
+    if (step == 2) { return vec2<f32>(1.0 - uv.x, 1.0 - uv.y); }
+    if (step == 3) { return vec2<f32>(1.0 - uv.y, uv.x); }
+    return uv;
+}
+
+fn pq_eotf(e: f32) -> f32 {
+    let m1 = 2610.0 / 16384.0;
+    let m2 = (2523.0 / 4096.0) * 128.0;
+    let c1 = 3424.0 / 4096.0;
+    let c2 = (2413.0 / 4096.0) * 32.0;
+    let c3 = (2392.0 / 4096.0) * 32.0;
+    let ep = pow(clamp(e, 0.0, 1.0), 1.0 / m2);
+    let num = max(ep - c1, 0.0);
+    let den = max(c2 - c3 * ep, 1e-6);
+    return pow(num / den, 1.0 / m1) * 10000.0;
+}
+
+fn srgb_oetf_vec(x: vec3<f32>) -> vec3<f32> {
+    let c = clamp(x, vec3<f32>(0.0), vec3<f32>(1.0));
+    let low = 12.92 * c;
+    let high = 1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055);
+    return select(high, low, c <= vec3<f32>(0.0031308));
+}
+
+fn gamut_to_bt709(lin_in: vec3<f32>, primaries_id: i32) -> vec3<f32> {
+    var lin = lin_in;
+    if (primaries_id == 1) {
+        let m2020 = mat3x3<f32>(
+            vec3<f32>( 1.6604910, -0.1245505, -0.0181508),
+            vec3<f32>(-0.5876411,  1.1328999, -0.1005789),
+            vec3<f32>(-0.0728499, -0.0083494,  1.1187297),
+        );
+        lin = m2020 * lin;
+    } else if (primaries_id == 2) {
+        let mp3 = mat3x3<f32>(
+            vec3<f32>( 1.2249401, -0.0420569, -0.0196376),
+            vec3<f32>(-0.2249404,  1.0420571, -0.0786361),
+            vec3<f32>( 0.0,        0.0,        1.0982736),
+        );
+        lin = mp3 * lin;
+    }
+    let mn = min(lin.r, min(lin.g, lin.b));
+    if (mn < 0.0) {
+        let l = max(dot(lin, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
+        let t = l / max(l - mn, 1e-6);
+        lin = vec3<f32>(l) + (lin - vec3<f32>(l)) * t;
+    }
+    return max(lin, vec3<f32>(0.0));
+}
+
+fn hdr_to_sdr_rgb(rgb: vec3<f32>, transfer_id: i32, primaries_id: i32) -> vec3<f32> {
+    if (transfer_id == 0 && primaries_id == 0) {
+        return clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    if (transfer_id == 1) {
+        // SDR-compatible HLG display curve: preserves iPhone midtones and
+        // highlights without blowing out white UI/skies, matching libplacebo.
+        let lin = gamut_to_bt709(pow(max(rgb, vec3<f32>(0.0)), vec3<f32>(2.2)), primaries_id);
+        return srgb_oetf_vec(lin);
+    }
+    if (transfer_id == 2) {
+        var lin = gamut_to_bt709(
+            vec3<f32>(pq_eotf(rgb.r), pq_eotf(rgb.g), pq_eotf(rgb.b)) / 203.0,
+            primaries_id,
+        );
+        let knee = 0.65;
+        let l = dot(lin, vec3<f32>(0.2126, 0.7152, 0.0722));
+        if (l > knee) {
+            let s = 1.0 - knee;
+            let d = (l - knee) / s;
+            let mapped = knee + s * (d / (1.0 + d));
+            let desat = clamp((l - 1.0) / 4.0, 0.0, 0.35);
+            lin = mix(lin * (mapped / l), vec3<f32>(mapped), desat);
+        }
+        return srgb_oetf_vec(lin);
+    }
+    let lin = gamut_to_bt709(pow(max(rgb, vec3<f32>(0.0)), vec3<f32>(2.2)), primaries_id);
+    return pow(clamp(lin, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
 }
 
 // The output pixel in the layer's space before the fit: fractions of the
@@ -569,6 +663,7 @@ fn shade(in: VertexOutput) -> vec4<f32> {
     let mode = transform.color.w;
     var rgb: vec3<f32>;
     var out_alpha: f32;
+    var alpha_uv = source_uv;
     if (mode > 0.5 && mode < 1.5) {
         rgb = transform.solid.rgb;
         out_alpha = alpha * transform.solid.a;
@@ -587,24 +682,37 @@ fn shade(in: VertexOutput) -> vec4<f32> {
         rgb = transform.solid.rgb;
         out_alpha = select(0.0, alpha * transform.solid.a * coverage, inside);
     } else {
-        var y_sample = textureSample(y_tex, input_sampler, source_uv).r;
+        let rot_raw = i32(transform.planes.y + 0.5);
+        let tex_uv = rotate_display_uv(source_uv, rot_raw & 3);
+        alpha_uv = select(tex_uv, source_uv, (rot_raw & 4) != 0);
+        var y_sample = textureSample(y_tex, input_sampler, tex_uv).r;
         let sharpen = grade.misc.x;
         if (sharpen > 0.0) {
             let px = 1.0 / vec2<f32>(textureDimensions(y_tex));
             let around = 0.25 * (
-                textureSampleLevel(y_tex, input_sampler, source_uv + vec2<f32>(px.x, 0.0), 0.0).r
-                + textureSampleLevel(y_tex, input_sampler, source_uv - vec2<f32>(px.x, 0.0), 0.0).r
-                + textureSampleLevel(y_tex, input_sampler, source_uv + vec2<f32>(0.0, px.y), 0.0).r
-                + textureSampleLevel(y_tex, input_sampler, source_uv - vec2<f32>(0.0, px.y), 0.0).r);
+                textureSampleLevel(y_tex, input_sampler, tex_uv + vec2<f32>(px.x, 0.0), 0.0).r
+                + textureSampleLevel(y_tex, input_sampler, tex_uv - vec2<f32>(px.x, 0.0), 0.0).r
+                + textureSampleLevel(y_tex, input_sampler, tex_uv + vec2<f32>(0.0, px.y), 0.0).r
+                + textureSampleLevel(y_tex, input_sampler, tex_uv - vec2<f32>(0.0, px.y), 0.0).r);
             y_sample = clamp(y_sample + 1.5 * sharpen * (y_sample - around), 0.0, 1.0);
         }
-        let u_texel = textureSample(u_tex, input_sampler, source_uv);
-        let v_planar = textureSample(v_tex, input_sampler, source_uv).r;
+        let u_texel = textureSample(u_tex, input_sampler, tex_uv);
+        let v_planar = textureSample(v_tex, input_sampler, tex_uv).r;
         let u_sample = u_texel.r;
         let v_sample = select(v_planar, u_texel.g, transform.planes.x > 0.5);
         let matrix_id = i32(transform.color.x);
         let full_range = transform.color.y > 0.5;
-        rgb = yuv_to_rgb(y_sample, u_sample, v_sample, matrix_id, full_range);
+        let transfer_id = i32(transform.planes.z + 0.5);
+        let primaries_id = i32(transform.planes.w + 0.5);
+        let raw_rgb = yuv_to_rgb(
+            y_sample,
+            u_sample,
+            v_sample,
+            matrix_id,
+            full_range,
+            transfer_id == 0 && primaries_id == 0,
+        );
+        rgb = hdr_to_sdr_rgb(raw_rgb, transfer_id, primaries_id);
         out_alpha = alpha;
     }
     for (var slot = 0; slot < 8; slot = slot + 1) {
@@ -619,7 +727,7 @@ fn shade(in: VertexOutput) -> vec4<f32> {
     }
     // 1x1 placeholder for a layer without real per-pixel coverage: it always
     // samples 1.0, no effect (see the docs of `a_tex`).
-    out_alpha = out_alpha * textureSample(a_tex, input_sampler, source_uv).r;
+    out_alpha = out_alpha * textureSample(a_tex, input_sampler, alpha_uv).r;
     return vec4<f32>(rgb, out_alpha);
 }
 

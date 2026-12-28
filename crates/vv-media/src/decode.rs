@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use vv_core::FrameIdx;
 
-pub use vv_core::ColorMatrix;
+pub use vv_core::{ColorMatrix, ColorPrimaries, ColorTransfer};
 
 /// The 4:2:0 chroma of a `FrameYuv420`.
 #[derive(Clone)]
@@ -51,9 +51,48 @@ pub struct FrameYuv420 {
     /// transparent areas would show the color the file left underneath —
     /// often black — instead of letting the clip below show through.
     pub alpha: Option<Vec<u8>>,
+    pub transfer: ColorTransfer,
+    pub primaries: ColorPrimaries,
+    /// Clockwise display rotation (0, 90, 180 or 270) deferred to the GPU shader.
+    pub rotation: u16,
 }
 
 impl FrameYuv420 {
+    pub fn display_width(&self) -> u32 {
+        if matches!(self.rotation, 90 | 270) {
+            self.height
+        } else {
+            self.width
+        }
+    }
+
+    pub fn display_height(&self) -> u32 {
+        if matches!(self.rotation, 90 | 270) {
+            self.width
+        } else {
+            self.height
+        }
+    }
+
+    pub fn display_size(&self) -> (u32, u32) {
+        (self.display_width(), self.display_height())
+    }
+
+    pub fn oriented(&self) -> Self {
+        if !matches!(self.rotation, 90 | 180 | 270) {
+            return self.clone();
+        }
+        rotate_frame(self.clone(), self.rotation)
+    }
+
+    pub fn into_oriented(self) -> Self {
+        if !matches!(self.rotation, 90 | 180 | 270) {
+            return self;
+        }
+        let cw = self.rotation;
+        rotate_frame(self, cw)
+    }
+
     /// Bytes used by the planes.
     pub fn byte_len(&self) -> usize {
         let chroma = match &self.chroma {
@@ -73,7 +112,142 @@ impl FrameYuv420 {
     }
 }
 
-/// RGB in 0..1 of the pixels of a YUV frame.
+pub fn map_display_to_stored(
+    x: usize,
+    y: usize,
+    display_w: usize,
+    display_h: usize,
+    cw: u16,
+) -> (usize, usize) {
+    match cw {
+        90 => (y, display_w - 1 - x),
+        180 => (display_w - 1 - x, display_h - 1 - y),
+        270 => (display_h - 1 - y, x),
+        _ => (x, y),
+    }
+}
+
+fn pq_eotf(e: f32) -> f32 {
+    const M1: f32 = 2610.0 / 16384.0;
+    const M2: f32 = (2523.0 / 4096.0) * 128.0;
+    const C1: f32 = 3424.0 / 4096.0;
+    const C2: f32 = (2413.0 / 4096.0) * 32.0;
+    const C3: f32 = (2392.0 / 4096.0) * 32.0;
+    let ep = e.clamp(0.0, 1.0).powf(1.0 / M2);
+    let num = (ep - C1).max(0.0);
+    let den = (C2 - C3 * ep).max(1e-6);
+    (num / den).powf(1.0 / M1) * 10000.0
+}
+
+fn srgb_oetf(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    if x <= 0.0031308 {
+        12.92 * x
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn bt2020_to_bt709(c: [f32; 3]) -> [f32; 3] {
+    [
+        1.660_491 * c[0] - 0.5876411 * c[1] - 0.0728499 * c[2],
+        -0.1245505 * c[0] + 1.1328999 * c[1] - 0.0083494 * c[2],
+        -0.0181508 * c[0] - 0.1005789 * c[1] + 1.1187297 * c[2],
+    ]
+}
+
+fn display_p3_to_bt709(c: [f32; 3]) -> [f32; 3] {
+    [
+        1.2249401 * c[0] - 0.2249404 * c[1],
+        -0.0420569 * c[0] + 1.0420571 * c[1],
+        -0.0196376 * c[0] - 0.0786361 * c[1] + 1.0982736 * c[2],
+    ]
+}
+
+fn gamut_to_bt709(lin: [f32; 3], primaries: ColorPrimaries) -> [f32; 3] {
+    let mut c = match primaries {
+        ColorPrimaries::Bt2020 => bt2020_to_bt709(lin),
+        ColorPrimaries::DisplayP3 => display_p3_to_bt709(lin),
+        ColorPrimaries::Bt709 => lin,
+    };
+    let mn = c[0].min(c[1]).min(c[2]);
+    if mn < 0.0 {
+        let l = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]).max(0.0);
+        let t = l / (l - mn).max(1e-6);
+        c = [l + (c[0] - l) * t, l + (c[1] - l) * t, l + (c[2] - l) * t];
+    }
+    [c[0].max(0.0), c[1].max(0.0), c[2].max(0.0)]
+}
+
+/// Converts decoded source RGB into display-referred SDR Rec.709/sRGB `[0, 1]`.
+pub fn hdr_to_sdr_rgb(
+    rgb: [f32; 3],
+    transfer: ColorTransfer,
+    primaries: ColorPrimaries,
+) -> [f32; 3] {
+    if transfer == ColorTransfer::Sdr && primaries == ColorPrimaries::Bt709 {
+        return [
+            rgb[0].clamp(0.0, 1.0),
+            rgb[1].clamp(0.0, 1.0),
+            rgb[2].clamp(0.0, 1.0),
+        ];
+    }
+    match transfer {
+        ColorTransfer::Hlg => {
+            let lin = gamut_to_bt709(
+                [
+                    rgb[0].max(0.0).powf(2.2),
+                    rgb[1].max(0.0).powf(2.2),
+                    rgb[2].max(0.0).powf(2.2),
+                ],
+                primaries,
+            );
+            [srgb_oetf(lin[0]), srgb_oetf(lin[1]), srgb_oetf(lin[2])]
+        }
+        ColorTransfer::Pq => {
+            let mut lin = gamut_to_bt709(
+                [
+                    pq_eotf(rgb[0]) / 203.0,
+                    pq_eotf(rgb[1]) / 203.0,
+                    pq_eotf(rgb[2]) / 203.0,
+                ],
+                primaries,
+            );
+            const KNEE: f32 = 0.65;
+            let l = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+            if l > KNEE {
+                let s = 1.0 - KNEE;
+                let d = (l - KNEE) / s;
+                let mapped = KNEE + s * (d / (1.0 + d));
+                let ratio = mapped / l;
+                let desat = ((l - 1.0) / 4.0).clamp(0.0, 0.35);
+                lin = [
+                    (lin[0] * ratio) * (1.0 - desat) + mapped * desat,
+                    (lin[1] * ratio) * (1.0 - desat) + mapped * desat,
+                    (lin[2] * ratio) * (1.0 - desat) + mapped * desat,
+                ];
+            }
+            [srgb_oetf(lin[0]), srgb_oetf(lin[1]), srgb_oetf(lin[2])]
+        }
+        ColorTransfer::Sdr => {
+            let lin = gamut_to_bt709(
+                [
+                    rgb[0].max(0.0).powf(2.2),
+                    rgb[1].max(0.0).powf(2.2),
+                    rgb[2].max(0.0).powf(2.2),
+                ],
+                primaries,
+            );
+            [
+                lin[0].clamp(0.0, 1.0).powf(1.0 / 2.2),
+                lin[1].clamp(0.0, 1.0).powf(1.0 / 2.2),
+                lin[2].clamp(0.0, 1.0).powf(1.0 / 2.2),
+            ]
+        }
+    }
+}
+
+/// RGB in 0..1 of the pixels of a YUV frame, in display orientation and SDR.
 pub struct RgbReader<'a> {
     frame: &'a FrameYuv420,
     kr: f32,
@@ -107,17 +281,24 @@ impl<'a> RgbReader<'a> {
 
     pub fn at(&self, x: usize, y: usize) -> [f32; 3] {
         let frame = self.frame;
-        let luma = (f32::from(frame.y[y * frame.width as usize + x]) - self.y_off) * self.y_scale;
+        let (sx, sy) = map_display_to_stored(
+            x,
+            y,
+            frame.display_width() as usize,
+            frame.display_height() as usize,
+            frame.rotation,
+        );
+        let luma = (f32::from(frame.y[sy * frame.width as usize + sx]) - self.y_off) * self.y_scale;
         let (u, v) = frame.chroma_at(
-            (x / 2).min(frame.chroma_width as usize - 1),
-            (y / 2).min(frame.chroma_height as usize - 1),
+            (sx / 2).min(frame.chroma_width as usize - 1),
+            (sy / 2).min(frame.chroma_height as usize - 1),
         );
         let cb = (f32::from(u) - 128.0) * self.c_scale;
         let cr = (f32::from(v) - 128.0) * self.c_scale;
         let r = luma + 2.0 * (1.0 - self.kr) * cr;
         let b = luma + 2.0 * (1.0 - self.kb) * cb;
         let g = (luma - self.kr * r - self.kb * b) / (1.0 - self.kr - self.kb);
-        [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)]
+        hdr_to_sdr_rgb([r, g, b], frame.transfer, frame.primaries)
     }
 }
 
@@ -145,6 +326,26 @@ fn guess_matrix(space: color::Space, height: u32) -> ColorMatrix {
     }
 }
 
+fn transfer_from_ffmpeg(trc: ffmpeg::ffi::AVColorTransferCharacteristic) -> Option<ColorTransfer> {
+    use ffmpeg::ffi::AVColorTransferCharacteristic as T;
+    match trc {
+        T::AVCOL_TRC_ARIB_STD_B67 => Some(ColorTransfer::Hlg),
+        T::AVCOL_TRC_SMPTE2084 => Some(ColorTransfer::Pq),
+        T::AVCOL_TRC_UNSPECIFIED => None,
+        _ => Some(ColorTransfer::Sdr),
+    }
+}
+
+fn primaries_from_ffmpeg(primaries: ffmpeg::ffi::AVColorPrimaries) -> Option<ColorPrimaries> {
+    use ffmpeg::ffi::AVColorPrimaries as P;
+    match primaries {
+        P::AVCOL_PRI_BT2020 => Some(ColorPrimaries::Bt2020),
+        P::AVCOL_PRI_SMPTE432 => Some(ColorPrimaries::DisplayP3),
+        P::AVCOL_PRI_UNSPECIFIED => None,
+        _ => Some(ColorPrimaries::Bt709),
+    }
+}
+
 /// Decoder open on a single video stream of a media. Not `Sync`: every
 /// decode thread (e.g. the decode-ahead in `playback`) owns its own
 /// instance.
@@ -159,6 +360,9 @@ pub struct Decoder {
     max_size: Option<(u32, u32)>,
     /// Clockwise display rotation (0, 90, 180 or 270) from stream metadata.
     rotation: u16,
+    stream_space: color::Space,
+    stream_transfer: Option<ColorTransfer>,
+    stream_primaries: Option<ColorPrimaries>,
     video_stream_index: usize,
     time_base: ffmpeg::Rational,
     fps: vv_core::Rational,
@@ -219,6 +423,15 @@ impl Decoder {
         let time_base = video_stream.time_base();
         let fps = crate::probe::media_fps(path, &video_stream);
         let rotation = crate::probe::video_rotation(&video_stream);
+        // SAFETY: plain field reads from stream codec parameters.
+        let (stream_space, stream_transfer, stream_primaries) = unsafe {
+            let par = video_stream.parameters().as_ptr();
+            (
+                color::Space::from((*par).color_space),
+                transfer_from_ffmpeg((*par).color_trc),
+                primaries_from_ffmpeg((*par).color_primaries),
+            )
+        };
 
         let alpha_codec = crate::probe::libvpx_for_alpha(&video_stream);
         let mut decoder_ctx =
@@ -256,6 +469,9 @@ impl Decoder {
             scaler: None,
             max_size: None,
             rotation,
+            stream_space,
+            stream_transfer,
+            stream_primaries,
             video_stream_index,
             time_base,
             fps,
@@ -738,7 +954,23 @@ impl Decoder {
         } else {
             decoded
         };
-        let matrix = guess_matrix(decoded.color_space(), decoded.height());
+        let space = match decoded.color_space() {
+            color::Space::Unspecified => self.stream_space,
+            other => other,
+        };
+        let matrix = guess_matrix(space, decoded.height());
+        // SAFETY: plain field reads; hwaccel downloads can drop tags, so fall back to the stream.
+        let (transfer, primaries) = unsafe {
+            let raw = decoded.as_ptr();
+            (
+                transfer_from_ffmpeg((*raw).color_trc)
+                    .or(self.stream_transfer)
+                    .unwrap_or(ColorTransfer::Sdr),
+                primaries_from_ffmpeg((*raw).color_primaries)
+                    .or(self.stream_primaries)
+                    .unwrap_or(ColorPrimaries::Bt709),
+            )
+        };
         let format = decoded.format();
         // An RGB frame always declares itself `JPEG`, but that is the range of
         // the RGB, not of the YUV sws derives from it: there it converts to
@@ -753,9 +985,11 @@ impl Decoder {
         } else {
             self.max_size
         };
-        let frame =
+        let mut frame =
             yuv420_from_decoded(&mut self.scaler, decoded, matrix, full_range, pre_max_size)?;
-        let frame = rotate_frame(frame, self.rotation);
+        frame.transfer = transfer;
+        frame.primaries = primaries;
+        frame.rotation = self.rotation;
         Ok(Arc::new(frame))
     }
 }
@@ -800,6 +1034,9 @@ fn rotate_frame(frame: FrameYuv420, cw: u16) -> FrameYuv420 {
         matrix: frame.matrix,
         full_range: frame.full_range,
         alpha,
+        transfer: frame.transfer,
+        primaries: frame.primaries,
+        rotation: 0,
     }
 }
 
@@ -950,6 +1187,14 @@ fn scaler_for<'a>(
             && (output.width, output.height) == size
     });
     if !fits {
+        let flags = if matches!(
+            frame.format(),
+            Pixel::P010LE | Pixel::P016LE | Pixel::YUV420P10LE | Pixel::YUV420P12LE
+        ) {
+            Flags::BILINEAR | Flags::ACCURATE_RND
+        } else {
+            Flags::BILINEAR
+        };
         *scaler = Some(Scaler::get(
             frame.format(),
             frame.width(),
@@ -957,7 +1202,7 @@ fn scaler_for<'a>(
             target_format(frame.format()),
             size.0,
             size.1,
-            Flags::BILINEAR,
+            flags,
         )?);
     }
     Ok(scaler.as_mut().unwrap())
@@ -1028,6 +1273,9 @@ fn yuv420_from_decoded(
         matrix,
         full_range,
         alpha,
+        transfer: ColorTransfer::Sdr,
+        primaries: ColorPrimaries::Bt709,
+        rotation: 0,
     })
 }
 

@@ -635,6 +635,9 @@ fn gray_frame() -> Arc<FrameYuv420> {
         matrix: vv_core::ColorMatrix::Bt709,
         full_range: false,
         alpha: None,
+        transfer: vv_core::ColorTransfer::Sdr,
+        primaries: vv_core::ColorPrimaries::Bt709,
+        rotation: 0,
     })
 }
 
@@ -1181,6 +1184,9 @@ impl FrameProvider for GreyProvider {
             matrix: vv_media::ColorMatrix::Bt709,
             full_range: true,
             alpha: None,
+            transfer: vv_core::ColorTransfer::Sdr,
+            primaries: vv_core::ColorPrimaries::Bt709,
+            rotation: 0,
         })))
     }
 }

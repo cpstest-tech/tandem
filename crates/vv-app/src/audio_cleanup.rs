@@ -115,7 +115,8 @@ impl Cleanup {
     }
 }
 
-/// The audio tracks the clips play on: their own, or their linked audio's.
+/// The audio tracks the clips play on: their own (including video tracks with
+/// embedded audio), or their linked audio's.
 fn audio_tracks(timeline: &Timeline, targets: &[PanelTarget]) -> Vec<usize> {
     let mut tracks = Vec::new();
     let is_audio = |i: usize| {
@@ -125,7 +126,11 @@ fn audio_tracks(timeline: &Timeline, targets: &[PanelTarget]) -> Vec<usize> {
             .is_some_and(|t| t.kind == TrackKind::Audio)
     };
     for target in targets {
-        let found: Vec<usize> = if is_audio(target.track_index) {
+        let has_own_audio = is_audio(target.track_index)
+            || timeline
+                .clip(target.track_index, target.clip_id)
+                .is_some_and(|c| c.embedded_audio);
+        let found: Vec<usize> = if has_own_audio {
             vec![target.track_index]
         } else {
             timeline

@@ -202,6 +202,9 @@ impl Stage {
 pub struct Job {
     pub id: String,
     pub request: Request,
+    /// Short AI-assigned title for this infographic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub stage: Stage,
     pub error: Option<String>,
     pub attempt: u8,
@@ -221,6 +224,16 @@ pub struct Job {
     pub improvements: Vec<Improvement>,
     #[serde(default)]
     pub slots: Vec<material::Slot>,
+}
+
+impl Job {
+    pub fn display_title(&self) -> &str {
+        self.title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| self.request.prompt.trim())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

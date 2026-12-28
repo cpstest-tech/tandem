@@ -425,8 +425,9 @@ impl VenturiApp {
         self.settings.panels.media_pool_open = true;
         self.library_ui.tab = library_ui::PoolTab::Project;
         let folders = &self.session.project.folders;
+        let name = self.media_display_name(media, item);
         self.media_pool_state
-            .reveal(media, &file_label(&item.path), item.folder, |f| {
+            .reveal(media, &name, item.folder, |f| {
                 folders.get(*f).map(|f| f.parent)
             });
     }
@@ -606,7 +607,7 @@ impl VenturiApp {
                 };
                 PoolEntry {
                     id,
-                    name: file_label(&item.path),
+                    name: self.media_display_name(id, item),
                     folder: item.folder,
                     meta: item.meta.clone(),
                     thumb,

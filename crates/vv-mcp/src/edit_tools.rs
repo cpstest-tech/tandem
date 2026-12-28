@@ -2214,13 +2214,12 @@ fn lookup_batch_ref(expr: &str, prev: &[Value]) -> Option<Value> {
             let end = stripped.find(['.', '[']).unwrap_or(stripped.len());
             cur = cur.get(&stripped[..end])?;
             path = &stripped[end..];
-        } else if let Some(stripped) = path.strip_prefix('[') {
+        } else {
+            let stripped = path.strip_prefix('[')?;
             let end = stripped.find(']')?;
             let index: usize = stripped[..end].parse().ok()?;
             cur = cur.get(index)?;
             path = &stripped[end + 1..];
-        } else {
-            return None;
         }
     }
     Some(cur.clone())

@@ -463,6 +463,58 @@ pub(crate) fn art_elegant(painter: &Painter, rect: Rect) {
     );
 }
 
+pub(crate) fn art_video_essay(painter: &Painter, rect: Rect) {
+    let green = Color32::from_rgb(0x22, 0x3f, 0x24);
+    let cream = Color32::from_rgb(0xef, 0xec, 0xe1);
+    let yellow = Color32::from_rgb(0xf6, 0xdc, 0x18);
+    let off_white = Color32::from_rgb(0xf4, 0xf1, 0xe8);
+    let prop_green = Color32::from_rgb(0x3b, 0x6e, 0x34);
+    let charcoal = Color32::from_rgb(0x1a, 0x1a, 0x1a);
+    let split = rect.left() + rect.width() * 0.56;
+    painter.rect_filled(rect, 3.0, green);
+    painter.rect_filled(
+        Rect::from_min_max(pos2(split, rect.top()), rect.right_bottom()),
+        egui::CornerRadius {
+            nw: 0,
+            ne: 3,
+            sw: 0,
+            se: 3,
+        },
+        cream,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(pos2(rect.left() + 7.0, rect.top() + 14.0), vec2(26.0, 4.5)),
+        2.0,
+        off_white,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(pos2(rect.left() + 7.0, rect.top() + 23.0), vec2(32.0, 7.0)),
+        2.0,
+        yellow,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(pos2(rect.left() + 7.0, rect.top() + 35.0), vec2(20.0, 3.5)),
+        1.5,
+        off_white.gamma_multiply(0.75),
+    );
+    let prop = Rect::from_center_size(
+        pos2((split + rect.right()) * 0.5, rect.center().y),
+        vec2(24.0, 22.0),
+    );
+    painter.rect_filled(prop, 5.0, prop_green);
+    painter.circle_filled(pos2(prop.center().x, prop.center().y), 6.5, yellow);
+    painter.circle_filled(
+        pos2(prop.center().x - 2.0, prop.center().y - 1.0),
+        1.3,
+        charcoal,
+    );
+    painter.circle_filled(
+        pos2(prop.center().x + 2.0, prop.center().y - 1.0),
+        1.3,
+        charcoal,
+    );
+}
+
 pub(crate) fn art_above_head(painter: &Painter, rect: Rect) {
     painter.rect_filled(rect, 3.0, Color32::from_gray(0x2e));
     let x = rect.center().x;

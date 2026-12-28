@@ -20,7 +20,10 @@ pub use audio::{
     decode_audio_streams_tracked, decode_audio_track,
 };
 pub use cache::{Served, SharedFrameCache, WantedRange};
-pub use decode::{Chroma, ColorMatrix, Decoder, FrameYuv420, RgbReader, yuv420_frame_bytes};
+pub use decode::{
+    Chroma, ColorMatrix, ColorPrimaries, ColorTransfer, Decoder, FrameYuv420, RgbReader,
+    hdr_to_sdr_rgb, map_display_to_stored, yuv420_frame_bytes,
+};
 pub use encode::{
     AudioCodec, AudioFileEncoder, AudioFileFormat, AudioSettings, Encoder, VideoBitrate,
     VideoCodec, VideoSettings,

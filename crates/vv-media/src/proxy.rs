@@ -110,6 +110,7 @@ pub fn generate_proxy(
             source_path.display()
         )));
     };
+    let first_frame = first_frame.oriented();
     let (src_w, src_h) = (first_frame.width, first_frame.height);
     let (dst_w, dst_h) = scaled_dimensions(src_w, src_h, quality.max_width());
 
@@ -138,7 +139,7 @@ pub fn generate_proxy(
             return Err(crate::MediaError::Cancelled);
         }
         while let Some((_, frame)) = decoder.next_frame()? {
-            enc.write_frame(&frame)?;
+            enc.write_frame(&frame.oriented())?;
             frames += 1;
             if !on_frame(frames) {
                 return Err(crate::MediaError::Cancelled);

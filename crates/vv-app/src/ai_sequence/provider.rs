@@ -21,8 +21,11 @@ pub trait Adapter {
         cancel: &AtomicBool,
     ) -> Result<Output, String> {
         let auto = job.request.auto_duration;
-        let mut properties =
-            serde_json::json!({"source":{"type":"STRING"},"transparent":{"type":"BOOLEAN"}});
+        let mut properties = serde_json::json!({
+            "source": {"type": "STRING"},
+            "transparent": {"type": "BOOLEAN"},
+            "title": {"type": "STRING"}
+        });
         properties["suggestions"] = serde_json::json!({
             "type": "ARRAY",
             "items": {
@@ -36,7 +39,7 @@ pub trait Adapter {
                 "required": ["id", "title", "description", "instruction"]
             }
         });
-        let mut required = vec!["source", "transparent", "suggestions"];
+        let mut required = vec!["source", "transparent", "title", "suggestions"];
         let ask = job.request.ask_material;
         if ask {
             properties["material"] = super::material::schema();
@@ -49,7 +52,7 @@ pub trait Adapter {
         let schema =
             serde_json::json!({"type":"OBJECT", "properties":properties, "required":required});
         let prompt = format!(
-            "{prompt}\nReturn the required JSON fields source and transparent. The current render transparency is {}. Preserve it unless the user asks for a transparent/opaque background or overlay. The transparent flag controls the actual rendered alpha channel, so update the component background consistently. Also return suggestions: exactly three different, concrete edits the user could ask for next to improve THIS composition, based on what you just wrote. Each has an id (short slug), a title of at most 4 words, a description of one short plain sentence a non-technical person understands (no jargon, no code terms), and an instruction: a precise edit request addressed to you, specific to elements that exist in the source. Write them in the language of the user request. Do not repeat edits listed in the earlier requests.{}{}",
+            "{prompt}\nReturn the required JSON fields source, transparent, and title. The current render transparency is {}. Preserve it unless the user asks for a transparent/opaque background or overlay. The transparent flag controls the actual rendered alpha channel, so update the component background consistently. For title, write a short descriptive title (2-6 words) for this infographic in the language of the user request, without quotes, filenames, or trailing punctuation. Also return suggestions: exactly three different, concrete edits the user could ask for next to improve THIS composition, based on what you just wrote. Each has an id (short slug), a title of at most 4 words, a description of one short plain sentence a non-technical person understands (no jargon, no code terms), and an instruction: a precise edit request addressed to you, specific to elements that exist in the source. Write them in the language of the user request. Do not repeat edits listed in the earlier requests.{}{}",
             job.request.composition.transparent,
             if ask {
                 super::material::SCHEMA_HINT
@@ -67,6 +70,7 @@ pub trait Adapter {
         Ok(Output {
             source: parse_source(&reply.text)?,
             transparent,
+            title: parse_title(&reply.text),
             duration_seconds: parse_duration(&reply.text),
             improvements: parse_improvements(&reply.text),
             requested: if ask {
@@ -94,6 +98,7 @@ pub struct Reply {
 pub struct Output {
     pub source: String,
     pub transparent: Option<bool>,
+    pub title: Option<String>,
     pub duration_seconds: Option<f64>,
     pub improvements: Vec<Improvement>,
     pub requested: Vec<super::material::Slot>,
@@ -474,6 +479,16 @@ pub fn parse_transparency(text: &str) -> Result<Option<bool>, String> {
         Some(serde_json::Value::Bool(value)) => Ok(Some(*value)),
         Some(_) => Err("Provider returned an invalid transparency flag".into()),
     }
+}
+
+pub fn parse_title(text: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let raw = value.get("title")?.as_str()?;
+    let collapsed: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cleaned = collapsed
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '“' | '”' | '«' | '»'))
+        .trim();
+    (!cleaned.is_empty()).then(|| limited(cleaned, 80))
 }
 
 pub fn parse_duration(text: &str) -> Option<f64> {

@@ -2082,3 +2082,70 @@ fn a_ripple_trim_moves_what_follows_on_every_track() {
     assert!(start.contains(&(ClipId(1), 0, 0, 0)), "the clip stays put");
     assert!(start.contains(&(ClipId(2), 0, 0, 40)));
 }
+
+#[test]
+fn drop_plan_skips_audio_tracks_for_video_with_embedded_audio() {
+    let mut project = Project::default();
+    let timeline_id = project.timelines.insert(vv_core::Timeline {
+        name: "T".into(),
+        fps: vv_core::Rational::new(25, 1),
+        resolution: (1920, 1080),
+        tracks: vec![
+            vv_core::Track::new(TrackKind::Video),
+            vv_core::Track::new(TrackKind::Audio),
+        ],
+        markers: Vec::new(),
+        master: Default::default(),
+    });
+    let media_id = project.media_pool.insert(vv_core::MediaItem {
+        path: "/tmp/video_with_audio.mp4".into(),
+        meta: vv_core::MediaMeta {
+            duration_frames: 50,
+            fps: vv_core::Rational::new(25, 1),
+            width: 1920,
+            height: 1080,
+            has_video: true,
+            has_audio: true,
+            sample_rate: 48000,
+            channels: 2,
+            audio_streams: 1,
+            file: Default::default(),
+        },
+        content_hash: 42,
+        compound: None,
+        folder: None,
+    });
+    let meta = project.media_pool[media_id].meta.clone();
+
+    let av_drag = TimelineDrag::Media(MediaDragSet {
+        items: vec![MediaDrag::whole(media_id, &meta)],
+    });
+    let av_plan = plan_media_drop(
+        &project,
+        timeline_id,
+        &av_drag,
+        MediaDropTarget::Track(0),
+        10,
+        None,
+        false,
+    );
+    assert_eq!(av_plan.target, MediaDropTarget::Track(0));
+    assert_eq!(av_plan.audio, vec![Vec::<PlannedTrack>::new()]);
+
+    let audio_only_drag = TimelineDrag::Media(MediaDragSet {
+        items: vec![MediaDrag {
+            streams: DragStreams::AudioOnly,
+            ..MediaDrag::whole(media_id, &meta)
+        }],
+    });
+    let audio_plan = plan_media_drop(
+        &project,
+        timeline_id,
+        &audio_only_drag,
+        MediaDropTarget::Default,
+        10,
+        None,
+        false,
+    );
+    assert_eq!(audio_plan.audio, vec![vec![PlannedTrack::Existing(1)]]);
+}

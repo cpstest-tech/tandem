@@ -355,7 +355,49 @@ pub fn merge_requested(job: &mut Job, requested: Vec<Slot>, source: &str) {
     }
 }
 
-/// Entry module: the scene gets the slot data and a ready media component.
+const FONT_IMPORTS: &str = r#"import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/inter/800.css';
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/dm-sans/400.css';
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/playfair-display/400.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/playfair-display/400-italic.css';
+import '@fontsource/playfair-display/700-italic.css';
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource/cormorant-garamond/300.css';
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/syne/700.css';
+import '@fontsource/syne/800.css';
+import '@fontsource/bricolage-grotesque/500.css';
+import '@fontsource/bricolage-grotesque/700.css';
+import '@fontsource/bricolage-grotesque/800.css';
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+import '@fontsource/oswald/500.css';
+import '@fontsource/oswald/700.css';
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/caveat/500.css';
+import '@fontsource/caveat/700.css';
+import '@fontsource/patrick-hand/400.css';"#;
+
+/// Entry module: preloads offline fonts and gives the scene slot data and media.
 pub fn entry(job: &Job) -> Result<String, String> {
     let config = &job.request.composition;
     let mut data = serde_json::Map::new();
@@ -377,7 +419,8 @@ pub fn entry(job: &Job) -> Result<String, String> {
     }
     let data = serde_json::to_string(&data).map_err(|e| e.to_string())?;
     Ok(format!(
-        r#"import React from 'react';
+        r#"{FONT_IMPORTS}
+import React from 'react';
 import {{registerRoot, Composition, Img, OffthreadVideo, Loop, staticFile}} from 'remotion';
 import Scene from './Scene';
 const data = {data};

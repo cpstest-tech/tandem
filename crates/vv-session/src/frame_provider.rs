@@ -136,6 +136,9 @@ pub fn with_matte<'a>(
         full_range: frame.full_range,
         alpha,
         alpha_size,
+        transfer: frame.transfer,
+        primaries: frame.primaries,
+        rotation: frame.rotation,
     }
 }
 
