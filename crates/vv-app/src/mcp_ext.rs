@@ -1235,7 +1235,16 @@ fn apply_style_pack_inner(
     let mut report = serde_json::Map::new();
     let group = session.history.begin_group();
     if let Some(sub) = &pack.subtitles {
-        if let Some(existing) = session.project.captions.get(&timeline_id).cloned() {
+        let sub_locked = session.project.timelines[timeline_id]
+            .tracks
+            .iter()
+            .any(|t| t.subtitles && t.locked);
+        if sub_locked {
+            report.insert(
+                "subtitles".into(),
+                json!("skipped (subtitle track is locked)"),
+            );
+        } else if let Some(existing) = session.project.captions.get(&timeline_id).cloned() {
             if let Some(tpl) = vv_core::SubtitleTemplate::find(&sub.template) {
                 let mut updated = existing;
                 updated.template = sub.template.clone();
@@ -1386,6 +1395,62 @@ fn apply_style_pack_inner(
     }
     if let Some(sz) = &pack.safe_zone {
         report.insert("recommended_safe_zone".into(), json!(sz.platform));
+    }
+    let end = session.project.timelines[timeline_id].total_frames();
+    for (label, bumper, at_end) in [("intro", &pack.intro, false), ("outro", &pack.outro, true)] {
+        let Some(bumper) = bumper else {
+            continue;
+        };
+        if end <= 0 {
+            report.insert(label.into(), json!("skipped (empty timeline)"));
+            continue;
+        }
+        let Some(def) = crate::text_templates::find(&bumper.template) else {
+            report.insert(
+                label.into(),
+                json!(format!("skipped unknown template {}", bumper.template)),
+            );
+            continue;
+        };
+        let tl = &session.project.timelines[timeline_id];
+        let (fps, resolution) = (tl.fps.as_f64(), tl.resolution);
+        let (clips, total_secs) = (def.clips(resolution), def.duration);
+        let length = ((f64::from(total_secs) * fps).round() as FrameIdx).max(1);
+        let base_start = if at_end { (end - length).max(0) } else { 0 };
+        for (n, mut clip) in clips.into_iter().enumerate() {
+            if n == 0 && !bumper.text.trim().is_empty() {
+                clip.title.content = vv_core::Keyframed::constant(bumper.text.clone());
+            }
+            crate::text_templates::fit_title_to_frame(&mut clip.title, resolution.0);
+            let track = edit::add_track(
+                &mut session.project,
+                &mut session.history,
+                timeline_id,
+                TrackKind::Video,
+            );
+            let start = base_start + (f64::from(clip.start_secs) * fps).round() as FrameIdx;
+            let len = ((f64::from(clip.length_secs) * fps).round() as FrameIdx).max(1);
+            edit::insert_title_len(
+                &mut session.project,
+                &mut session.history,
+                timeline_id,
+                clip.title,
+                track,
+                start,
+                len,
+            );
+        }
+        report.insert(label.into(), json!(format!("applied {}", bumper.template)));
+    }
+    let mut skipped_sections = Vec::new();
+    if pack.auto_zoom.is_some() {
+        skipped_sections.push("auto_zoom");
+    }
+    if pack.music.is_some() {
+        skipped_sections.push("music");
+    }
+    if !skipped_sections.is_empty() {
+        report.insert("skipped_sections".into(), json!(skipped_sections));
     }
     session
         .history
@@ -1540,42 +1605,53 @@ fn magic_edit(session: &mut Session, args: MagicEditArgs) -> ToolResult {
     let timeline_id = vv_mcp::parse_timeline_id(&session.project, &args.timeline_id)?;
     check_revision(session, timeline_id, args.if_revision.as_deref())?;
     let pack_id = args.pack_id.as_deref().unwrap_or("builtin.dynamic");
+    if !all_style_packs().iter().any(|p| p.id == pack_id) {
+        return fail(format!("unknown style pack \"{pack_id}\""));
+    }
     let voice_preset = args.voice_preset.as_deref().unwrap_or("youtube");
+    if vv_core::VoiceEnhancePreset::parse(voice_preset).is_none() {
+        return fail(format!(
+            "unknown voice preset \"{voice_preset}\" (use podcast, youtube, or clear_speech)"
+        ));
+    }
     let group = session.history.begin_group();
-    let style = apply_style_pack_inner(session, timeline_id, pack_id)?;
-    let voice = vv_mcp::dispatch(
-        session,
-        ToolCall::EnhanceVoice(EnhanceVoiceArgs {
-            timeline_id: args.timeline_id.clone(),
-            track: None,
-            preset: Some(voice_preset.to_owned()),
-            if_revision: None,
-        }),
-    );
-    let voice_summary = match voice {
-        Dispatch::Handled(Ok(out)) => out.value,
-        Dispatch::Handled(Err(e)) => json!({ "skipped": e.0 }),
-        Dispatch::Deferred(_) => json!("deferred"),
-    };
-    let broll = if args.insert_broll {
-        plan_broll_inner(session, timeline_id, true)?
-    } else {
-        json!({ "skipped": true })
-    };
-    let safe_zone = check_safe_zones(
-        session,
-        CheckSafeZonesArgs {
-            timeline_id: args.timeline_id,
-            platform: None,
-        },
-    )?;
+    let result = (|| -> Result<Value> {
+        let style = apply_style_pack_inner(session, timeline_id, pack_id)?;
+        let voice = vv_mcp::dispatch(
+            session,
+            ToolCall::EnhanceVoice(EnhanceVoiceArgs {
+                timeline_id: args.timeline_id.clone(),
+                track: None,
+                preset: Some(voice_preset.to_owned()),
+                if_revision: None,
+            }),
+        );
+        let voice_summary = match voice {
+            Dispatch::Handled(Ok(out)) => out.value,
+            Dispatch::Handled(Err(e)) => json!({ "skipped": e.0 }),
+            Dispatch::Deferred(_) => json!("deferred"),
+        };
+        let broll = if args.insert_broll {
+            plan_broll_inner(session, timeline_id, true)?
+        } else {
+            json!({ "skipped": true })
+        };
+        let safe_zone = check_safe_zones(
+            session,
+            CheckSafeZonesArgs {
+                timeline_id: args.timeline_id,
+                platform: None,
+            },
+        )?;
+        Ok(json!({
+            "style_pack": style,
+            "voice_enhance": voice_summary,
+            "broll": broll,
+            "safe_zones": safe_zone.value,
+        }))
+    })();
     session
         .history
         .end_group_as(group, CommandLabel::ApplyStylePack);
-    Ok(ToolOutput::json(json!({
-        "style_pack": style,
-        "voice_enhance": voice_summary,
-        "broll": broll,
-        "safe_zones": safe_zone.value,
-    })))
+    result.map(ToolOutput::json)
 }

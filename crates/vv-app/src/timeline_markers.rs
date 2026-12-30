@@ -98,6 +98,52 @@ pub(crate) fn add_marker_at_playhead(
     );
 }
 
+/// Formats timeline markers as YouTube chapter lines (`MM:SS Title` or
+/// `H:MM:SS Title`). Prepends `00:00 Intro` when the first marker starts
+/// after the opening second so YouTube activates chapter navigation.
+pub(crate) fn youtube_chapters(markers: &[Marker], fps: vv_core::Rational) -> String {
+    if markers.is_empty() {
+        return String::new();
+    }
+    let fps_val = fps.as_f64().max(1e-9);
+    let mut sorted: Vec<&Marker> = markers.iter().filter(|m| !m.beat).collect();
+    if sorted.is_empty() {
+        return String::new();
+    }
+    sorted.sort_by_key(|m| m.start);
+    let mut lines = Vec::new();
+    let mut seen_secs = std::collections::BTreeSet::new();
+    let first_secs = (sorted[0].start.max(0) as f64 / fps_val).floor() as u64;
+    if first_secs > 0 {
+        lines.push("00:00 Intro".to_owned());
+        seen_secs.insert(0);
+    }
+    let mut chapter_num = 0usize;
+    for marker in sorted {
+        let secs = (marker.start.max(0) as f64 / fps_val).floor() as u64;
+        if !seen_secs.insert(secs) {
+            continue;
+        }
+        chapter_num += 1;
+        let h = secs / 3600;
+        let m = (secs % 3600) / 60;
+        let s = secs % 60;
+        let stamp = if h > 0 {
+            format!("{h}:{m:02}:{s:02}")
+        } else {
+            format!("{m:02}:{s:02}")
+        };
+        let label = marker.note.trim();
+        let title = if label.is_empty() {
+            format!("Chapter {chapter_num}")
+        } else {
+            label.replace('\n', " ")
+        };
+        lines.push(format!("{stamp} {title}"));
+    }
+    lines.join("\n")
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn show_markers(
     ui: &mut egui::Ui,

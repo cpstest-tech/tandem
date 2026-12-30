@@ -41,6 +41,10 @@ impl ModelFile {
         }
     }
 
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     pub fn size_mb(&self) -> u32 {
         self.bytes.div_ceil(1_000_000) as u32
     }

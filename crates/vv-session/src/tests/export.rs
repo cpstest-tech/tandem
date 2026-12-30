@@ -2256,3 +2256,18 @@ fn every_voice_effect_renders_and_the_chipmunk_raises_the_pitch() {
     let chipmunk = frequency(&render(Some(vv_core::VoiceEffect::Chipmunk)));
     assert!((chipmunk - 480.0).abs() < 30.0, "{chipmunk} Hz");
 }
+
+#[test]
+fn compute_normalization_gain_targets_lufs_and_respects_peak_ceiling() {
+    assert_eq!(compute_normalization_gain(0.0, 0.0, -14.0), None);
+    let boost = compute_normalization_gain(0.05, 0.1, -14.0).unwrap();
+    assert!(boost > 3.5 && boost < 4.5, "unexpected boost: {boost}");
+    let limited = compute_normalization_gain(0.05, 0.8, -14.0).unwrap();
+    assert!(
+        limited * 0.8 <= 0.892,
+        "true-peak ceiling violated: {}",
+        limited * 0.8
+    );
+    let at_target = 10f32.powf(-14.0 / 20.0);
+    assert_eq!(compute_normalization_gain(at_target, 0.5, -14.0), None);
+}

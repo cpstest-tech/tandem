@@ -1,0 +1,149 @@
+_version: 2
+
+settings.section_models:
+  en: "AI Models"
+  it: "Modelli AI"
+
+models.hint:
+  en: "Local models used for transcription, subtitles, and background removal. Delete unused models to free disk space."
+  it: "Modelli locali usati per trascrizione, sottotitoli e rimozione sfondo. Elimina i modelli inutilizzati per liberare spazio."
+
+models.dir_unavailable:
+  en: "Could not locate the models directory."
+  it: "Impossibile trovare la cartella dei modelli."
+
+models.open_folder:
+  en: "Open folder"
+  it: "Apri cartella"
+
+models.total_used:
+  en: "Installed size: %{size}"
+  it: "Spazio occupato: %{size}"
+
+models.installed:
+  en: "Installed (%{size})"
+  it: "Installato (%{size})"
+
+models.missing:
+  en: "Not downloaded yet (%{size})"
+  it: "Non ancora scaricato (%{size})"
+
+models.delete:
+  en: "Delete"
+  it: "Elimina"
+
+export.normalize_loudness:
+  en: "Normalize loudness"
+  it: "Normalizza volume (LUFS)"
+
+export.normalize_hint:
+  en: "Two-pass EBU R128 loudness normalization with a -1.0 dBTP true-peak ceiling."
+  it: "Normalizzazione EBU R128 a due passaggi con limite true-peak a -1.0 dBTP."
+
+export.chapters:
+  en: "YouTube chapters (.txt)"
+  it: "Capitoli YouTube (.txt)"
+
+export.chapters_hint:
+  en: "Writes MM:SS chapter timestamps from timeline markers next to the exported file."
+  it: "Salva i timestamp MM:SS dei marker timeline accanto al file esportato."
+
+export.copy_chapters:
+  en: "Copy YouTube chapters"
+  it: "Copia capitoli YouTube"
+
+export.chapters_copied:
+  en: "YouTube chapters copied to clipboard"
+  it: "Capitoli YouTube copiati negli appunti"
+
+export.batch_presets:
+  en: "Batch export presets"
+  it: "Esportazione multipla (preset)"
+
+export.batch_queue_button:
+  en: "Queue %{count}"
+  it: "Metti in coda (%{count})"
+
+export.batch_queued:
+  en: "Queued %{count} exports"
+  it: "Aggiunte %{count} esportazioni in coda"
+
+diagnostics.copy:
+  en: "Copy diagnostics"
+  it: "Copia diagnostica"
+
+diagnostics.copied:
+  en: "Diagnostics copied to clipboard"
+  it: "Diagnostica copiata negli appunti"
+
+diagnostics.open_crash_log:
+  en: "Open crash log folder"
+  it: "Apri cartella crash.log"
+
+shortcuts_overlay.menu:
+  en: "Keyboard shortcuts (?)"
+  it: "Scorciatoie da tastiera (?)"
+
+shortcuts_overlay.title:
+  en: "Keyboard shortcuts"
+  it: "Scorciatoie da tastiera"
+
+shortcuts_overlay.search:
+  en: "Filter actions or keys…"
+  it: "Filtra azioni o tasti…"
+
+snapshot.menu:
+  en: "Snapshots…"
+  it: "Snapshot…"
+
+snapshot.title:
+  en: "Project snapshots"
+  it: "Snapshot del progetto"
+
+snapshot.save_now:
+  en: "Save snapshot"
+  it: "Salva snapshot"
+
+snapshot.save_first:
+  en: "Save the project first to create snapshots."
+  it: "Salva prima il progetto per creare snapshot."
+
+snapshot.label_hint:
+  en: "Label (e.g. before-ai-edit)"
+  it: "Etichetta (es. prima-di-ai)"
+
+snapshot.saved:
+  en: "Snapshot saved"
+  it: "Snapshot salvato"
+
+snapshot.empty:
+  en: "No snapshots yet."
+  it: "Nessuno snapshot presente."
+
+snapshot.restore:
+  en: "Restore"
+  it: "Ripristina"
+
+snapshot.restored:
+  en: "Snapshot restored (previous state backed up)"
+  it: "Snapshot ripristinato (stato precedente salvato)"
+
+bundle.menu:
+  en: "Collect media & save…"
+  it: "Raccogli media e salva…"
+
+bundle.done:
+  en: "Bundle saved (%{copied} copied, %{skipped} missing)"
+  it: "Bundle salvato (%{copied} copiati, %{skipped} mancanti)"
+
+style_pack.magic_edit:
+  en: "Magic Edit"
+  it: "Magic Edit"
+
+style_pack.magic_edit_hint:
+  en: "Saves a safety snapshot, applies the selected style pack, and enhances voice (YouTube -14 LUFS) in one undo step."
+  it: "Salva uno snapshot di sicurezza, applica lo style pack selezionato e migliora la voce (YouTube -14 LUFS) in un solo annulla."
+
+style_pack.magic_edit_done:
+  en: "Magic Edit applied (%{pack})"
+  it: "Magic Edit applicato (%{pack})"

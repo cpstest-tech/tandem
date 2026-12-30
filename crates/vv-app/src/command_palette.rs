@@ -87,6 +87,7 @@ fn settings_label(section: Section) -> std::borrow::Cow<'static, str> {
         Section::Playback => t!("settings.section_playback"),
         Section::Recording => t!("settings.section_recording"),
         Section::AiProviders => t!("settings.section_ai"),
+        Section::Models => t!("settings.section_models"),
         Section::Integrations => t!("settings.section_integrations"),
         Section::Shortcuts => t!("settings.section_shortcuts"),
     }

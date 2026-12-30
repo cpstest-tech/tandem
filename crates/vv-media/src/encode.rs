@@ -140,18 +140,39 @@ impl VideoCodec {
         }
     }
 
+    fn is_hardware(self) -> bool {
+        matches!(
+            self,
+            Self::Nvenc
+                | Self::HevcNvenc
+                | Self::Av1Nvenc
+                | Self::VideoToolbox
+                | Self::HevcVideoToolbox
+                | Self::Vulkan
+                | Self::HevcVulkan
+                | Self::Av1Vulkan
+        )
+    }
+
+    /// True when the family has a compiled software encoder or a hardware
+    /// encoder whose runtime probe succeeded.
     pub fn family_available(family: VideoCodecFamily) -> bool {
+        crate::probe::ensure_init();
         Self::all_choices()
             .iter()
             .copied()
             .filter(|c| c.family() == family)
             .any(|c| {
-                crate::probe::ensure_init();
-                encoder::find_by_name(c.ffmpeg_name()).is_some()
+                if c.is_hardware() {
+                    c.availability() == Some(true)
+                } else {
+                    encoder::find_by_name(c.ffmpeg_name()).is_some()
+                }
             })
     }
 
     pub fn best_for_family(family: VideoCodecFamily) -> Self {
+        crate::probe::ensure_init();
         let gpu: &[Self] = match family {
             VideoCodecFamily::H264 => &[Self::Nvenc, Self::VideoToolbox],
             VideoCodecFamily::Hevc => &[Self::HevcNvenc, Self::HevcVideoToolbox],
@@ -166,9 +187,22 @@ impl VideoCodec {
             VideoCodecFamily::ProRes => Self::ProRes,
             VideoCodecFamily::Gif => Self::Gif,
         };
-        gpu.iter()
+        if let Some(hw) = gpu
+            .iter()
             .copied()
             .find(|c| Self::all_choices().contains(c) && c.availability() == Some(true))
+        {
+            return hw;
+        }
+        if encoder::find_by_name(fallback.ffmpeg_name()).is_some() {
+            return fallback;
+        }
+        // Vulkan encoders are skipped above when a software encoder exists;
+        // use one only when it is the sole working encoder in this build.
+        Self::all_choices()
+            .iter()
+            .copied()
+            .find(|c| c.family() == family && c.is_hardware() && c.availability() == Some(true))
             .unwrap_or(fallback)
     }
 
@@ -945,6 +979,7 @@ fn open_video_encoder(
         .encoder()
         .video()?;
     let target_fmt = match settings.codec {
+        VideoCodec::ProRes if settings.quality >= 4 => Pixel::YUV444P10LE,
         VideoCodec::ProRes => Pixel::YUV422P10LE,
         VideoCodec::Gif => Pixel::RGB8,
         _ => Pixel::YUV420P,
@@ -972,7 +1007,9 @@ fn open_video_encoder(
     }
     let quality = settings.quality.to_string();
     let mut nv12 = None;
-    if let Some(target) = settings.bitrate {
+    if let Some(target) = settings.bitrate
+        && !matches!(settings.codec, VideoCodec::ProRes | VideoCodec::Gif)
+    {
         let bits = i64::from(target.kbps) * 1000;
         ctx.set_bit_rate(bits as usize);
         // One second of buffer; a CBR stream may not exceed its rate.

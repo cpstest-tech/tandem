@@ -459,3 +459,88 @@ fn editors_are_not_pumped_after_the_agent_replaced_the_project() {
     assert!(!slot.in_ui);
     assert_eq!(slot.session.history.labels().count(), 0);
 }
+
+#[test]
+fn magic_edit_and_apply_style_pack_validate_and_respect_locks() {
+    let mut session = vv_session::Session::default();
+    let tid = session.project.timelines.insert(vv_core::Timeline {
+        name: "main".into(),
+        fps: vv_core::Rational::new(30, 1),
+        resolution: (1080, 1920),
+        tracks: vec![vv_core::Track::new_main()],
+        markers: Vec::new(),
+        master: Default::default(),
+    });
+    let timeline_id = vv_core::Id::raw(tid).to_string();
+    let settings = crate::settings::Settings::default();
+
+    let call =
+        |s: &mut vv_session::Session, c: ToolCall| match crate::mcp_ext::handle(s, &settings, c) {
+            Ok(vv_mcp::Dispatch::Handled(res)) => res,
+            _ => panic!("expected handled sync MCP call"),
+        };
+
+    let err = call(
+        &mut session,
+        ToolCall::MagicEdit(vv_mcp::MagicEditArgs {
+            timeline_id: timeline_id.clone(),
+            pack_id: Some("does.not.exist".into()),
+            voice_preset: None,
+            insert_broll: false,
+            if_revision: None,
+        }),
+    )
+    .unwrap_err();
+    assert!(err.0.contains("unknown style pack"));
+    assert_eq!(session.history.labels().count(), 0);
+
+    let err = call(
+        &mut session,
+        ToolCall::MagicEdit(vv_mcp::MagicEditArgs {
+            timeline_id: timeline_id.clone(),
+            pack_id: Some("builtin.podcast".into()),
+            voice_preset: Some("bad_preset".into()),
+            insert_broll: false,
+            if_revision: None,
+        }),
+    )
+    .unwrap_err();
+    assert!(err.0.contains("unknown voice preset"));
+    assert_eq!(session.history.labels().count(), 0);
+
+    let mut sub_track = vv_core::Track::new(vv_core::TrackKind::Video);
+    sub_track.subtitles = true;
+    sub_track.locked = true;
+    session.project.timelines[tid].tracks.push(sub_track);
+
+    let out = call(
+        &mut session,
+        ToolCall::ApplyStylePack(vv_mcp::ApplyStylePackArgs {
+            timeline_id: timeline_id.clone(),
+            pack_id: "builtin.podcast".into(),
+            if_revision: None,
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        out.value["report"]["subtitles"],
+        "skipped (subtitle track is locked)"
+    );
+    let skipped = out.value["report"]["skipped_sections"].as_array().unwrap();
+    assert!(skipped.iter().any(|v| v == "auto_zoom"));
+    assert!(skipped.iter().any(|v| v == "music"));
+
+    let out = call(
+        &mut session,
+        ToolCall::MagicEdit(vv_mcp::MagicEditArgs {
+            timeline_id,
+            pack_id: Some("builtin.dynamic".into()),
+            voice_preset: Some("podcast".into()),
+            insert_broll: false,
+            if_revision: None,
+        }),
+    )
+    .unwrap();
+    assert_eq!(out.value["style_pack"]["pack_id"], "builtin.dynamic");
+    assert_eq!(out.value["broll"]["skipped"], true);
+}

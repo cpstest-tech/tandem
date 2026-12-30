@@ -33,6 +33,7 @@ mod color_window;
 mod command_palette;
 mod compressor_panel;
 mod cover;
+mod diagnostics;
 mod downloader;
 mod downloader_ui;
 mod dub;
@@ -68,6 +69,7 @@ mod media_pool_ui;
 mod menu_list;
 mod mix_buffers;
 mod mixer_panel;
+mod models_manager;
 mod motion_ui;
 mod music_fx;
 mod new_timeline_dialog;
@@ -77,6 +79,7 @@ mod playback;
 mod plugin_editors;
 mod pool_view;
 mod presets;
+mod project_bundle;
 mod project_details;
 mod project_io;
 mod projects;
@@ -89,8 +92,10 @@ mod ribbon_editors;
 mod safe_zones;
 mod settings;
 mod settings_dialog;
+mod shortcuts_modal;
 mod silence_dialog;
 mod slip_viewer;
+mod snapshots;
 mod spawn;
 mod speed_curve_ui;
 mod speed_dialog;
@@ -680,6 +685,8 @@ struct VenturiApp {
     cover_picker: Option<cover::CoverPicker>,
     /// Name of the project reopened after a crash, until acknowledged.
     recovered_project: Option<String>,
+    snapshots: snapshots::State,
+    shortcuts_overlay: shortcuts_modal::State,
 }
 
 impl Default for VenturiApp {
@@ -846,6 +853,8 @@ impl Default for VenturiApp {
             ai_sequences: ai_sequence_ui::State::default(),
             cover_picker: None,
             recovered_project: None,
+            snapshots: snapshots::State::default(),
+            shortcuts_overlay: shortcuts_modal::State::default(),
         }
     }
 }
@@ -2854,6 +2863,8 @@ impl VenturiApp {
         self.show_toast(ui.ctx());
         self.show_beat_window(ui.ctx());
         self.show_settings_dialog(ui.ctx());
+        self.show_snapshots_modal(ui.ctx());
+        self.show_shortcuts_overlay(ui.ctx());
         self.show_about_dialog(ui.ctx());
         self.show_project_settings(ui.ctx());
         self.show_export_progress(ui);

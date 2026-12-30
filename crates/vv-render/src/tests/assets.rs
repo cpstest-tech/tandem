@@ -92,3 +92,25 @@ fn the_effects_the_app_keys_exist() {
     assert!(lib.get("effects/motion_blur").is_some_and(|a| a.hidden));
     assert!(lib.of_kind(AssetKind::Effect).all(|a| !a.hidden));
 }
+
+#[test]
+fn shaders_do_not_invert_smoothstep_edges() {
+    let lib = AssetLibrary::load(None);
+    for asset in lib.all() {
+        let mut rest = asset.shader.as_str();
+        while let Some(pos) = rest.find("smoothstep(") {
+            let after = &rest[pos + "smoothstep(".len()..];
+            let mut parts = after.splitn(3, ',');
+            if let (Some(a), Some(b)) = (parts.next(), parts.next())
+                && let (Ok(edge0), Ok(edge1)) = (a.trim().parse::<f32>(), b.trim().parse::<f32>())
+            {
+                assert!(
+                    edge0 < edge1,
+                    "{} has invalid smoothstep({edge0}, {edge1}, ...)",
+                    asset.id
+                );
+            }
+            rest = after;
+        }
+    }
+}

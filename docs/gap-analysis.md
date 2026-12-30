@@ -4,7 +4,7 @@
 > Many items listed as missing here (Home, autosave, atomic save, subtitles,
 > local Whisper transcription, auto cutout, denoise, voice changer, speed curves,
 > LUT/HSL/curves, chroma key, 136 WGSL shader assets, 21 subtitle templates,
-> 12 built-in style packs, reverse speed, and 121 MCP tools) have since been
+> 12 built-in style packs, reverse speed, and 122 MCP tools) have since been
 > implemented. Check the codebase and `docs/MCP.md` / `docs/ASSETS.md` for
 > current status.
 

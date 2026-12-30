@@ -28,7 +28,7 @@ pub(crate) use paint::*;
 
 #[path = "timeline_markers.rs"]
 mod markers;
-pub(crate) use markers::add_marker_at_playhead;
+pub(crate) use markers::{add_marker_at_playhead, youtube_chapters};
 
 const ROW_HEIGHT: f32 = 40.0;
 /// Maximum vertical zoom (Shift+wheel); the minimum is `ROW_HEIGHT`.

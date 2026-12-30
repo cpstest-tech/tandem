@@ -18,6 +18,15 @@ impl VenturiApp {
         // Keys typed into a text field (e.g. the title) are not shortcuts:
         // "T" would cut the clips, Backspace would delete them.
         let typing = ui.ctx().egui_wants_keyboard_input();
+        if !typing
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
+            })
+        {
+            self.shortcuts_overlay.open = !self.shortcuts_overlay.open;
+        }
         // An open menu owns the keyboard: its letters jump to items.
         let menu_open = egui::Popup::is_any_open(ui.ctx());
         if let Some(timeline_id) = self.timeline_id {
@@ -734,6 +743,30 @@ impl VenturiApp {
                         self.save_project_as();
                         ui.close();
                     }
+                    if ui
+                        .add_enabled(
+                            self.session.path().is_some(),
+                            egui::Button::new(t!("snapshot.save_now")),
+                        )
+                        .clicked()
+                    {
+                        self.create_project_snapshot("manual");
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            self.session.path().is_some(),
+                            egui::Button::new(t!("snapshot.menu")),
+                        )
+                        .clicked()
+                    {
+                        self.open_snapshots_modal();
+                        ui.close();
+                    }
+                    if ui.button(t!("bundle.menu")).clicked() {
+                        self.bundle_project_dialog();
+                        ui.close();
+                    }
                     ui.separator();
                     if ui
                         .button(keymap.menu_label(&t!("menu.import_media"), Action::ImportMedia))
@@ -1065,6 +1098,56 @@ impl VenturiApp {
                     ui.menu_button(t!("menu.layout"), |ui| self.layout_menu(ui));
                     ui.separator();
                     ui.menu_button(t!("menu.help"), |ui| {
+                        if ui.button(t!("shortcuts_overlay.menu")).clicked() {
+                            self.shortcuts_overlay.open = true;
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(
+                                self.timeline_id.is_some_and(|id| {
+                                    !self.session.project.timelines[id].markers.is_empty()
+                                }),
+                                egui::Button::new(t!("export.copy_chapters")),
+                            )
+                            .clicked()
+                        {
+                            if let Some(id) = self.timeline_id {
+                                let tl = &self.session.project.timelines[id];
+                                let text =
+                                    crate::timeline_ui::youtube_chapters(&tl.markers, tl.fps);
+                                ui.ctx().copy_text(text);
+                                self.toast = Some((
+                                    t!("export.chapters_copied").into_owned(),
+                                    std::time::Instant::now(),
+                                ));
+                            }
+                            ui.close();
+                        }
+                        if ui.button(t!("diagnostics.copy")).clicked() {
+                            let text = crate::diagnostics::report(&self.settings);
+                            ui.ctx().copy_text(text);
+                            self.toast = Some((
+                                t!("diagnostics.copied").into_owned(),
+                                std::time::Instant::now(),
+                            ));
+                            ui.close();
+                        }
+                        if let Some(log) = crate::diagnostics::crash_log_path()
+                            && log.is_file()
+                            && ui.button(t!("diagnostics.open_crash_log")).clicked()
+                        {
+                            let target = log.parent().unwrap_or(&log);
+                            let cmd = if cfg!(target_os = "macos") {
+                                "open"
+                            } else if cfg!(target_os = "windows") {
+                                "explorer"
+                            } else {
+                                "xdg-open"
+                            };
+                            let _ = std::process::Command::new(cmd).arg(target).spawn();
+                            ui.close();
+                        }
+                        ui.separator();
                         if ui.button(t!("menu.discord")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(DISCORD_INVITE));
                             ui.close();

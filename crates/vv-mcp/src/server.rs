@@ -906,14 +906,14 @@ impl VenturiServer {
     }
 
     #[tool(
-        description = "Lists all built-in and user style packs (subtitle template, transitions, animations, auto zoom, music ducking, safe zone)."
+        description = "Lists all built-in and user style packs (subtitle template, transitions, animations, safe zone, and intro/outro flags)."
     )]
     async fn list_style_packs(&self) -> ToolReturn {
         self.call(ToolCall::ListStylePacks).await
     }
 
     #[tool(
-        description = "Applies a style pack (subtitles restyle, transitions across adjacent cuts, clip/text animations, safe zone) to a timeline in one undo step."
+        description = "Applies a style pack's subtitles restyle, transitions across adjacent cuts, and clip/text animations to a timeline in one undo step, returning recommended safe zone and any skipped sections."
     )]
     async fn apply_style_pack(
         &self,

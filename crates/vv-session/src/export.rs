@@ -55,6 +55,8 @@ pub struct ExportSettings {
     pub motion_blur: Option<Box<crate::motion_blur::MotionBlurSettings>>,
     /// Which dub plays (see `vv_core::dub::switch`).
     pub language: vv_core::dub::Language,
+    /// Optional EBU R128 integrated loudness target (e.g. `-14.0` LUFS) with a `-1.0 dBTP` ceiling.
+    pub target_lufs: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +83,7 @@ impl ExportSettings {
             audio_file: None,
             motion_blur: None,
             language: vv_core::dub::Language::AsIs,
+            target_lufs: None,
         }
     }
 
@@ -548,6 +551,7 @@ fn export_files(
             file,
             &path,
             settings.video_enabled,
+            settings.target_lufs,
             progress,
             cancel,
             created,
@@ -660,6 +664,15 @@ fn export_video(
         .as_ref()
         .filter(|_| timeline.has_audio_clips());
     let has_audio_track = audio_settings.is_some();
+    let audio_gain = if has_audio_track {
+        if let Some(target_lufs) = settings.target_lufs {
+            measure_loudness_gain(project, timeline, range.clone(), target_lufs, cancel)?
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let (out_w, out_h) = settings.output_size(timeline.resolution);
     // Compound decode and composition must share the same GPU device.
@@ -708,7 +721,11 @@ fn export_video(
             scope.spawn(move || {
                 let levels = &mut LevelCache::on_disk();
                 render_offline(project, timeline, samples, levels, |chunk| {
-                    match audio_tx.send(chunk.to_vec()) {
+                    let out = match audio_gain {
+                        Some(gain) => apply_gain(chunk, gain),
+                        None => chunk.to_vec(),
+                    };
+                    match audio_tx.send(out) {
                         Ok(()) => ControlFlow::Continue(()),
                         Err(_) => ControlFlow::Break(()),
                     }
@@ -1109,6 +1126,7 @@ fn export_audio_file(
     file: &AudioFileExport,
     path: &Path,
     report: bool,
+    target_lufs: Option<f32>,
     progress: &Mutex<ExportProgress>,
     cancel: &AtomicBool,
     created: &mut Vec<PathBuf>,
@@ -1139,6 +1157,10 @@ fn export_audio_file(
         created.pop();
         ExportError::failed(e)
     })?;
+    let audio_gain = match target_lufs {
+        Some(target) => measure_loudness_gain(project, timeline, range.clone(), target, cancel)?,
+        None => None,
+    };
     let mut failure = None;
     let mut done = 0usize;
     let frames = (range.end - range.start).max(0) as f64;
@@ -1151,7 +1173,15 @@ fn export_audio_file(
             if cancel.load(Ordering::Relaxed) {
                 return ControlFlow::Break(());
             }
-            if let Err(e) = encoder.write_samples(chunk) {
+            let normalized;
+            let samples = match audio_gain {
+                Some(gain) => {
+                    normalized = apply_gain(chunk, gain);
+                    normalized.as_slice()
+                }
+                None => chunk,
+            };
+            if let Err(e) = encoder.write_samples(samples) {
                 failure = Some(e);
                 return ControlFlow::Break(());
             }
@@ -1177,6 +1207,77 @@ fn export_audio_file(
         p.elapsed = started.elapsed();
     }
     Ok(())
+}
+
+/// Linear gain needed to reach `target_lufs` without exceeding `-1.0 dBTP`.
+/// Returns `None` for silence or when already within ~0.01 dB.
+pub fn compute_normalization_gain(
+    integrated_lin: f32,
+    peak_lin: f32,
+    target_lufs: f32,
+) -> Option<f32> {
+    const TRUE_PEAK_CEILING_LIN: f32 = 0.891_250_94; // -1.0 dBTP
+    if !integrated_lin.is_finite() || integrated_lin <= 0.0 {
+        return None;
+    }
+    let target_lin = 10f32.powf(target_lufs / 20.0);
+    let desired = target_lin / integrated_lin;
+    let ceiling = if peak_lin > 0.0 {
+        TRUE_PEAK_CEILING_LIN / peak_lin
+    } else {
+        desired
+    };
+    let gain = desired.min(ceiling).clamp(0.01, 31.622_776);
+    ((gain - 1.0).abs() > 1e-3).then_some(gain)
+}
+
+fn apply_gain(chunk: &[f32], gain: f32) -> Vec<f32> {
+    chunk
+        .iter()
+        .map(|s| (s * gain).clamp(-0.999, 0.999))
+        .collect()
+}
+
+fn measure_loudness_gain(
+    project: &Project,
+    timeline: &Timeline,
+    range: std::ops::Range<FrameIdx>,
+    target_lufs: f32,
+    cancel: &AtomicBool,
+) -> Result<Option<f32>, ExportError> {
+    let samples = audio_samples(timeline, range);
+    let mut loudness = vv_audio::loudness::LevelMeter::new(
+        vv_core::NormalizeMode::Loudness,
+        PROJECT_SAMPLE_RATE,
+        PROJECT_CHANNELS,
+    );
+    let mut peak = vv_audio::loudness::LevelMeter::new(
+        vv_core::NormalizeMode::TruePeak,
+        PROJECT_SAMPLE_RATE,
+        PROJECT_CHANNELS,
+    );
+    render_offline(
+        project,
+        timeline,
+        samples,
+        &mut LevelCache::on_disk(),
+        |chunk| {
+            if cancel.load(Ordering::Relaxed) {
+                return ControlFlow::Break(());
+            }
+            loudness.push(chunk);
+            peak.push(chunk);
+            ControlFlow::Continue(())
+        },
+    )?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(ExportError::Cancelled);
+    }
+    Ok(compute_normalization_gain(
+        loudness.finish(),
+        peak.finish(),
+        target_lufs,
+    ))
 }
 
 fn audio_samples(timeline: &Timeline, range: std::ops::Range<FrameIdx>) -> std::ops::Range<u64> {

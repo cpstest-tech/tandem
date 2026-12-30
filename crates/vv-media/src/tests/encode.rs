@@ -238,3 +238,47 @@ fn writes_every_available_audio_file_format() {
         assert!(peak > 0.1, "{format:?}: peak={peak}");
     }
 }
+
+#[test]
+fn best_for_family_matches_available_families_and_prores_4444_encodes() {
+    for family in [
+        VideoCodecFamily::H264,
+        VideoCodecFamily::Hevc,
+        VideoCodecFamily::Av1,
+        VideoCodecFamily::Vp9,
+        VideoCodecFamily::ProRes,
+        VideoCodecFamily::Gif,
+    ] {
+        if VideoCodec::family_available(family) {
+            let best = VideoCodec::best_for_family(family);
+            assert_eq!(best.family(), family);
+            assert!(
+                best.is_available(),
+                "{family:?} reported available via {best:?}, but {best:?} failed"
+            );
+        }
+    }
+
+    if VideoCodec::ProRes.is_available() {
+        let dir = crate::test_support::TempDir::new("vv-media-encode-prores4444");
+        let path = dir.join("out.mov");
+        let fps = vv_core::Rational::new(25, 1);
+        let frame = solid_i420(64, 64, [63, 102, 240]);
+        let video = VideoSettings {
+            codec: VideoCodec::ProRes,
+            preset: String::new(),
+            quality: 4,
+            bitrate: Some(VideoBitrate {
+                kbps: 5000,
+                constant: true,
+            }),
+        };
+        let mut encoder = Encoder::new(&path, 64, 64, fps, &video, None).unwrap();
+        for _ in 0..4 {
+            encoder.write_video_frame(&frame).unwrap();
+        }
+        encoder.finish().unwrap();
+        let meta = crate::probe::probe(&path).unwrap();
+        assert_eq!((meta.width, meta.height), (64, 64));
+    }
+}

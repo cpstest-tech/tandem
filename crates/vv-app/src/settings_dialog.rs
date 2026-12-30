@@ -23,15 +23,17 @@ pub enum Section {
     Recording,
     Integrations,
     AiProviders,
+    Models,
     Shortcuts,
 }
 
 impl Section {
-    pub(crate) const ALL: [Section; 6] = [
+    pub(crate) const ALL: [Section; 7] = [
         Section::General,
         Section::Playback,
         Section::Recording,
         Section::AiProviders,
+        Section::Models,
         Section::Integrations,
         Section::Shortcuts,
     ];
@@ -42,6 +44,7 @@ impl Section {
             Section::Playback => t!("settings.section_playback"),
             Section::Recording => t!("settings.section_recording"),
             Section::AiProviders => t!("settings.section_ai"),
+            Section::Models => t!("settings.section_models"),
             Section::Integrations => t!("settings.section_integrations"),
             Section::Shortcuts => t!("settings.section_shortcuts"),
         }
@@ -53,6 +56,7 @@ impl Section {
             Section::Playback => ui_kit::icons::play,
             Section::Recording => ui_kit::icons::mic,
             Section::AiProviders => ui_kit::icons::spark,
+            Section::Models => ui_kit::icons::sliders,
             Section::Integrations => ui_kit::icons::link,
             Section::Shortcuts => ui_kit::icons::sliders,
         }
@@ -219,6 +223,9 @@ impl SettingsDialog {
                                         response.changed |= changed;
                                         response.pick_models_dir |= pick;
                                         response.gemini_key_changed |= key_changed;
+                                    }
+                                    Section::Models => {
+                                        crate::models_manager::show_models_section(ui);
                                     }
                                     Section::Integrations => {
                                         response.changed |=

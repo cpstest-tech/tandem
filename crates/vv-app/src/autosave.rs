@@ -121,10 +121,15 @@ impl VenturiApp {
         self.store_view();
         self.copy_library_media_into_project(&path);
         let project = self.session.project.clone();
+        let current_lock = self.session.lock().clone();
         let (tx, rx) = mpsc::channel();
         let target = path.clone();
         std::thread::spawn(move || {
-            let result = vv_core::save_project(&project, &target).map_err(|e| e.to_string());
+            let result = (|| -> Result<(), vv_core::PersistenceError> {
+                let _lock = vv_session::ProjectLock::acquire(&target, &current_lock)?;
+                vv_core::save_project(&project, &target)
+            })()
+            .map_err(|e| e.to_string());
             let _ = tx.send(result);
         });
         self.autosave.in_flight = Some(InFlight {

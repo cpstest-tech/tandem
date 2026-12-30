@@ -61,3 +61,27 @@ fn adding_at_the_playhead_skips_a_frame_that_already_has_a_marker() {
     assert_ne!(markers[0].id, markers[1].id);
     assert_eq!(history.position(), 2);
 }
+
+#[test]
+fn youtube_chapters_prepends_intro_formats_hours_and_skips_beats() {
+    let fps = vv_core::Rational::new(30, 1);
+    let mk = |id, start, note: &str, beat| Marker {
+        id: MarkerId(id),
+        start,
+        duration: 0,
+        note: note.into(),
+        color: Marker::default_color(),
+        beat,
+    };
+    let text = youtube_chapters(
+        &[
+            mk(1, 30 * 15, "Setup", false),
+            mk(2, 30 * 30, "beat", true),
+            mk(3, 30 * 3665, "", false),
+            mk(4, 30 * 15, "Duplicate", false),
+        ],
+        fps,
+    );
+    assert_eq!(text, "00:00 Intro\n00:15 Setup\n1:01:05 Chapter 2");
+    assert_eq!(youtube_chapters(&[], fps), "");
+}

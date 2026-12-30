@@ -17,13 +17,32 @@ pub struct ProjectLock {
 
 struct Held {
     lock_path: PathBuf,
-    file: File,
+    file: Option<File>,
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
-        if is_lock_file(&self.file, &self.lock_path) {
-            let _ = std::fs::remove_file(&self.lock_path);
+        let Some(file) = self.file.take() else {
+            return;
+        };
+        #[cfg(unix)]
+        {
+            if is_lock_file(&file, &self.lock_path) {
+                let _ = std::fs::remove_file(&self.lock_path);
+            }
+            drop(file);
+        }
+        #[cfg(not(unix))]
+        {
+            let removable = file.metadata().is_ok_and(|m| m.len() == 0)
+                && std::fs::symlink_metadata(&self.lock_path).is_ok_and(|m| m.is_file());
+            // Windows rejects unlinking an open handle; release it first.
+            // If another process grabs the lock in the gap, remove_file fails
+            // with a sharing violation instead of deleting the active lock.
+            drop(file);
+            if removable {
+                let _ = std::fs::remove_file(&self.lock_path);
+            }
         }
     }
 }
@@ -69,7 +88,10 @@ impl ProjectLock {
             if !is_file_at(&file, &lock_path) {
                 continue;
             }
-            return Ok(Some(Arc::new(Held { lock_path, file })));
+            return Ok(Some(Arc::new(Held {
+                lock_path,
+                file: Some(file),
+            })));
         }
         Ok(None)
     }
@@ -84,9 +106,9 @@ fn real_path(path: &Path) -> Option<PathBuf> {
     Some(dir.canonicalize().ok()?.join(path.file_name()?))
 }
 
+#[cfg(unix)]
 fn is_lock_file(file: &File, path: &Path) -> bool {
-    cfg!(unix)
-        && file.metadata().is_ok_and(|m| m.len() == 0)
+    file.metadata().is_ok_and(|m| m.len() == 0)
         && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
         && is_file_at(file, path)
 }

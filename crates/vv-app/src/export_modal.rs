@@ -61,6 +61,11 @@ pub(crate) struct ExportModal {
     preview: Option<(u64, egui::TextureHandle)>,
     /// What the running export writes, for "open the folder".
     started_dir: Option<PathBuf>,
+    normalize_audio: bool,
+    normalize_lufs: f32,
+    chapters_on: bool,
+    batch_open: bool,
+    batch_selected: [bool; export_plan::PLATFORM_PRESETS.len()],
 }
 
 /// Read-only data the modal needs each frame.
@@ -80,6 +85,7 @@ struct StartRequest {
     settings: ExportSettings,
     range: std::ops::Range<FrameIdx>,
     captions: Option<(PathBuf, String)>,
+    chapters: Option<(PathBuf, String)>,
 }
 
 enum Outcome {
@@ -87,6 +93,7 @@ enum Outcome {
     Close,
     EditCover,
     Start(Box<StartRequest>),
+    Queue(Vec<StartRequest>),
     CancelRender,
 }
 
@@ -152,6 +159,11 @@ impl ExportModal {
             browsing: None,
             preview: None,
             started_dir: None,
+            normalize_audio: false,
+            normalize_lufs: -14.0,
+            chapters_on: false,
+            batch_open: false,
+            batch_selected: [false; export_plan::PLATFORM_PRESETS.len()],
         }
     }
 
@@ -264,10 +276,11 @@ impl ExportModal {
         settings.fps = (derived.fps != tl.fps).then_some(derived.fps);
         settings.hw_decode = self.hw_decode.clone();
         settings.video = VideoSettings::for_codec(VideoCodec::best_for_family(self.codec.family()));
-        settings.video.bitrate = Some(VideoBitrate {
-            kbps: (derived.mbps * 1000.0).round().max(1.0) as u32,
-            constant: self.bitrate == BitrateChoice::Custom && self.constant,
-        });
+        settings.video.bitrate = (!matches!(self.codec, CodecChoice::ProRes | CodecChoice::Gif))
+            .then_some(VideoBitrate {
+                kbps: (derived.mbps * 1000.0).round().max(1.0) as u32,
+                constant: self.bitrate == BitrateChoice::Custom && self.constant,
+            });
         if !tl.has_audio_clips() || self.codec == CodecChoice::Gif {
             settings.audio = None;
         }
@@ -281,6 +294,7 @@ impl ExportModal {
             });
         }
         settings.language = self.language.clone();
+        settings.target_lufs = self.normalize_audio.then_some(self.normalize_lufs);
         let captions = self
             .caption_track(tl)
             .filter(|_| self.captions_on)
@@ -296,11 +310,91 @@ impl ExportModal {
                     text,
                 )
             });
+        let chapters = self
+            .chapters_on
+            .then(|| crate::timeline_ui::youtube_chapters(&tl.markers, tl.fps))
+            .filter(|text| !text.is_empty())
+            .map(|text| {
+                let stem = settings
+                    .output_path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "export".to_owned());
+                let path = settings
+                    .output_path
+                    .with_file_name(format!("{stem}_chapters.txt"));
+                (path, text)
+            });
         StartRequest {
             settings,
             range: env.range.clone(),
             captions,
+            chapters,
         }
+    }
+
+    fn batch_requests(&self, env: &Env) -> Vec<StartRequest> {
+        let tl = &env.project.timelines[env.timeline];
+        let dir = Path::new(self.dir.trim());
+        let base = export_plan::sanitize_name(&self.name);
+        let mut out = Vec::new();
+        for (selected, preset) in self
+            .batch_selected
+            .iter()
+            .zip(export_plan::PLATFORM_PRESETS.iter())
+        {
+            if !selected {
+                continue;
+            }
+            let ext = if preset.audio_only { "mp3" } else { "mp4" };
+            let file_name = format!("{base}_{}.{ext}", preset.id);
+            let mut settings = ExportSettings::with_preferred_audio(dir.join(file_name));
+            settings.hw_decode = self.hw_decode.clone();
+            settings.language = self.language.clone();
+            settings.target_lufs = Some(preset.target_lufs);
+            if preset.audio_only {
+                settings.video_enabled = false;
+                settings.audio = None;
+                settings.audio_file = Some(vv_session::export::AudioFileExport {
+                    format: AudioFormat::Mp3.engine(),
+                    bitrate_kbps: AUDIO_KBPS,
+                });
+            } else {
+                let short = preset.width.min(preset.height);
+                let size = export_plan::scaled_size(tl.resolution, short);
+                settings.video_enabled = true;
+                settings.custom_size = (size != tl.resolution).then_some(size);
+                let fps = vv_core::Rational::new(preset.fps as i32, 1);
+                settings.fps = (fps != tl.fps).then_some(fps);
+                settings.video = VideoSettings::for_codec(VideoCodec::best_for_family(
+                    vv_media::VideoCodecFamily::H264,
+                ));
+                settings.video.bitrate = Some(VideoBitrate {
+                    kbps: (preset.video_mbps * 1000.0).round().max(1.0) as u32,
+                    constant: false,
+                });
+                if !tl.has_audio_clips() {
+                    settings.audio = None;
+                }
+            }
+            let chapters = self
+                .chapters_on
+                .then(|| crate::timeline_ui::youtube_chapters(&tl.markers, tl.fps))
+                .filter(|text| !text.is_empty())
+                .map(|text| {
+                    let path = settings
+                        .output_path
+                        .with_file_name(format!("{base}_{}_chapters.txt", preset.id));
+                    (path, text)
+                });
+            out.push(StartRequest {
+                settings,
+                range: env.range.clone(),
+                captions: None,
+                chapters,
+            });
+        }
+        out
     }
 
     fn show(&mut self, ctx: &egui::Context, env: &Env) -> Outcome {
@@ -381,7 +475,29 @@ impl ExportModal {
                 Outcome::Start(Box::new(self.request(env, &derived)))
             };
         }
+        if self.batch_selected.iter().any(|&s| s)
+            && let Some(batch) = self.batch_footer(ui, env)
+        {
+            outcome = Outcome::Queue(batch);
+        }
         outcome
+    }
+
+    fn batch_footer(&self, ui: &mut egui::Ui, env: &Env) -> Option<Vec<StartRequest>> {
+        let count = self.batch_selected.iter().filter(|&&s| s).count();
+        let mut out = None;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    self.can_start(env),
+                    egui::Button::new(t!("export.batch_queue_button", count = count)),
+                )
+                .clicked()
+            {
+                out = Some(self.batch_requests(env));
+            }
+        });
+        out
     }
 
     /// Thumbnail with the cover button; `true` when the button was clicked.
@@ -438,6 +554,30 @@ impl ExportModal {
                 t!("export.empty_material", count = env.empty_material),
             );
         }
+        ui.add_space(theme::SPACE_1);
+        ui.separator();
+
+        if !self.codec.available() {
+            self.codec = CodecChoice::H264;
+            if !export_plan::valid_combination(self.codec, self.container) {
+                self.container = self.codec.default_container();
+            }
+        }
+        row(ui, t!("export.platform_preset"), |ui| {
+            let mut chosen: Option<usize> = None;
+            egui::ComboBox::from_id_salt("export_platform_preset")
+                .selected_text(t!("export.platform_preset_custom"))
+                .show_ui(ui, |ui| {
+                    for (idx, preset) in export_plan::PLATFORM_PRESETS.iter().enumerate() {
+                        if ui.selectable_label(false, preset.label).clicked() {
+                            chosen = Some(idx);
+                        }
+                    }
+                });
+            if let Some(idx) = chosen {
+                self.apply_platform_preset(&export_plan::PLATFORM_PRESETS[idx]);
+            }
+        });
         ui.add_space(theme::SPACE_1);
         ui.separator();
 
@@ -529,6 +669,74 @@ impl ExportModal {
                 CaptionFormat::Txt => t!("export.captions_txt_hint"),
             });
         }
+        if tl.has_audio_clips() {
+            ui.add_space(theme::SPACE_1);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.normalize_audio, t!("export.normalize_loudness"))
+                    .on_hover_text(t!("export.normalize_hint"));
+                if self.normalize_audio {
+                    ui.add(
+                        egui::DragValue::new(&mut self.normalize_lufs)
+                            .range(-24.0..=-8.0)
+                            .speed(0.5)
+                            .suffix(" LUFS"),
+                    );
+                }
+            });
+        }
+        if !tl.markers.is_empty() {
+            ui.checkbox(&mut self.chapters_on, t!("export.chapters"))
+                .on_hover_text(t!("export.chapters_hint"));
+        }
+        ui.add_space(theme::SPACE_1);
+        egui::CollapsingHeader::new(crate::ui_kit::section_title(t!("export.batch_presets")))
+            .id_salt("export_batch_presets")
+            .default_open(self.batch_open)
+            .show(ui, |ui| {
+                self.batch_open = true;
+                for (selected, preset) in self
+                    .batch_selected
+                    .iter_mut()
+                    .zip(export_plan::PLATFORM_PRESETS.iter())
+                {
+                    ui.checkbox(selected, preset.label);
+                }
+            });
+    }
+
+    fn apply_platform_preset(&mut self, preset: &export_plan::PlatformPreset) {
+        self.normalize_audio = true;
+        self.normalize_lufs = preset.target_lufs;
+        if preset.audio_only {
+            self.video_on = false;
+            self.audio_on = true;
+            self.audio_format = AudioFormat::Mp3;
+            return;
+        }
+        self.video_on = true;
+        self.audio_on = false;
+        self.resolution = match preset.width.min(preset.height) {
+            480 => ResolutionChoice::P480,
+            720 => ResolutionChoice::P720,
+            1080 => ResolutionChoice::P1080,
+            1440 => ResolutionChoice::P2K,
+            2160 => ResolutionChoice::P4K,
+            _ => ResolutionChoice::MatchBest,
+        };
+        self.fps = match preset.fps {
+            24 => FpsChoice::F24,
+            25 => FpsChoice::F25,
+            30 => FpsChoice::F30,
+            50 => FpsChoice::F50,
+            60 => FpsChoice::F60,
+            _ => FpsChoice::MatchBest,
+        };
+        self.bitrate = BitrateChoice::Custom;
+        self.custom_mbps = preset.video_mbps;
+        self.custom_in_kbps = false;
+        self.constant = false;
+        self.codec = CodecChoice::H264;
+        self.container = Container::Mp4;
     }
 
     fn caption_track<'a>(&self, timeline: &'a Timeline) -> Option<&'a Track> {
@@ -1206,6 +1414,19 @@ impl VenturiApp {
                 self.start_modal_export(timeline, *request);
                 self.export_modal = Some(modal);
             }
+            Outcome::Queue(requests) => {
+                let count = requests.len();
+                for request in requests {
+                    modal.started_dir =
+                        request.settings.output_path.parent().map(Path::to_path_buf);
+                    self.start_modal_export(timeline, request);
+                }
+                self.toast = Some((
+                    t!("export.batch_queued", count = count).into_owned(),
+                    std::time::Instant::now(),
+                ));
+                self.export_modal = Some(modal);
+            }
         }
     }
 
@@ -1214,6 +1435,7 @@ impl VenturiApp {
             settings,
             range,
             captions,
+            chapters,
         } = request;
         if let Some(dir) = settings.output_path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -1223,6 +1445,9 @@ impl VenturiApp {
             }
         }
         if let Some((path, text)) = captions {
+            let _ = std::fs::write(path, text);
+        }
+        if let Some((path, text)) = chapters {
             let _ = std::fs::write(path, text);
         }
         self.last_export_settings = Some(settings.clone());

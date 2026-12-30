@@ -80,6 +80,14 @@ export.preset:
   en: "Preset"
   it: "Preset"
 
+export.platform_preset:
+  en: "Platform preset"
+  it: "Preset piattaforma"
+
+export.platform_preset_custom:
+  en: "Choose preset…"
+  it: "Scegli preset…"
+
 export.preset_hint:
   en: "Faster = bigger file at the same quality"
   it: "Più veloce = file più grande a parità di qualità"

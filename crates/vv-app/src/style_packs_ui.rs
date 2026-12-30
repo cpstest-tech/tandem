@@ -195,6 +195,65 @@ impl VenturiApp {
             {
                 self.reload_style_packs();
             }
+            let selected_pack = self
+                .style_packs
+                .selected
+                .clone()
+                .and_then(|id| self.style_pack(&id).map(|e| e.pack.clone()));
+            if let Some(pack) = selected_pack
+                && ui
+                    .add_enabled(
+                        self.timeline_id.is_some(),
+                        egui::Button::new(t!("style_pack.magic_edit")),
+                    )
+                    .on_hover_text(t!("style_pack.magic_edit_hint"))
+                    .clicked()
+            {
+                if let Some(path) = self.session.path().map(std::path::Path::to_path_buf) {
+                    let _ = crate::snapshots::save_snapshot(
+                        &self.session.project,
+                        &path,
+                        "before-magic-edit",
+                    );
+                }
+                if let Some(timeline_id) = self.timeline_id {
+                    let group = self.session.history.begin_group();
+                    let choice = pack.components().into_iter().collect();
+                    self.apply_style_pack(&pack, &choice);
+                    let tl = &self.session.project.timelines[timeline_id];
+                    let tracks: Vec<usize> = tl
+                        .tracks
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| {
+                            !t.locked
+                                && (t.kind == vv_core::TrackKind::Audio
+                                    || t.clips.iter().any(|c| c.embedded_audio))
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    if !tracks.is_empty() {
+                        let cmds = crate::audio_cleanup::voice_preset_commands(
+                            timeline_id,
+                            tl,
+                            &tracks,
+                            vv_core::VoiceEnhancePreset::YouTube,
+                        );
+                        for cmd in cmds {
+                            self.session
+                                .history
+                                .do_command(&mut self.session.project, cmd);
+                        }
+                    }
+                    self.session
+                        .history
+                        .end_group_as(group, vv_core::CommandLabel::ApplyStylePack);
+                    self.style_packs.message = Some((
+                        false,
+                        t!("style_pack.magic_edit_done", pack = pack.name).into_owned(),
+                    ));
+                }
+            }
         });
         if let Some((error, text)) = &self.style_packs.message {
             ui.colored_label(if *error { theme::ERROR } else { theme::SUCCESS }, text);

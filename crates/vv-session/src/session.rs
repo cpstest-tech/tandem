@@ -113,6 +113,10 @@ impl Session {
     /// Saved `project`, a copy of this session's taken at `mark`: the
     /// session counts as saved only if nothing changed since and the project
     /// was not switched while saving.
+    pub fn lock(&self) -> &crate::project_lock::ProjectLock {
+        &self.lock
+    }
+
     pub fn finish_save(&mut self, path: PathBuf, mark: ChangeMark) {
         if mark.epoch != self.epoch {
             return;
