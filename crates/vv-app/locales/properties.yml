@@ -8,6 +8,26 @@ props.tab_audio:
   en: "Audio"
   it: "Audio"
 
+props.voice_enhance:
+  en: "Voice Enhance"
+  it: "Migliora voce"
+
+props.voice_enhance_hint:
+  en: "One-click denoise, auto level, vocal EQ and multiband compression."
+  it: "Un clic per riduzione rumore, livello automatico, EQ vocale e compressore multibanda."
+
+props.voice_preset_podcast:
+  en: "Podcast (−16 LUFS)"
+  it: "Podcast (−16 LUFS)"
+
+props.voice_preset_youtube:
+  en: "YouTube (−14 LUFS)"
+  it: "YouTube (−14 LUFS)"
+
+props.voice_preset_clear:
+  en: "Clear speech (−15 LUFS)"
+  it: "Parlato nitido (−15 LUFS)"
+
 
 
 props.text:

@@ -890,6 +890,61 @@ impl VenturiServer {
     ) -> ToolReturn {
         self.call(ToolCall::CheckSafeZones(args)).await
     }
+
+    #[tool(
+        description = "Applies a one-click Voice Enhance chain (denoise, auto level, vocal EQ, multiband compression). Presets: podcast (-16 LUFS), youtube (-14 LUFS), clear_speech (-15 LUFS)."
+    )]
+    async fn enhance_voice(&self, Parameters(args): Parameters<EnhanceVoiceArgs>) -> ToolReturn {
+        self.call(ToolCall::EnhanceVoice(args)).await
+    }
+
+    #[tool(
+        description = "Lists social/platform export presets (tiktok, reels, shorts, youtube_1080p, youtube_4k, podcast_mp3) with recommended resolution, fps, bitrate, loudness target, and safe zone."
+    )]
+    async fn list_export_presets(&self) -> ToolReturn {
+        self.call(ToolCall::ListExportPresets).await
+    }
+
+    #[tool(
+        description = "Lists all built-in and user style packs (subtitle template, transitions, animations, auto zoom, music ducking, safe zone)."
+    )]
+    async fn list_style_packs(&self) -> ToolReturn {
+        self.call(ToolCall::ListStylePacks).await
+    }
+
+    #[tool(
+        description = "Applies a style pack (subtitles restyle, transitions across adjacent cuts, clip/text animations, safe zone) to a timeline in one undo step."
+    )]
+    async fn apply_style_pack(
+        &self,
+        Parameters(args): Parameters<ApplyStylePackArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::ApplyStylePack(args)).await
+    }
+
+    #[tool(
+        description = "Matches media pool B-roll against the timeline's captions using multi-word phrases and bilingual IT/EN synonyms. Set insert=true to place matched clips on a new video track."
+    )]
+    async fn plan_broll(&self, Parameters(args): Parameters<PlanBrollArgs>) -> ToolReturn {
+        self.call(ToolCall::PlanBroll(args)).await
+    }
+
+    #[tool(
+        description = "Measures EBU R128 / ITU-R BS.1770 integrated loudness (`integrated_lufs`) and true peak (`true_peak_dbtp`) after the timeline mixer, returning the timeline `revision`."
+    )]
+    async fn measure_loudness(
+        &self,
+        Parameters(args): Parameters<MeasureLoudnessArgs>,
+    ) -> ToolReturn {
+        self.call(ToolCall::MeasureLoudness(args)).await
+    }
+
+    #[tool(
+        description = "One-call AI-first polish macro: applies a style pack, Voice Enhance preset, optional semantic B-roll, and returns a safe zone check."
+    )]
+    async fn magic_edit(&self, Parameters(args): Parameters<MagicEditArgs>) -> ToolReturn {
+        self.call(ToolCall::MagicEdit(args)).await
+    }
 }
 
 #[tool_handler(router = self.tool_router)]

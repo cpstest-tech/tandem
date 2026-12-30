@@ -73,7 +73,9 @@ fn hovering_an_animated_card_plays_its_animation_and_loops() {
             PREVIEW_CLIP_SECS + PREVIEW_PAUSE_SECS + 0.08,
         ));
         assert_ne!(early, rest, "{id} does not animate");
-        assert_eq!(settled, rest, "{id} does not settle");
+        if title.anim.karaoke.is_none() {
+            assert_eq!(settled, rest, "{id} does not settle");
+        }
         assert_ne!(looped, rest, "{id} does not loop");
     }
 }

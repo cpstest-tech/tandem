@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Mirror flip",
+    "it": "Specchio"
+  },
+  "category": "style",
+  "default_secs": 0.5,
+  "params": []
+}

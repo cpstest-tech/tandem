@@ -1499,7 +1499,7 @@ fn wave2_batch_refs_color_canvas_captions_srt_and_pool_work() {
 
     // Discovery tools
     let templates = ok(&mut session, ToolCall::ListSubtitleTemplates);
-    assert_eq!(templates["templates"].as_array().unwrap().len(), 9);
+    assert_eq!(templates["templates"].as_array().unwrap().len(), 21);
     let anims = ok(&mut session, ToolCall::ListTextAnimPresets);
     assert!(anims["subtitle_in"].as_array().unwrap().len() >= 6);
 
@@ -1613,4 +1613,33 @@ fn wave2_batch_refs_color_canvas_captions_srt_and_pool_work() {
             .unwrap()
             > 0
     );
+}
+
+#[test]
+fn enhance_voice_applies_chain_and_undoes() {
+    let mut session = Session::default();
+    let timeline = with_timeline(&mut session);
+    let result = ok(
+        &mut session,
+        ToolCall::EnhanceVoice(EnhanceVoiceArgs {
+            timeline_id: timeline.clone(),
+            track: None,
+            preset: Some("podcast".into()),
+            if_revision: None,
+        }),
+    );
+    assert_eq!(result["preset"], "podcast");
+    assert_eq!(result["target_lufs"], -16.0);
+    assert_eq!(result["effects_applied"], 4);
+    ok(&mut session, ToolCall::Undo);
+    let msg = error(
+        &mut session,
+        ToolCall::EnhanceVoice(EnhanceVoiceArgs {
+            timeline_id: timeline,
+            track: None,
+            preset: Some("invalid".into()),
+            if_revision: None,
+        }),
+    );
+    assert!(msg.contains("unknown voice preset"));
 }

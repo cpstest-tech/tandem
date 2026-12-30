@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Clock wipe",
+    "it": "Orologio"
+  },
+  "category": "motion",
+  "default_secs": 0.6,
+  "params": [
+    {
+      "id": "softness",
+      "name": {
+        "en": "Softness",
+        "it": "Morbidezza"
+      },
+      "min": 0.005,
+      "max": 0.2,
+      "default": 0.03
+    }
+  ]
+}

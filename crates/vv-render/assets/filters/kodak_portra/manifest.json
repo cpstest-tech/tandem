@@ -1,0 +1,20 @@
+{
+  "kind": "filter",
+  "name": {
+    "en": "Kodak Portra",
+    "it": "Kodak Portra"
+  },
+  "category": "film",
+  "params": [
+    {
+      "id": "intensity",
+      "name": {
+        "en": "Intensity",
+        "it": "Intensità"
+      },
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.75
+    }
+  ]
+}

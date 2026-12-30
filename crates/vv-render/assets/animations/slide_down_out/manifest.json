@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Slide down",
+    "it": "Scorri giù"
+  },
+  "category": "out",
+  "default_secs": 0.5
+}

@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Fisheye",
+    "it": "Fisheye"
+  },
+  "category": "distort",
+  "default_secs": 3.0,
+  "params": [
+    {
+      "id": "strength",
+      "name": {
+        "en": "Strength",
+        "it": "Intensità"
+      },
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.55
+    }
+  ]
+}

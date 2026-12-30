@@ -123,6 +123,13 @@ pub enum ToolCall {
     CancelInfographic(JobArgs),
     DeleteInfographic(JobArgs),
     CheckSafeZones(CheckSafeZonesArgs),
+    EnhanceVoice(EnhanceVoiceArgs),
+    ListExportPresets,
+    ListStylePacks,
+    ApplyStylePack(ApplyStylePackArgs),
+    PlanBroll(PlanBrollArgs),
+    MagicEdit(MagicEditArgs),
+    MeasureLoudness(MeasureLoudnessArgs),
 }
 
 impl ToolCall {
@@ -243,6 +250,13 @@ impl ToolCall {
             ToolCall::CancelInfographic(_) => "cancel_infographic",
             ToolCall::DeleteInfographic(_) => "delete_infographic",
             ToolCall::CheckSafeZones(_) => "check_safe_zones",
+            ToolCall::EnhanceVoice(_) => "enhance_voice",
+            ToolCall::ListExportPresets => "list_export_presets",
+            ToolCall::ListStylePacks => "list_style_packs",
+            ToolCall::ApplyStylePack(_) => "apply_style_pack",
+            ToolCall::PlanBroll(_) => "plan_broll",
+            ToolCall::MagicEdit(_) => "magic_edit",
+            ToolCall::MeasureLoudness(_) => "measure_loudness",
         }
     }
 
@@ -277,6 +291,9 @@ impl ToolCall {
                 | ToolCall::DetectSilences(_)
                 | ToolCall::CancelInfographic(_)
                 | ToolCall::CheckSafeZones(_)
+                | ToolCall::ListExportPresets
+                | ToolCall::ListStylePacks
+                | ToolCall::MeasureLoudness(_)
         )
     }
 }
@@ -2220,4 +2237,63 @@ pub struct CheckSafeZonesArgs {
     /// Optional platform filter: `tiktok`, `reels`, `shorts` (default all).
     #[serde(default)]
     pub platform: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct EnhanceVoiceArgs {
+    pub timeline_id: String,
+    /// Optional track name (`A1`, `V1` with embedded audio); defaults to all audio-bearing tracks.
+    #[serde(default)]
+    pub track: Option<String>,
+    /// Preset: `podcast` (default, -16 LUFS), `youtube` (-14 LUFS), or `clear_speech` (-15 LUFS).
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct ApplyStylePackArgs {
+    pub timeline_id: String,
+    /// Style pack id (e.g. `builtin.podcast`, `builtin.dynamic`, `builtin.clean`, or a user pack id).
+    pub pack_id: String,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct PlanBrollArgs {
+    pub timeline_id: String,
+    /// When true, inserts the matched B-roll clips onto a new video track.
+    #[serde(default)]
+    pub insert: bool,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MagicEditArgs {
+    pub timeline_id: String,
+    /// Style pack id (default `builtin.dynamic`).
+    #[serde(default)]
+    pub pack_id: Option<String>,
+    /// Voice Enhance preset: `podcast`, `youtube` (default), or `clear_speech`.
+    #[serde(default)]
+    pub voice_preset: Option<String>,
+    /// Insert semantic B-roll matches from captions (default false).
+    #[serde(default)]
+    pub insert_broll: bool,
+    #[serde(default)]
+    pub if_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct MeasureLoudnessArgs {
+    pub timeline_id: String,
+    /// Start frame (default 0).
+    #[serde(default)]
+    pub start: Option<i64>,
+    /// Exclusive end frame (default timeline end).
+    #[serde(default)]
+    pub end: Option<i64>,
 }

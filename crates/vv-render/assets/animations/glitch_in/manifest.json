@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Glitch in",
+    "it": "Glitch entrata"
+  },
+  "category": "in",
+  "default_secs": 0.45
+}

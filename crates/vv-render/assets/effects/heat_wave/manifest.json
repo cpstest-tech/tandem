@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Heat wave",
+    "it": "Onda di calore"
+  },
+  "category": "distort",
+  "default_secs": 3.0,
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.45
+    }
+  ]
+}

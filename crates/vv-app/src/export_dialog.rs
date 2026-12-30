@@ -250,7 +250,7 @@ impl ExportDialog {
 
                 ui.label(t!("export.encoder"));
                 let before = video.codec;
-                let items: Vec<_> = VideoCodec::choices()
+                let items: Vec<_> = VideoCodec::all_choices()
                     .iter()
                     .map(|codec| match codec.availability() {
                         Some(available) => {
@@ -300,10 +300,19 @@ impl ExportDialog {
                 }
 
                 ui.label(match video.codec {
-                    VideoCodec::X264 => t!("export.quality_crf"),
-                    VideoCodec::Nvenc => t!("export.quality_cq"),
-                    VideoCodec::Vulkan => t!("export.quality_qp"),
-                    VideoCodec::VideoToolbox => t!("export.quality"),
+                    VideoCodec::X264 | VideoCodec::X265 | VideoCodec::SvtAv1 | VideoCodec::Vp9 => {
+                        t!("export.quality_crf")
+                    }
+                    VideoCodec::Nvenc | VideoCodec::HevcNvenc | VideoCodec::Av1Nvenc => {
+                        t!("export.quality_cq")
+                    }
+                    VideoCodec::Vulkan | VideoCodec::HevcVulkan | VideoCodec::Av1Vulkan => {
+                        t!("export.quality_qp")
+                    }
+                    VideoCodec::VideoToolbox
+                    | VideoCodec::HevcVideoToolbox
+                    | VideoCodec::ProRes
+                    | VideoCodec::Gif => t!("export.quality"),
                 });
                 let hint = if video.codec.quality_rises() {
                     t!("export.quality_rising_hint")
@@ -594,6 +603,16 @@ fn video_codec_label(codec: VideoCodec) -> &'static str {
         VideoCodec::Nvenc => "H.264 – NVENC (GPU NVIDIA)",
         VideoCodec::VideoToolbox => "H.264 – VideoToolbox (GPU)",
         VideoCodec::Vulkan => "H.264 – Vulkan (GPU)",
+        VideoCodec::X265 => "HEVC (H.265) – x265 (CPU)",
+        VideoCodec::HevcNvenc => "HEVC (H.265) – NVENC (GPU NVIDIA)",
+        VideoCodec::HevcVideoToolbox => "HEVC (H.265) – VideoToolbox (GPU)",
+        VideoCodec::HevcVulkan => "HEVC (H.265) – Vulkan (GPU)",
+        VideoCodec::SvtAv1 => "AV1 – SVT-AV1 (CPU)",
+        VideoCodec::Av1Nvenc => "AV1 – NVENC (GPU NVIDIA)",
+        VideoCodec::Av1Vulkan => "AV1 – Vulkan (GPU)",
+        VideoCodec::Vp9 => "VP9 – libvpx-vp9 (WebM)",
+        VideoCodec::ProRes => "ProRes 422 HQ – prores_ks (MOV)",
+        VideoCodec::Gif => "GIF (no audio)",
     }
 }
 
@@ -601,6 +620,7 @@ fn audio_codec_label(codec: AudioCodec) -> Cow<'static, str> {
     match codec {
         AudioCodec::Aac => "AAC – ffmpeg".into(),
         AudioCodec::FdkAac => t!("export.codec_fdk"),
+        AudioCodec::Opus => "Opus – libopus (WebM)".into(),
     }
 }
 

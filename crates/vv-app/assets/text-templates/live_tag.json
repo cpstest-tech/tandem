@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "id": "live_tag",
+  "name": "Live Badge",
+  "category": "social",
+  "tags": [
+    "live",
+    "stream",
+    "news",
+    "badge",
+    "gaming"
+  ],
+  "duration": 4.0,
+  "layers": [
+    {
+      "text": "LIVE",
+      "font": "Archivo Black",
+      "size": 56,
+      "color": "#FFFFFF",
+      "weight": 400,
+      "case": "upper",
+      "tracking": 90,
+      "position": [
+        -760,
+        420
+      ],
+      "anchor": {
+        "h": "left",
+        "v": "top"
+      },
+      "background": {
+        "color": "#FF2D20",
+        "padding": 0.28,
+        "corner_radius": 0.14
+      },
+      "anim": {
+        "in": {
+          "preset": "pop",
+          "duration": 0.35
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        },
+        "loop": {
+          "preset": "pulse",
+          "duration": 1.1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "id": "quote_editorial",
+  "name": "Editorial Quote",
+  "category": "elegant",
+  "tags": [
+    "quote",
+    "editorial",
+    "serif",
+    "minimal",
+    "story"
+  ],
+  "duration": 4.5,
+  "layers": [
+    {
+      "text": "Create what you wish existed.",
+      "font": "Playfair Display",
+      "size": 88,
+      "color": "#F7F3EA",
+      "weight": 700,
+      "italic": true,
+      "line_spacing": 12,
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -6
+          ],
+          "blur": 16,
+          "opacity": 70
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "blur_in",
+          "duration": 0.75
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.45
+        }
+      }
+    }
+  ],
+  "subtitle": {
+    "word_by_word": false,
+    "size": 0.055
+  }
+}

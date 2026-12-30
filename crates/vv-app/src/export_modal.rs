@@ -263,12 +263,12 @@ impl ExportModal {
         settings.custom_size = (derived.size != tl.resolution).then_some(derived.size);
         settings.fps = (derived.fps != tl.fps).then_some(derived.fps);
         settings.hw_decode = self.hw_decode.clone();
-        settings.video = VideoSettings::for_codec(hardware_encoder());
+        settings.video = VideoSettings::for_codec(VideoCodec::best_for_family(self.codec.family()));
         settings.video.bitrate = Some(VideoBitrate {
             kbps: (derived.mbps * 1000.0).round().max(1.0) as u32,
             constant: self.bitrate == BitrateChoice::Custom && self.constant,
         });
-        if !tl.has_audio_clips() {
+        if !tl.has_audio_clips() || self.codec == CodecChoice::Gif {
             settings.audio = None;
         }
         if self.video_on && self.blur_on {
@@ -306,7 +306,7 @@ impl ExportModal {
     fn show(&mut self, ctx: &egui::Context, env: &Env) -> Outcome {
         self.poll_probe(ctx);
         self.poll_browse(ctx);
-        for codec in VideoCodec::choices() {
+        for codec in VideoCodec::all_choices() {
             let _ = codec.availability();
         }
         let mut outcome = Outcome::None;
@@ -619,7 +619,7 @@ impl ExportModal {
         }
 
         row(ui, t!("export.codec"), |ui| {
-            let items: Vec<_> = [CodecChoice::H264, CodecChoice::Hevc, CodecChoice::Av1]
+            let items: Vec<_> = CodecChoice::ALL
                 .into_iter()
                 .filter(|c| c.available())
                 .map(|c| (c, c.label().to_owned(), true))
@@ -633,6 +633,9 @@ impl ExportModal {
                 None,
                 None,
             );
+            if !export_plan::valid_combination(self.codec, self.container) {
+                self.container = self.codec.default_container();
+            }
         });
         row(ui, t!("export.container"), |ui| {
             let items: Vec<_> = Container::ALL
@@ -845,14 +848,6 @@ impl ExportModal {
         }
         outcome
     }
-}
-
-/// The encoder a GPU offers, else x264.
-fn hardware_encoder() -> VideoCodec {
-    [VideoCodec::Nvenc, VideoCodec::VideoToolbox]
-        .into_iter()
-        .find(|c| VideoCodec::choices().contains(c) && c.availability() == Some(true))
-        .unwrap_or(VideoCodec::X264)
 }
 
 /// What the motion blur section edits: text fields stay as typed, the

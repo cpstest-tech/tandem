@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Kaleidoscope",
+    "it": "Caleidoscopio"
+  },
+  "category": "distort",
+  "default_secs": 3.0,
+  "params": [
+    {
+      "id": "segments",
+      "name": {
+        "en": "Segments",
+        "it": "Segmenti"
+      },
+      "min": 4.0,
+      "max": 12.0,
+      "default": 6.0
+    }
+  ]
+}

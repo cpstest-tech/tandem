@@ -1,7 +1,7 @@
 use super::*;
 use vv_core::text_template::TemplateCategory;
 
-const NAMES: [&str; 23] = [
+const NAMES: [&str; 33] = [
     "Neon Pulse",
     "Bubble Pop",
     "Hype Impact",
@@ -25,6 +25,16 @@ const NAMES: [&str; 23] = [
     "Blue Outline",
     "Cracked Glow",
     "Purple Glow",
+    "Hook Alert",
+    "Follow CTA",
+    "Lower Third Minimal",
+    "Chapter Card",
+    "Editorial Quote",
+    "POV Badge",
+    "Karaoke Green",
+    "Live Badge",
+    "Step Counter",
+    "Breaking Banner",
 ];
 
 #[test]

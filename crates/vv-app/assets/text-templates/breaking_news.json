@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "id": "breaking_news",
+  "name": "Breaking Banner",
+  "category": "lower_third",
+  "tags": [
+    "news",
+    "breaking",
+    "banner",
+    "lower third",
+    "urgent"
+  ],
+  "duration": 4.5,
+  "layers": [
+    {
+      "text": "BREAKING",
+      "font": "Archivo Black",
+      "size": 46,
+      "color": "#FFFFFF",
+      "weight": 400,
+      "case": "upper",
+      "tracking": 80,
+      "align": "left",
+      "position": [
+        -820,
+        -245
+      ],
+      "anchor": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "background": {
+        "color": "#D90429",
+        "padding": 0.26,
+        "corner_radius": 0.04
+      },
+      "anim": {
+        "in": {
+          "preset": "slide",
+          "duration": 0.38
+        },
+        "out": {
+          "preset": "slide",
+          "duration": 0.3
+        }
+      }
+    },
+    {
+      "text": "Headline goes right here",
+      "font": "Montserrat",
+      "size": 52,
+      "color": "#111111",
+      "weight": 800,
+      "align": "left",
+      "position": [
+        -820,
+        -325
+      ],
+      "anchor": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "start": 0.12,
+      "background": {
+        "color": "#FFFFFF",
+        "padding": 0.3,
+        "corner_radius": 0.04,
+        "opacity": 96
+      },
+      "anim": {
+        "in": {
+          "preset": "mask_reveal",
+          "duration": 0.48
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.28
+        }
+      }
+    }
+  ]
+}

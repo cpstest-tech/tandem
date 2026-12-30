@@ -150,6 +150,7 @@ pub fn dispatch(session: &mut Session, call: ToolCall) -> Dispatch {
         ToolCall::ImportOtio(args) => import_otio(session, args),
         ToolCall::RenderFrame(args) => media_tools::render_frame(session, args),
         ToolCall::GetAudioLevels(args) => media_tools::audio_levels(session, args),
+        ToolCall::MeasureLoudness(args) => media_tools::measure_loudness(session, args),
         ToolCall::Transcribe(args) => media_tools::transcribe(session, args),
         ToolCall::AnalyzeReference(args) => media_tools::analyze_reference(session, args),
         ToolCall::GenerateCaptions(args) => media_tools::generate_captions(session, args),
@@ -318,6 +319,7 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         ToolCall::AddAudioEffect(args) => crate::extra_tools::add_audio_effect(session, args),
         ToolCall::RemoveAudioEffect(args) => crate::extra_tools::remove_audio_effect(session, args),
         ToolCall::MoveAudioEffect(args) => crate::extra_tools::move_audio_effect(session, args),
+        ToolCall::EnhanceVoice(args) => crate::extra_tools::enhance_voice(session, args),
         ToolCall::Export(args) => media_tools::export(session, args),
         ToolCall::ExportStatus(args) => media_tools::export_status(session, args),
         ToolCall::CancelExport(args) => media_tools::cancel_export(session, args),
@@ -361,13 +363,19 @@ fn run(session: &mut Session, call: ToolCall) -> ToolResult {
         | ToolCall::ReviseInfographic(_)
         | ToolCall::CancelInfographic(_)
         | ToolCall::DeleteInfographic(_)
-        | ToolCall::CheckSafeZones(_) => Err(ToolError(
+        | ToolCall::CheckSafeZones(_)
+        | ToolCall::ListExportPresets
+        | ToolCall::ListStylePacks
+        | ToolCall::ApplyStylePack(_)
+        | ToolCall::PlanBroll(_)
+        | ToolCall::MagicEdit(_) => Err(ToolError(
             "only available through the Tandem binary (tandem mcp)".into(),
         )),
         ToolCall::ImportMedia(_)
         | ToolCall::ImportOtio(_)
         | ToolCall::RenderFrame(_)
         | ToolCall::GetAudioLevels(_)
+        | ToolCall::MeasureLoudness(_)
         | ToolCall::Transcribe(_)
         | ToolCall::AnalyzeReference(_)
         | ToolCall::GenerateCaptions(_)

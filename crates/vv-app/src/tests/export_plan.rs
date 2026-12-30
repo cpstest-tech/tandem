@@ -256,14 +256,29 @@ fn a_taken_name_gets_a_numeric_suffix() {
 fn av1_does_not_go_in_mov() {
     assert!(!valid_combination(CodecChoice::Av1, Container::Mov));
     assert!(valid_combination(CodecChoice::Av1, Container::Mp4));
+    assert!(valid_combination(CodecChoice::Av1, Container::Webm));
+    assert!(valid_combination(CodecChoice::Av1, Container::Mkv));
     assert!(valid_combination(CodecChoice::H264, Container::Mov));
+    assert!(valid_combination(CodecChoice::Vp9, Container::Webm));
+    assert!(valid_combination(CodecChoice::Vp9, Container::Mkv));
+    assert!(!valid_combination(CodecChoice::Vp9, Container::Mp4));
+    assert!(valid_combination(CodecChoice::ProRes, Container::Mov));
+    assert!(valid_combination(CodecChoice::ProRes, Container::Mkv));
+    assert!(!valid_combination(CodecChoice::ProRes, Container::Webm));
+    assert!(valid_combination(CodecChoice::Gif, Container::Gif));
+    assert!(!valid_combination(CodecChoice::Gif, Container::Mp4));
 }
 
 #[test]
 fn only_what_the_engine_encodes_is_available() {
     assert!(CodecChoice::H264.available());
-    assert!(!CodecChoice::Hevc.available());
-    assert!(!CodecChoice::Av1.available());
+    for codec in CodecChoice::ALL {
+        assert_eq!(
+            codec.available(),
+            vv_media::VideoCodec::family_available(codec.family()),
+            "{codec:?}"
+        );
+    }
 }
 
 #[test]

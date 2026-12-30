@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Whip left",
+    "it": "Frustata sinistra"
+  },
+  "category": "in",
+  "default_secs": 0.45
+}

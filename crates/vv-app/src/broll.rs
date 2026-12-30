@@ -37,9 +37,159 @@ fn same_word(a: &str, b: &str) -> bool {
     common >= MIN_WORD.max(a.len().min(b.len()).saturating_sub(2))
 }
 
+/// Bilingual IT/EN concept groups so spoken words match tagged or named
+/// B-roll even across languages and synonyms.
+const SYNONYM_GROUPS: &[&[&str]] = &[
+    &[
+        "soldi", "denaro", "cash", "money", "soldo", "euro", "dollari", "dollar", "prezzo",
+        "price", "ricco", "rich",
+    ],
+    &[
+        "tempo", "time", "orologio", "clock", "watch", "ore", "hours", "fretta", "hurry",
+    ],
+    &[
+        "citta",
+        "city",
+        "urban",
+        "metropoli",
+        "skyline",
+        "grattacielo",
+        "downtown",
+        "street",
+        "strada",
+    ],
+    &[
+        "mare", "sea", "oceano", "ocean", "spiaggia", "beach", "onde", "waves", "tramonto",
+        "sunset",
+    ],
+    &[
+        "auto", "macchina", "car", "guida", "drive", "motore", "engine", "traffico", "traffic",
+    ],
+    &[
+        "lavoro", "work", "ufficio", "office", "meeting", "riunione", "business", "team", "azienda",
+    ],
+    &[
+        "telefono",
+        "phone",
+        "smartphone",
+        "cellulare",
+        "iphone",
+        "app",
+        "scroll",
+        "social",
+    ],
+    &[
+        "viaggio",
+        "travel",
+        "aereo",
+        "plane",
+        "airplane",
+        "volo",
+        "flight",
+        "valigia",
+        "airport",
+        "aeroporto",
+    ],
+    &[
+        "cibo",
+        "food",
+        "cucina",
+        "kitchen",
+        "ristorante",
+        "restaurant",
+        "pasta",
+        "pizza",
+        "mangiare",
+        "eat",
+    ],
+    &[
+        "caffe", "coffee", "espresso", "tazza", "cup", "bar", "morning", "mattina",
+    ],
+    &[
+        "musica",
+        "music",
+        "canzone",
+        "song",
+        "audio",
+        "suono",
+        "sound",
+        "studio",
+        "cuffie",
+        "headphones",
+        "concerto",
+    ],
+    &[
+        "sport",
+        "palestra",
+        "gym",
+        "allenamento",
+        "workout",
+        "fitness",
+        "corsa",
+        "run",
+        "running",
+        "calcio",
+    ],
+    &[
+        "fuoco",
+        "fire",
+        "fiamma",
+        "flame",
+        "fiamme",
+        "calore",
+        "burn",
+        "esplosione",
+        "explosion",
+    ],
+    &[
+        "natura", "nature", "bosco", "forest", "montagna", "mountain", "alberi", "trees", "lago",
+        "lake",
+    ],
+    &[
+        "notte", "night", "luna", "moon", "stelle", "stars", "buio", "dark", "neon",
+    ],
+    &["cuore", "heart", "amore", "love", "coppia", "couple"],
+    &[
+        "computer", "laptop", "codice", "code", "coding", "tech", "ai", "software", "schermo",
+        "screen",
+    ],
+    &[
+        "casa", "home", "house", "camera", "room", "stanza", "salotto", "sofa",
+    ],
+    &[
+        "scuola", "school", "libro", "book", "libri", "books", "studio", "lezione", "class",
+    ],
+];
+
+fn in_same_synonym_group(a: &str, b: &str) -> bool {
+    if a.len() < MIN_WORD || b.len() < MIN_WORD {
+        return false;
+    }
+    SYNONYM_GROUPS.iter().any(|group| {
+        group.iter().any(|&w| same_word(w, a)) && group.iter().any(|&w| same_word(w, b))
+    })
+}
+
+/// Match quality between a spoken token and a media token (0 = no match).
+fn token_score(media_word: &str, spoken_word: &str) -> u8 {
+    if media_word.len() < MIN_WORD || spoken_word.len() < MIN_WORD {
+        return 0;
+    }
+    if media_word == spoken_word {
+        3
+    } else if same_word(media_word, spoken_word) {
+        2
+    } else if in_same_synonym_group(media_word, spoken_word) {
+        1
+    } else {
+        0
+    }
+}
+
 /// Shots `(media, start, seconds)` for `words` `(text, start, end)` in
 /// timeline seconds, from `media` `(id, file name, longest seconds)`: each
-/// media once, never two shots at the same time.
+/// media once, never two shots at the same time. Multi-word phrases rank
+/// highest, followed by exact word, stem, and IT/EN synonym matches.
 pub(crate) fn plan(
     words: &[(String, f64, f64)],
     media: &[(MediaId, String, f64)],
@@ -55,19 +205,36 @@ pub(crate) fn plan(
             (*id, words, *secs)
         })
         .collect();
+    let spoken: Vec<(String, f64)> = words.iter().map(|(t, s, _)| (normalized(t), *s)).collect();
     let mut used = Vec::new();
     let mut shots: Vec<(MediaId, f64, f64)> = Vec::new();
-    for (text, start, _) in words {
-        let word = normalized(text);
+    for (idx, (word, start)) in spoken.iter().enumerate() {
         if shots.last().is_some_and(|(_, s, len)| *start < s + len) {
             continue;
         }
-        let found = tokens
+        let next = spoken.get(idx + 1).map(|(w, _)| w.as_str());
+        let best = tokens
             .iter()
-            .find(|(id, names, _)| !used.contains(id) && names.iter().any(|n| same_word(n, &word)));
-        if let Some((id, _, secs)) = found {
-            used.push(*id);
-            shots.push((*id, *start, secs.min(SHOT_SECS)));
+            .filter(|(id, _, _)| !used.contains(id))
+            .filter_map(|(id, names, secs)| {
+                let mut score = 0u8;
+                for pair in names.windows(2) {
+                    if let Some(n) = next
+                        && same_word(&pair[0], word)
+                        && same_word(&pair[1], n)
+                    {
+                        score = score.max(5);
+                    }
+                }
+                for name in names {
+                    score = score.max(token_score(name, word));
+                }
+                (score > 0).then_some((score, *id, *secs))
+            })
+            .max_by_key(|(score, _, _)| *score);
+        if let Some((_, id, secs)) = best {
+            used.push(id);
+            shots.push((id, *start, secs.min(SHOT_SECS)));
         }
     }
     shots

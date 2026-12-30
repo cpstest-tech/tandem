@@ -9,10 +9,10 @@ use serde_json::{Value, json};
 use vv_core::edit::{self, MediaInsert, TargetTracks};
 use vv_core::{CommandLabel, FrameIdx, MediaItem, TimelineId, TrackKind};
 use vv_mcp::{
-    CheckSafeZonesArgs, Dispatch, GenerateInfographicArgs, InfographicPlacementArg,
-    InfographicProviderArg, InsertLibraryItemArgs, JobArgs, ListInfographicsArgs, ListLibraryArgs,
-    ListStickersArgs, RenderInfographicTsxArgs, ReviseInfographicArgs, ToolCall, ToolError,
-    ToolOutput, ToolResult,
+    ApplyStylePackArgs, CheckSafeZonesArgs, Dispatch, EnhanceVoiceArgs, GenerateInfographicArgs,
+    InfographicPlacementArg, InfographicProviderArg, InsertLibraryItemArgs, JobArgs,
+    ListInfographicsArgs, ListLibraryArgs, ListStickersArgs, MagicEditArgs, PlanBrollArgs,
+    RenderInfographicTsxArgs, ReviseInfographicArgs, ToolCall, ToolError, ToolOutput, ToolResult,
 };
 use vv_session::Session;
 
@@ -59,6 +59,11 @@ pub(crate) fn handle(
             Ok(Dispatch::Handled(delete_infographic(session, args)))
         }
         ToolCall::CheckSafeZones(args) => Ok(Dispatch::Handled(check_safe_zones(session, args))),
+        ToolCall::ListExportPresets => Ok(Dispatch::Handled(list_export_presets())),
+        ToolCall::ListStylePacks => Ok(Dispatch::Handled(list_style_packs())),
+        ToolCall::ApplyStylePack(args) => Ok(Dispatch::Handled(apply_style_pack(session, args))),
+        ToolCall::PlanBroll(args) => Ok(Dispatch::Handled(plan_broll(session, args))),
+        ToolCall::MagicEdit(args) => Ok(Dispatch::Handled(magic_edit(session, args))),
         other => Err(other),
     }
 }
@@ -1157,5 +1162,420 @@ fn check_safe_zones(session: &Session, args: CheckSafeZonesArgs) -> ToolResult {
         "resolution": [timeline.resolution.0, timeline.resolution.1],
         "ok": warnings.is_empty(),
         "warnings": warnings,
+    })))
+}
+
+fn list_export_presets() -> ToolResult {
+    let presets: Vec<Value> = crate::export_plan::PLATFORM_PRESETS
+        .iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "label": p.label,
+                "resolution": if p.audio_only { Value::Null } else { json!([p.width, p.height]) },
+                "fps": if p.audio_only { Value::Null } else { json!(p.fps) },
+                "video_mbps": if p.audio_only { Value::Null } else { json!(p.video_mbps) },
+                "target_lufs": p.target_lufs,
+                "audio_only": p.audio_only,
+                "safe_zone": p.safe_zone,
+            })
+        })
+        .collect();
+    Ok(ToolOutput::json(json!({ "presets": presets })))
+}
+
+fn all_style_packs() -> Vec<vv_core::style_pack::StylePack> {
+    let mut packs = crate::style_packs::builtin_packs();
+    if let Some(dir) = crate::library::Library::default_root()
+        .and_then(|r| r.parent().map(|p| p.join("style-packs")))
+        && let Ok(read) = std::fs::read_dir(dir)
+    {
+        for path in read.filter_map(|e| e.ok().map(|e| e.path())) {
+            if path.extension().is_some_and(|e| e == "json")
+                && let Ok(bytes) = std::fs::read(&path)
+                && let Ok(pack) = vv_core::style_pack::parse(&bytes)
+                && !packs.iter().any(|p| p.id == pack.id)
+            {
+                packs.push(pack);
+            }
+        }
+    }
+    packs
+}
+
+fn list_style_packs() -> ToolResult {
+    let packs: Vec<Value> = all_style_packs()
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "builtin": p.id.starts_with("builtin."),
+                "subtitles": p.subtitles.map(|s| s.template),
+                "transition": p.transition.map(|t| json!({ "asset": t.asset, "seconds": t.seconds })),
+                "safe_zone": p.safe_zone.map(|s| s.platform),
+                "has_intro": p.intro.is_some(),
+                "has_outro": p.outro.is_some(),
+            })
+        })
+        .collect();
+    Ok(ToolOutput::json(json!({ "packs": packs })))
+}
+
+fn apply_style_pack_inner(
+    session: &mut Session,
+    timeline_id: TimelineId,
+    pack_id: &str,
+) -> Result<Value> {
+    let packs = all_style_packs();
+    let Some(pack) = packs.iter().find(|p| p.id == pack_id) else {
+        return fail(format!("unknown style pack \"{pack_id}\""));
+    };
+    let mut report = serde_json::Map::new();
+    let group = session.history.begin_group();
+    if let Some(sub) = &pack.subtitles {
+        if let Some(existing) = session.project.captions.get(&timeline_id).cloned() {
+            if let Some(tpl) = vv_core::SubtitleTemplate::find(&sub.template) {
+                let mut updated = existing;
+                updated.template = sub.template.clone();
+                let clips = vv_core::captions::build_clips(
+                    &mut session.project,
+                    timeline_id,
+                    &updated.words,
+                    tpl,
+                );
+                session.history.do_command(
+                    &mut session.project,
+                    Box::new(vv_core::SetCaptions::new(timeline_id, Some(updated), clips)),
+                );
+                report.insert(
+                    "subtitles".into(),
+                    json!(format!("applied {}", sub.template)),
+                );
+            } else {
+                report.insert(
+                    "subtitles".into(),
+                    json!(format!("skipped unknown {}", sub.template)),
+                );
+            }
+        } else {
+            report.insert("subtitles".into(), json!("skipped (no captions yet)"));
+        }
+    }
+    if let Some(tr) = &pack.transition {
+        let library = vv_render::assets::library();
+        let mut added = 0usize;
+        if let Some(asset) = library.get(&tr.asset) {
+            let pairs: Vec<(usize, vv_core::ClipId, vv_core::ClipId)> = {
+                let tl = &session.project.timelines[timeline_id];
+                vv_core::fx::adjacent_pairs(tl)
+                    .into_iter()
+                    .filter(|&(ti, l, r)| {
+                        let t = &tl.tracks[ti];
+                        t.main
+                            && !t.locked
+                            && !t
+                                .crossings
+                                .iter()
+                                .any(|c| c.left_clip == l || c.right_clip == r)
+                            && t.clip(l)
+                                .is_some_and(|c| c.effects.transition_out.is_none())
+                            && t.clip(r).is_some_and(|c| c.effects.transition_in.is_none())
+                    })
+                    .collect()
+            };
+            for (ti, left, right) in pairs {
+                if vv_core::fx::apply_asset_transition(
+                    &mut session.project,
+                    &mut session.history,
+                    timeline_id,
+                    ti,
+                    (left, right),
+                    vv_core::AssetFx::new(asset.id.clone(), asset.default_params()),
+                    tr.seconds,
+                ) {
+                    added += 1;
+                }
+            }
+        }
+        report.insert("transitions_added".into(), json!(added));
+    }
+    if let Some(anim) = &pack.animations {
+        let mut clip_updates = Vec::new();
+        let mut title_updates = Vec::new();
+        let tl = &session.project.timelines[timeline_id];
+        for (ti, track) in tl.tracks.iter().enumerate() {
+            if track.kind != TrackKind::Video || track.subtitles || track.effects || track.locked {
+                continue;
+            }
+            for clip in &track.clips {
+                match &clip.source {
+                    vv_core::ClipSource::Text => {
+                        let Some(title) = &clip.effects.title else {
+                            continue;
+                        };
+                        let mut next = title.clone();
+                        if next.anim.enter.is_none() {
+                            next.anim.enter = anim
+                                .text_in
+                                .as_deref()
+                                .and_then(vv_core::text_anim_presets::in_preset);
+                        }
+                        if next.anim.exit.is_none() {
+                            next.anim.exit = anim
+                                .text_out
+                                .as_deref()
+                                .and_then(vv_core::text_anim_presets::out_preset);
+                        }
+                        if next != *title {
+                            title_updates.push((ti, clip.id, next));
+                        }
+                    }
+                    vv_core::ClipSource::Media(media)
+                        if session
+                            .project
+                            .media_pool
+                            .get(*media)
+                            .is_some_and(|m| m.meta.has_video) =>
+                    {
+                        let mut next = clip.effects.animations.clone();
+                        if next.in_asset.is_none()
+                            && next.entrance.is_none()
+                            && let Some(id) = &anim.clip_in
+                        {
+                            next.in_asset = Some(id.clone());
+                            next.in_seconds = anim.clip_in_secs;
+                        }
+                        if next.out_asset.is_none()
+                            && next.exit.is_none()
+                            && let Some(id) = &anim.clip_out
+                        {
+                            next.out_asset = Some(id.clone());
+                            next.out_seconds = anim.clip_out_secs;
+                        }
+                        if next != clip.effects.animations {
+                            clip_updates.push((ti, clip.id, next));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let count = clip_updates.len() + title_updates.len();
+        for (ti, cid, next) in clip_updates {
+            session.history.do_command(
+                &mut session.project,
+                Box::new(vv_core::SetClipValue::new(
+                    timeline_id,
+                    ti,
+                    cid,
+                    CommandLabel::Transform,
+                    next,
+                    |c| &mut c.effects.animations,
+                )),
+            );
+        }
+        for (ti, cid, title) in title_updates {
+            session.history.do_command(
+                &mut session.project,
+                Box::new(vv_core::set_clip_title(timeline_id, ti, cid, title)),
+            );
+        }
+        report.insert("clips_animated".into(), json!(count));
+    }
+    if let Some(sz) = &pack.safe_zone {
+        report.insert("recommended_safe_zone".into(), json!(sz.platform));
+    }
+    session
+        .history
+        .end_group_as(group, CommandLabel::ApplyStylePack);
+    Ok(json!({
+        "pack_id": pack.id,
+        "pack_name": pack.name,
+        "report": report,
+    }))
+}
+
+fn apply_style_pack(session: &mut Session, args: ApplyStylePackArgs) -> ToolResult {
+    let timeline_id = vv_mcp::parse_timeline_id(&session.project, &args.timeline_id)?;
+    check_revision(session, timeline_id, args.if_revision.as_deref())?;
+    Ok(ToolOutput::json(apply_style_pack_inner(
+        session,
+        timeline_id,
+        &args.pack_id,
+    )?))
+}
+
+fn plan_broll_inner(session: &mut Session, timeline_id: TimelineId, insert: bool) -> Result<Value> {
+    let Some(captions) = session.project.captions.get(&timeline_id).cloned() else {
+        return Ok(
+            json!({ "shots": [], "note": "no captions on timeline yet; run generate_captions first" }),
+        );
+    };
+    let words: Vec<(String, f64, f64)> = captions
+        .words
+        .iter()
+        .map(|w| {
+            (
+                w.text.clone(),
+                w.start_ms as f64 / 1000.0,
+                w.end_ms as f64 / 1000.0,
+            )
+        })
+        .collect();
+    let on_timeline: Vec<vv_core::MediaId> = session.project.timelines[timeline_id]
+        .tracks
+        .iter()
+        .flat_map(|t| &t.clips)
+        .filter_map(|c| match c.source {
+            vv_core::ClipSource::Media(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+    let media: Vec<(vv_core::MediaId, String, f64)> = session
+        .project
+        .media_pool
+        .iter()
+        .filter(|(id, item)| {
+            item.meta.has_video && item.compound.is_none() && !on_timeline.contains(id)
+        })
+        .map(|(id, item)| {
+            let mut name = item
+                .path
+                .file_stem()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if let Some(tags) = session.project.media_tags.get(&id) {
+                name = format!("{name} {}", tags.join(" "));
+            }
+            let secs = if item.meta.is_image() {
+                3.0
+            } else {
+                item.meta.duration_frames as f64 / item.meta.fps.as_f64().max(1e-9)
+            };
+            (id, name, secs)
+        })
+        .collect();
+    let shots = crate::broll::plan(&words, &media);
+    let mut inserted = 0usize;
+    if insert && !shots.is_empty() {
+        let fps = session.project.timelines[timeline_id].fps.as_f64();
+        let group = session.history.begin_group();
+        let track = crate::timeline_ui::add_track(
+            &mut session.project,
+            &mut session.history,
+            timeline_id,
+            TrackKind::Video,
+        );
+        for &(media_id, start, secs) in &shots {
+            let Some(meta) = session
+                .project
+                .media_pool
+                .get(media_id)
+                .map(|i| i.meta.clone())
+            else {
+                continue;
+            };
+            let drag = if meta.is_image() {
+                crate::timeline_ui::MediaDrag::image_secs(media_id, &meta, secs)
+            } else {
+                crate::timeline_ui::MediaDrag::capped_secs(media_id, &meta, secs)
+            };
+            edit::insert_media(
+                &mut session.project,
+                &mut session.history,
+                timeline_id,
+                MediaInsert {
+                    media_id,
+                    source_in: drag.source_in,
+                    source_out: drag.source_out,
+                    video: true,
+                    audio: false,
+                },
+                (start * fps).round() as FrameIdx,
+                TargetTracks {
+                    video: Some(track),
+                    extra_audio: None,
+                },
+            );
+            inserted += 1;
+        }
+        session
+            .history
+            .end_group_as(group, CommandLabel::InsertClips);
+    }
+    let items: Vec<Value> = shots
+        .iter()
+        .map(|(id, start, secs)| {
+            let name = session
+                .project
+                .media_pool
+                .get(*id)
+                .and_then(|m| m.path.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            json!({
+                "media_id": vv_core::Id::raw(*id).to_string(),
+                "name": name,
+                "start_secs": start,
+                "duration_secs": secs,
+            })
+        })
+        .collect();
+    Ok(json!({ "shots": items, "inserted": inserted }))
+}
+
+fn plan_broll(session: &mut Session, args: PlanBrollArgs) -> ToolResult {
+    let timeline_id = vv_mcp::parse_timeline_id(&session.project, &args.timeline_id)?;
+    check_revision(session, timeline_id, args.if_revision.as_deref())?;
+    Ok(ToolOutput::json(plan_broll_inner(
+        session,
+        timeline_id,
+        args.insert,
+    )?))
+}
+
+fn magic_edit(session: &mut Session, args: MagicEditArgs) -> ToolResult {
+    let timeline_id = vv_mcp::parse_timeline_id(&session.project, &args.timeline_id)?;
+    check_revision(session, timeline_id, args.if_revision.as_deref())?;
+    let pack_id = args.pack_id.as_deref().unwrap_or("builtin.dynamic");
+    let voice_preset = args.voice_preset.as_deref().unwrap_or("youtube");
+    let group = session.history.begin_group();
+    let style = apply_style_pack_inner(session, timeline_id, pack_id)?;
+    let voice = vv_mcp::dispatch(
+        session,
+        ToolCall::EnhanceVoice(EnhanceVoiceArgs {
+            timeline_id: args.timeline_id.clone(),
+            track: None,
+            preset: Some(voice_preset.to_owned()),
+            if_revision: None,
+        }),
+    );
+    let voice_summary = match voice {
+        Dispatch::Handled(Ok(out)) => out.value,
+        Dispatch::Handled(Err(e)) => json!({ "skipped": e.0 }),
+        Dispatch::Deferred(_) => json!("deferred"),
+    };
+    let broll = if args.insert_broll {
+        plan_broll_inner(session, timeline_id, true)?
+    } else {
+        json!({ "skipped": true })
+    };
+    let safe_zone = check_safe_zones(
+        session,
+        CheckSafeZonesArgs {
+            timeline_id: args.timeline_id,
+            platform: None,
+        },
+    )?;
+    session
+        .history
+        .end_group_as(group, CommandLabel::ApplyStylePack);
+    Ok(ToolOutput::json(json!({
+        "style_pack": style,
+        "voice_enhance": voice_summary,
+        "broll": broll,
+        "safe_zones": safe_zone.value,
     })))
 }

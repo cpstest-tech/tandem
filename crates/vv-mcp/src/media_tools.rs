@@ -150,6 +150,36 @@ fn levels_output(
     }))
 }
 
+pub(crate) fn measure_loudness(session: &Session, args: MeasureLoudnessArgs) -> Dispatch {
+    let project = &session.project;
+    let timeline = match ids::timeline_id(project, &args.timeline_id) {
+        Ok(id) => id,
+        Err(e) => return Dispatch::Handled(Err(e)),
+    };
+    let total = project.timelines[timeline].total_frames();
+    let start = args.start.unwrap_or(0);
+    let end = args.end.unwrap_or(total).min(total);
+    if start < 0 || end <= start {
+        return fail(format!("empty range {start}..{end}"));
+    }
+    if session.export_waits_for_scan(timeline, true) {
+        return fail("plugins are being scanned, retry shortly");
+    }
+    let snapshot = project.clone();
+    let revision = session.timeline_revision(timeline);
+    on_worker(session, move || {
+        let reading = vv_session::analysis::timeline_loudness(&snapshot, timeline, start..end)
+            .map_err(|e| ToolError(e.to_string()))?;
+        Ok(ToolOutput::json(json!({
+            "revision": revision,
+            "start": start,
+            "end": end,
+            "integrated_lufs": reading.integrated_lufs.map(round_db),
+            "true_peak_dbtp": reading.true_peak_dbtp.map(round_db),
+        })))
+    })
+}
+
 pub(crate) fn audio_levels(session: &Session, args: AudioLevelsArgs) -> Dispatch {
     let window = args.window.unwrap_or(1);
     if window < 1 {

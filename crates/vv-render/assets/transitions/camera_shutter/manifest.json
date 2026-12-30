@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Camera shutter",
+    "it": "Otturatore"
+  },
+  "category": "dynamic",
+  "default_secs": 0.4,
+  "params": []
+}

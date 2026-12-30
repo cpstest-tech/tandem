@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Blinds horizontal",
+    "it": "Veneziane orizzontali"
+  },
+  "category": "motion",
+  "default_secs": 0.55,
+  "params": [
+    {
+      "id": "count",
+      "name": {
+        "en": "Strips",
+        "it": "Strisce"
+      },
+      "min": 3.0,
+      "max": 24.0,
+      "default": 8.0
+    }
+  ]
+}

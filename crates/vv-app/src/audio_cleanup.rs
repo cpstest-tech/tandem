@@ -214,6 +214,36 @@ impl VenturiApp {
         };
         let timeline = &self.session.project.timelines[timeline_id];
         let tracks = audio_tracks(timeline, targets);
+        if !tracks.is_empty() {
+            ui.add_space(crate::theme::SPACE_2);
+            let (open, _) = section_header(ui, &t!("props.voice_enhance"), false);
+            if open {
+                ui.weak(t!("props.voice_enhance_hint"));
+                ui.horizontal_wrapped(|ui| {
+                    for preset in vv_core::VoiceEnhancePreset::ALL {
+                        let label = match preset {
+                            vv_core::VoiceEnhancePreset::Podcast => {
+                                t!("props.voice_preset_podcast")
+                            }
+                            vv_core::VoiceEnhancePreset::YouTube => {
+                                t!("props.voice_preset_youtube")
+                            }
+                            vv_core::VoiceEnhancePreset::ClearSpeech => {
+                                t!("props.voice_preset_clear")
+                            }
+                        };
+                        if ui.button(label).clicked() {
+                            pending.extend(voice_preset_commands(
+                                timeline_id,
+                                timeline,
+                                &tracks,
+                                preset,
+                            ));
+                        }
+                    }
+                });
+            }
+        }
         for cleanup in [Cleanup::Noise, Cleanup::Level] {
             let title = match cleanup {
                 Cleanup::Noise => t!("props.noise_reduction"),
@@ -285,6 +315,43 @@ impl VenturiApp {
             ui.small(t!("props.audio_cleanup_tracks", tracks = names.join(", ")));
         }
     }
+}
+
+/// Replaces the track cleanup/EQ/compressor slots needed by `preset`.
+pub(crate) fn voice_preset_commands(
+    timeline_id: TimelineId,
+    timeline: &Timeline,
+    tracks: &[usize],
+    preset: vv_core::VoiceEnhancePreset,
+) -> Vec<BoxedCommand> {
+    let mut commands: Vec<BoxedCommand> = Vec::new();
+    let matches_kind = |a: &AudioEffectKind, b: &AudioEffectKind| {
+        std::mem::discriminant(a) == std::mem::discriminant(b)
+    };
+    for &track in tracks {
+        let channel = MixerChannel::Track(track);
+        let existing = &timeline.tracks[track].mix.effects;
+        for effect in preset.effects() {
+            match existing
+                .iter()
+                .position(|e| matches_kind(&e.kind, &effect.kind))
+            {
+                Some(index) => {
+                    commands.push(Box::new(SetAudioEffect::new(
+                        timeline_id,
+                        channel,
+                        index,
+                        effect,
+                        CommandLabel::EditAudioEffect,
+                    )));
+                }
+                None => {
+                    commands.push(Box::new(AddAudioEffect::new(timeline_id, channel, effect)));
+                }
+            }
+        }
+    }
+    commands
 }
 
 #[cfg(test)]

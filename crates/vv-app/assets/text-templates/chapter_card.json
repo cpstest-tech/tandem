@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "chapter_card",
+  "name": "Chapter Card",
+  "category": "titles",
+  "tags": [
+    "chapter",
+    "section",
+    "youtube",
+    "documentary",
+    "title"
+  ],
+  "duration": 3.5,
+  "layers": [
+    {
+      "text": "CHAPTER 01",
+      "font": "Space Grotesk",
+      "size": 36,
+      "color": "#FFD60A",
+      "weight": 700,
+      "case": "upper",
+      "tracking": 220,
+      "position": [
+        0,
+        75
+      ],
+      "anim": {
+        "in": {
+          "preset": "fade",
+          "duration": 0.45
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.35
+        }
+      }
+    },
+    {
+      "text": "THE BEGINNING",
+      "font": "Bebas Neue",
+      "size": 150,
+      "color": "#FFFFFF",
+      "weight": 400,
+      "case": "upper",
+      "tracking": 40,
+      "position": [
+        0,
+        -25
+      ],
+      "start": 0.15,
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -8
+          ],
+          "blur": 18,
+          "opacity": 70
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "blur_in",
+          "duration": 0.6
+        },
+        "out": {
+          "preset": "dissolve",
+          "duration": 0.45
+        }
+      }
+    }
+  ]
+}

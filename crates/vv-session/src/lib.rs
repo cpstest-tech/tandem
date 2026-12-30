@@ -10,6 +10,7 @@ pub mod import_worker;
 mod jobs;
 mod media_tree;
 pub mod motion_blur;
+pub mod project_lock;
 pub mod reference;
 pub mod relink_job;
 mod session;
@@ -19,4 +20,5 @@ pub mod worker;
 
 pub use jobs::{JobId, OtioMerged, RelinkEnd, SessionEvent, Waker, file_label};
 pub use media_tree::MediaTree;
+pub use project_lock::ProjectLock;
 pub use session::{ChangeMark, Session, complete_legacy_media};

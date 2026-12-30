@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "id": "hook_stop",
+  "name": "Hook Alert",
+  "category": "social",
+  "tags": [
+    "hook",
+    "viral",
+    "stop",
+    "tiktok",
+    "reels"
+  ],
+  "duration": 3.0,
+  "layers": [
+    {
+      "text": "WAIT FOR IT",
+      "font": "Anton",
+      "size": 140,
+      "color": "#FFFFFF",
+      "weight": 400,
+      "case": "upper",
+      "tracking": 30,
+      "background": {
+        "color": "#FF2D55",
+        "padding": 0.25,
+        "corner_radius": 0.12
+      },
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -8
+          ],
+          "blur": 14,
+          "opacity": 65
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "slam",
+          "duration": 0.35
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        }
+      }
+    }
+  ],
+  "subtitle": {
+    "word_by_word": true,
+    "size": 0.08
+  }
+}

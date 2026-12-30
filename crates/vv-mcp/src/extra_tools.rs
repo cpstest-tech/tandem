@@ -1294,3 +1294,83 @@ pub(crate) fn move_audio_effect(session: &mut Session, args: MoveAudioEffectArgs
         Ok(json!({ "effects": strip.effects }))
     })
 }
+
+pub(crate) fn enhance_voice(session: &mut Session, args: EnhanceVoiceArgs) -> ToolResult {
+    let timeline = ids::timeline_id(&session.project, &args.timeline_id)?;
+    ids::check_revision(session, timeline, args.if_revision.as_deref())?;
+    let preset_name = args.preset.as_deref().unwrap_or("podcast");
+    let Some(preset) = vv_core::VoiceEnhancePreset::parse(preset_name) else {
+        return fail(format!(
+            "unknown voice preset \"{preset_name}\" (use podcast, youtube, or clear_speech)"
+        ));
+    };
+    let tracks: Vec<usize> = match args.track.as_deref() {
+        Some(name) => vec![ids::track_index(&session.project, timeline, name)?],
+        None => session.project.timelines[timeline]
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.kind == TrackKind::Audio || t.clips.iter().any(|c| c.embedded_audio))
+            .map(|(i, _)| i)
+            .collect(),
+    };
+    if tracks.is_empty() {
+        return fail("no audio tracks (or video tracks with embedded audio) on this timeline");
+    }
+    let locked: Vec<usize> = tracks
+        .iter()
+        .copied()
+        .filter(|&i| session.project.timelines[timeline].tracks[i].locked)
+        .collect();
+    if !locked.is_empty() {
+        return fail(format!(
+            "track {} is locked",
+            crate::json::track_name(&session.project, timeline, locked[0])
+        ));
+    }
+    let labels: Vec<String> = tracks
+        .iter()
+        .map(|&i| crate::json::track_name(&session.project, timeline, i))
+        .collect();
+    one_step(session, timeline, None, |s| {
+        let chain = preset.effects();
+        for &track in &tracks {
+            let channel = MixerChannel::Track(track);
+            for effect in &chain {
+                let existing = s.project.timelines[timeline].tracks[track]
+                    .mix
+                    .effects
+                    .iter()
+                    .position(|e| {
+                        std::mem::discriminant(&e.kind) == std::mem::discriminant(&effect.kind)
+                    });
+                match existing {
+                    Some(index) => s.history.do_command(
+                        &mut s.project,
+                        Box::new(vv_core::SetAudioEffect::new(
+                            timeline,
+                            channel,
+                            index,
+                            effect.clone(),
+                            CommandLabel::EditAudioEffect,
+                        )),
+                    ),
+                    None => s.history.do_command(
+                        &mut s.project,
+                        Box::new(vv_core::AddAudioEffect::new(
+                            timeline,
+                            channel,
+                            effect.clone(),
+                        )),
+                    ),
+                }
+            }
+        }
+        Ok(json!({
+            "preset": preset.id(),
+            "target_lufs": preset.target_lufs(),
+            "tracks": labels,
+            "effects_applied": chain.len(),
+        }))
+    })
+}

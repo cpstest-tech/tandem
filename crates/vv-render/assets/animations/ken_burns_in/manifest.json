@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Ken Burns in",
+    "it": "Ken Burns avanti"
+  },
+  "category": "combo",
+  "default_secs": 3.0
+}

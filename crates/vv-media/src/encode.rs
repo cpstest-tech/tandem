@@ -42,17 +42,65 @@ macro_rules! send_retrying {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoCodecFamily {
+    H264,
+    Hevc,
+    Av1,
+    Vp9,
+    ProRes,
+    Gif,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VideoCodec {
     X264,
     Nvenc,
     VideoToolbox,
     Vulkan,
+    X265,
+    HevcNvenc,
+    HevcVideoToolbox,
+    HevcVulkan,
+    SvtAv1,
+    Av1Nvenc,
+    Av1Vulkan,
+    Vp9,
+    ProRes,
+    Gif,
 }
 
 impl VideoCodec {
-    pub const ALL: [Self; 4] = [Self::X264, Self::Nvenc, Self::VideoToolbox, Self::Vulkan];
+    pub const ALL: [Self; 14] = [
+        Self::X264,
+        Self::Nvenc,
+        Self::VideoToolbox,
+        Self::Vulkan,
+        Self::X265,
+        Self::HevcNvenc,
+        Self::HevcVideoToolbox,
+        Self::HevcVulkan,
+        Self::SvtAv1,
+        Self::Av1Nvenc,
+        Self::Av1Vulkan,
+        Self::Vp9,
+        Self::ProRes,
+        Self::Gif,
+    ];
 
-    /// The encoders that can exist on this platform.
+    pub fn family(self) -> VideoCodecFamily {
+        match self {
+            Self::X264 | Self::Nvenc | Self::VideoToolbox | Self::Vulkan => VideoCodecFamily::H264,
+            Self::X265 | Self::HevcNvenc | Self::HevcVideoToolbox | Self::HevcVulkan => {
+                VideoCodecFamily::Hevc
+            }
+            Self::SvtAv1 | Self::Av1Nvenc | Self::Av1Vulkan => VideoCodecFamily::Av1,
+            Self::Vp9 => VideoCodecFamily::Vp9,
+            Self::ProRes => VideoCodecFamily::ProRes,
+            Self::Gif => VideoCodecFamily::Gif,
+        }
+    }
+
+    /// The H.264 encoders that can exist on this platform.
     pub fn choices() -> &'static [Self] {
         if cfg!(target_os = "macos") {
             &[Self::X264, Self::VideoToolbox]
@@ -61,19 +109,92 @@ impl VideoCodec {
         }
     }
 
+    /// All video encoders that can exist on this platform.
+    pub fn all_choices() -> &'static [Self] {
+        if cfg!(target_os = "macos") {
+            &[
+                Self::X264,
+                Self::VideoToolbox,
+                Self::X265,
+                Self::HevcVideoToolbox,
+                Self::SvtAv1,
+                Self::Vp9,
+                Self::ProRes,
+                Self::Gif,
+            ]
+        } else {
+            &[
+                Self::X264,
+                Self::Nvenc,
+                Self::Vulkan,
+                Self::X265,
+                Self::HevcNvenc,
+                Self::HevcVulkan,
+                Self::SvtAv1,
+                Self::Av1Nvenc,
+                Self::Av1Vulkan,
+                Self::Vp9,
+                Self::ProRes,
+                Self::Gif,
+            ]
+        }
+    }
+
+    pub fn family_available(family: VideoCodecFamily) -> bool {
+        Self::all_choices()
+            .iter()
+            .copied()
+            .filter(|c| c.family() == family)
+            .any(|c| {
+                crate::probe::ensure_init();
+                encoder::find_by_name(c.ffmpeg_name()).is_some()
+            })
+    }
+
+    pub fn best_for_family(family: VideoCodecFamily) -> Self {
+        let gpu: &[Self] = match family {
+            VideoCodecFamily::H264 => &[Self::Nvenc, Self::VideoToolbox],
+            VideoCodecFamily::Hevc => &[Self::HevcNvenc, Self::HevcVideoToolbox],
+            VideoCodecFamily::Av1 => &[Self::Av1Nvenc],
+            VideoCodecFamily::Vp9 | VideoCodecFamily::ProRes | VideoCodecFamily::Gif => &[],
+        };
+        let fallback = match family {
+            VideoCodecFamily::H264 => Self::X264,
+            VideoCodecFamily::Hevc => Self::X265,
+            VideoCodecFamily::Av1 => Self::SvtAv1,
+            VideoCodecFamily::Vp9 => Self::Vp9,
+            VideoCodecFamily::ProRes => Self::ProRes,
+            VideoCodecFamily::Gif => Self::Gif,
+        };
+        gpu.iter()
+            .copied()
+            .find(|c| Self::all_choices().contains(c) && c.availability() == Some(true))
+            .unwrap_or(fallback)
+    }
+
     fn ffmpeg_name(self) -> &'static str {
         match self {
             Self::X264 => "libx264",
             Self::Nvenc => "h264_nvenc",
             Self::VideoToolbox => "h264_videotoolbox",
             Self::Vulkan => "h264_vulkan",
+            Self::X265 => "libx265",
+            Self::HevcNvenc => "hevc_nvenc",
+            Self::HevcVideoToolbox => "hevc_videotoolbox",
+            Self::HevcVulkan => "hevc_vulkan",
+            Self::SvtAv1 => "libsvtav1",
+            Self::Av1Nvenc => "av1_nvenc",
+            Self::Av1Vulkan => "av1_vulkan",
+            Self::Vp9 => "libvpx-vp9",
+            Self::ProRes => "prores_ks",
+            Self::Gif => "gif",
         }
     }
 
     /// From fastest to slowest.
     pub fn presets(self) -> &'static [&'static str] {
         match self {
-            Self::X264 => &[
+            Self::X264 | Self::X265 => &[
                 "ultrafast",
                 "superfast",
                 "veryfast",
@@ -84,8 +205,18 @@ impl VideoCodec {
                 "slower",
                 "veryslow",
             ],
-            Self::Nvenc => &["p1", "p2", "p3", "p4", "p5", "p6", "p7"],
-            Self::VideoToolbox | Self::Vulkan => &[],
+            Self::Nvenc | Self::HevcNvenc | Self::Av1Nvenc => {
+                &["p1", "p2", "p3", "p4", "p5", "p6", "p7"]
+            }
+            Self::SvtAv1 => &["12", "10", "8", "6", "4"],
+            Self::VideoToolbox
+            | Self::HevcVideoToolbox
+            | Self::Vulkan
+            | Self::HevcVulkan
+            | Self::Av1Vulkan
+            | Self::Vp9
+            | Self::ProRes
+            | Self::Gif => &[],
         }
     }
 
@@ -93,32 +224,58 @@ impl VideoCodec {
         match self {
             // At equal CRF, quality similar to "medium", ~3× faster and
             // ~2× larger files.
-            Self::X264 => "superfast",
-            Self::Nvenc => "p5",
-            Self::VideoToolbox | Self::Vulkan => "",
+            Self::X264 | Self::X265 => "superfast",
+            Self::Nvenc | Self::HevcNvenc | Self::Av1Nvenc => "p5",
+            Self::SvtAv1 => "8",
+            Self::VideoToolbox
+            | Self::HevcVideoToolbox
+            | Self::Vulkan
+            | Self::HevcVulkan
+            | Self::Av1Vulkan
+            | Self::Vp9
+            | Self::ProRes
+            | Self::Gif => "",
         }
     }
 
     /// The scale of `VideoSettings::quality`.
     pub fn quality_range(self) -> std::ops::RangeInclusive<u8> {
         match self {
-            Self::X264 | Self::Nvenc | Self::Vulkan => 0..=51,
-            Self::VideoToolbox => 1..=100,
+            Self::X264
+            | Self::X265
+            | Self::Nvenc
+            | Self::HevcNvenc
+            | Self::Av1Nvenc
+            | Self::Vulkan
+            | Self::HevcVulkan
+            | Self::Av1Vulkan => 0..=51,
+            Self::SvtAv1 | Self::Vp9 => 0..=63,
+            Self::ProRes => 0..=5,
+            Self::VideoToolbox | Self::HevcVideoToolbox => 1..=100,
+            Self::Gif => 1..=1,
         }
     }
 
     /// Whether a higher `quality` means a better picture: VideoToolbox's
     /// scale goes up, the quantizers of the others down.
     pub fn quality_rises(self) -> bool {
-        self == Self::VideoToolbox
+        matches!(
+            self,
+            Self::VideoToolbox | Self::HevcVideoToolbox | Self::ProRes
+        )
     }
 
     pub fn default_quality(self) -> u8 {
         match self {
             Self::X264 | Self::Nvenc => 20,
+            Self::X265 | Self::HevcNvenc | Self::Av1Nvenc => 22,
+            Self::SvtAv1 => 30,
+            Self::Vp9 => 32,
+            Self::ProRes => 3, // ProRes 422 HQ
+            Self::Gif => 1,
             // A constant QP spends more than a CRF at the same number.
-            Self::Vulkan => 23,
-            Self::VideoToolbox => 65,
+            Self::Vulkan | Self::HevcVulkan | Self::Av1Vulkan => 23,
+            Self::VideoToolbox | Self::HevcVideoToolbox => 65,
         }
     }
 
@@ -148,7 +305,7 @@ impl VideoCodec {
     /// Like `is_available` without blocking: the first call starts the check
     /// on a thread, `None` until it is done.
     pub fn availability(self) -> Option<bool> {
-        static STARTED: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+        static STARTED: [AtomicBool; 14] = [const { AtomicBool::new(false) }; 14];
         if let Some(&available) = AVAILABLE[self as usize].get() {
             return Some(available);
         }
@@ -163,8 +320,14 @@ impl VideoCodec {
     fn check_colors(self) -> Result<Option<[u8; 3]>, crate::MediaError> {
         const SIZE: usize = 256;
         let settings = VideoSettings::for_codec(self);
+        let ext = match self {
+            Self::Vp9 => "webm",
+            Self::ProRes => "mov",
+            Self::Gif => "gif",
+            _ => "mp4",
+        };
         let path = std::env::temp_dir().join(format!(
-            "venturi-encoder-check-{}-{self:?}.mp4",
+            "venturi-encoder-check-{}-{self:?}.{ext}",
             std::process::id()
         ));
         let checked = (|| {
@@ -179,6 +342,9 @@ impl VideoCodec {
             let (_, decoded) = decoder.next_frame()?.ok_or_else(|| {
                 crate::MediaError::NoStream(format!("{} wrote no frame", self.ffmpeg_name()))
             })?;
+            if self == Self::Gif {
+                return Ok(None);
+            }
             let (u, v) = decoded.chroma_at(SIZE / 4, SIZE / 4);
             let got = [decoded.y[SIZE / 2 * SIZE + SIZE / 2], u, v];
             let same = got
@@ -192,7 +358,7 @@ impl VideoCodec {
     }
 }
 
-static AVAILABLE: [OnceLock<bool>; 4] = [const { OnceLock::new() }; 4];
+static AVAILABLE: [OnceLock<bool>; 14] = [const { OnceLock::new() }; 14];
 
 /// Red in BT.709 limited range: Y, U and V all far from each other and from
 /// the neutral 128, so a swapped or missing chroma plane shows.
@@ -247,15 +413,17 @@ impl Default for VideoSettings {
 pub enum AudioCodec {
     Aac,
     FdkAac,
+    Opus,
 }
 
 impl AudioCodec {
-    pub const ALL: [Self; 2] = [Self::Aac, Self::FdkAac];
+    pub const ALL: [Self; 3] = [Self::Aac, Self::FdkAac, Self::Opus];
 
     fn ffmpeg_name(self) -> &'static str {
         match self {
             Self::Aac => "aac",
             Self::FdkAac => "libfdk_aac",
+            Self::Opus => "libopus",
         }
     }
 
@@ -298,6 +466,10 @@ struct VideoState {
     /// Staging frame of the encoders that take GPU frames (Vulkan): they
     /// accept NV12, not three-plane I420.
     nv12: Option<ffmpeg::frame::Video>,
+    /// Reused CPU YUV420P staging frame to avoid allocating per frame.
+    staging_yuv: Option<ffmpeg::frame::Video>,
+    /// Pixel format converter for encoders that do not take YUV420P (ProRes, GIF).
+    scaler: Option<(ffmpeg::software::scaling::Context, ffmpeg::frame::Video)>,
 }
 
 struct AudioState {
@@ -344,23 +516,35 @@ impl Encoder {
         let mut octx = format::output(path)?;
         let global_header = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
 
-        let (video_encoder, nv12) = open_video_encoder(video, width, height, fps, global_header)?;
+        let (video_encoder, nv12, scaler) =
+            open_video_encoder(video, width, height, fps, global_header)?;
         let video_time_base = video_encoder.time_base();
         let mut video_ost = octx.add_stream(video_encoder.codec())?;
         let video_stream_index = video_ost.index();
         video_ost.set_parameters(&video_encoder);
 
+        let is_webm = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("webm"));
         let audio_state = match audio {
-            Some((sample_rate, channels, settings)) => Some(open_audio_stream(
-                &mut octx,
-                settings.codec.ffmpeg_name(),
-                sample_rate,
-                channels,
-                settings.bitrate_kbps,
-                (settings.codec == AudioCodec::Aac).then_some(settings.fast_coder),
-                global_header,
-            )?),
-            None => None,
+            Some((sample_rate, channels, settings)) if video.codec != VideoCodec::Gif => {
+                let codec = if is_webm && settings.codec != AudioCodec::Opus {
+                    AudioCodec::Opus
+                } else {
+                    settings.codec
+                };
+                Some(open_audio_stream(
+                    &mut octx,
+                    codec.ffmpeg_name(),
+                    sample_rate,
+                    channels,
+                    settings.bitrate_kbps,
+                    (codec == AudioCodec::Aac).then_some(settings.fast_coder),
+                    global_header,
+                )?)
+            }
+            _ => None,
         };
 
         octx.write_header()?;
@@ -376,6 +560,8 @@ impl Encoder {
             ost_time_base: video_ost_time_base,
             next_pts: 0,
             nv12,
+            staging_yuv: None,
+            scaler,
         };
 
         let audio = audio_state.map(|mut state| {
@@ -396,27 +582,40 @@ impl Encoder {
         let chroma_width = width.div_ceil(2);
         let (luma, chroma) = i420.split_at(width * height);
         let (u, v) = chroma.split_at(chroma.len() / 2);
-        let mut frame = match &mut video.nv12 {
+        let pts = video.next_pts;
+        match &mut video.nv12 {
             Some(nv12) => {
                 detach_from_upload(nv12)?;
                 fill_plane(nv12, 0, luma, width);
                 interleave_chroma(nv12, u, v, chroma_width);
                 // SAFETY: the encoder was opened with `hw_frames_ctx`
                 // (`attach_vulkan_frames`).
-                unsafe { upload((*video.encoder.as_ptr()).hw_frames_ctx, nv12)? }
+                let mut frame = unsafe { upload((*video.encoder.as_ptr()).hw_frames_ctx, nv12)? };
+                frame.set_pts(Some(pts));
+                frame.set_kind(ffmpeg::picture::Type::None);
+                send_retrying!(&mut self.octx, video, video.encoder.send_frame(&frame))?;
             }
             None => {
-                let mut yuv =
-                    ffmpeg::frame::Video::new(Pixel::YUV420P, width as u32, height as u32);
-                fill_plane(&mut yuv, 0, luma, width);
-                fill_plane(&mut yuv, 1, u, chroma_width);
-                fill_plane(&mut yuv, 2, v, chroma_width);
-                yuv
+                let yuv = video.staging_yuv.get_or_insert_with(|| {
+                    ffmpeg::frame::Video::new(Pixel::YUV420P, width as u32, height as u32)
+                });
+                detach_if_busy(yuv, Pixel::YUV420P)?;
+                fill_plane(yuv, 0, luma, width);
+                fill_plane(yuv, 1, u, chroma_width);
+                fill_plane(yuv, 2, v, chroma_width);
+                if let Some((scaler, dst)) = &mut video.scaler {
+                    detach_if_busy(dst, dst.format())?;
+                    scaler.run(yuv, dst)?;
+                    dst.set_pts(Some(pts));
+                    dst.set_kind(ffmpeg::picture::Type::None);
+                    send_retrying!(&mut self.octx, video, video.encoder.send_frame(dst))?;
+                } else {
+                    yuv.set_pts(Some(pts));
+                    yuv.set_kind(ffmpeg::picture::Type::None);
+                    send_retrying!(&mut self.octx, video, video.encoder.send_frame(yuv))?;
+                }
             }
-        };
-        frame.set_pts(Some(video.next_pts));
-        frame.set_kind(ffmpeg::picture::Type::None);
-        send_retrying!(&mut self.octx, video, video.encoder.send_frame(&frame))?;
+        }
         video.next_pts += 1;
         drain_packets(
             &mut self.octx,
@@ -444,7 +643,13 @@ impl Encoder {
         for chunk in &mut chunks {
             write_audio_chunk(octx, audio, chunk)?;
         }
-        audio.pending = chunks.remainder().to_vec();
+        let keep = chunks.remainder().len();
+        let start = pending.len() - keep;
+        if keep > 0 && start > 0 {
+            pending.copy_within(start.., 0);
+        }
+        pending.truncate(keep);
+        audio.pending = pending;
         Ok(())
     }
 
@@ -566,7 +771,13 @@ impl AudioFileEncoder {
         for chunk in &mut chunks {
             write_audio_chunk(octx, audio, chunk)?;
         }
-        audio.pending = chunks.remainder().to_vec();
+        let keep = chunks.remainder().len();
+        let start = pending.len() - keep;
+        if keep > 0 && start > 0 {
+            pending.copy_within(start.., 0);
+        }
+        pending.truncate(keep);
+        audio.pending = pending;
         Ok(())
     }
 
@@ -712,24 +923,35 @@ fn open_audio_stream(
     })
 }
 
-/// The video encoder of `settings`, opened, and the NV12 staging frame if
-/// it takes GPU frames.
+/// The video encoder of `settings`, opened, plus optional NV12 staging frame
+/// (Vulkan) or pixel format scaler (ProRes, GIF).
+type OpenedVideo = (
+    encoder::Video,
+    Option<ffmpeg::frame::Video>,
+    Option<(ffmpeg::software::scaling::Context, ffmpeg::frame::Video)>,
+);
+
 fn open_video_encoder(
     settings: &VideoSettings,
     width: u32,
     height: u32,
     fps: vv_core::Rational,
     global_header: bool,
-) -> Result<(encoder::Video, Option<ffmpeg::frame::Video>), crate::MediaError> {
+) -> Result<OpenedVideo, crate::MediaError> {
     let name = settings.codec.ffmpeg_name();
     let codec = encoder::find_by_name(name)
         .ok_or_else(|| crate::MediaError::NoStream(format!("encoder {name} not available")))?;
     let mut ctx = codec::context::Context::new_with_codec(codec)
         .encoder()
         .video()?;
+    let target_fmt = match settings.codec {
+        VideoCodec::ProRes => Pixel::YUV422P10LE,
+        VideoCodec::Gif => Pixel::RGB8,
+        _ => Pixel::YUV420P,
+    };
     ctx.set_width(width);
     ctx.set_height(height);
-    ctx.set_format(Pixel::YUV420P);
+    ctx.set_format(target_fmt);
     ctx.set_time_base(ffmpeg::Rational::new(fps.den, fps.num));
     ctx.set_frame_rate(Some(ffmpeg::Rational::new(fps.num, fps.den)));
     ctx.set_colorspace(ffmpeg::color::Space::BT709);
@@ -762,6 +984,12 @@ fn open_video_encoder(
             (*raw).rc_buffer_size = max_rate.min(i64::from(i32::MAX)) as i32;
         }
     }
+    if settings.codec.family() == VideoCodecFamily::Hevc {
+        // hvc1 is required by Apple/QuickTime and web players for HEVC in MP4/MOV.
+        unsafe {
+            (*ctx.as_mut_ptr()).codec_tag = u32::from_le_bytes(*b"hvc1");
+        }
+    }
     match (settings.codec, settings.bitrate) {
         (VideoCodec::X264, None) => opts.set("crf", &quality),
         (VideoCodec::X264, Some(target)) => {
@@ -769,23 +997,73 @@ fn open_video_encoder(
                 opts.set("nal-hrd", "cbr");
             }
         }
-        (VideoCodec::Nvenc, None) => {
+        (VideoCodec::X265, None) => {
+            opts.set("crf", &quality);
+            opts.set("x265-params", "log-level=error");
+        }
+        (VideoCodec::X265, Some(target)) => {
+            let max_kbps = if target.constant {
+                target.kbps
+            } else {
+                target.kbps * 3 / 2
+            };
+            let params = if target.constant {
+                format!("log-level=error:vbv-maxrate={max_kbps}:vbv-bufsize={max_kbps}:cbr=1")
+            } else {
+                format!("log-level=error:vbv-maxrate={max_kbps}:vbv-bufsize={max_kbps}")
+            };
+            opts.set("x265-params", &params);
+        }
+        (VideoCodec::SvtAv1, None) => opts.set("crf", &quality),
+        (VideoCodec::SvtAv1, Some(target)) => {
+            opts.set(
+                "svtav1-params",
+                if target.constant { "rc=2" } else { "rc=1" },
+            );
+        }
+        (VideoCodec::Vp9, None) => {
+            let threads = std::thread::available_parallelism()
+                .map_or(4, |n| n.get().min(16))
+                .to_string();
+            ctx.set_bit_rate(0);
+            opts.set("crf", &quality);
+            opts.set("row-mt", "1");
+            opts.set("cpu-used", "4");
+            opts.set("threads", &threads);
+        }
+        (VideoCodec::Vp9, Some(_)) => {
+            let threads = std::thread::available_parallelism()
+                .map_or(4, |n| n.get().min(16))
+                .to_string();
+            opts.set("row-mt", "1");
+            opts.set("cpu-used", "4");
+            opts.set("threads", &threads);
+        }
+        (VideoCodec::ProRes, _) => {
+            opts.set("profile", &quality);
+            opts.set("threads", "auto");
+            ctx.set_bit_rate(0);
+        }
+        (VideoCodec::Gif, _) => {
+            ctx.set_bit_rate(0);
+        }
+        (VideoCodec::Nvenc | VideoCodec::HevcNvenc | VideoCodec::Av1Nvenc, None) => {
             // Without bit_rate at 0, NVENC ignores `cq` and stays on the
             // context's default bitrate.
             ctx.set_bit_rate(0);
             opts.set("rc", "vbr");
             opts.set("cq", &quality);
         }
-        (VideoCodec::Nvenc, Some(target)) => {
+        (VideoCodec::Nvenc | VideoCodec::HevcNvenc | VideoCodec::Av1Nvenc, Some(target)) => {
             opts.set("rc", if target.constant { "cbr" } else { "vbr" });
         }
-        (VideoCodec::VideoToolbox, None) => {
+        (VideoCodec::VideoToolbox | VideoCodec::HevcVideoToolbox, None) => {
             // `-q:v`: constant quality, Apple Silicon only.
             flags |= codec::Flags::QSCALE;
             ctx.set_global_quality(settings.quality as i32 * ffmpeg::ffi::FF_QP2LAMBDA);
         }
-        (VideoCodec::VideoToolbox, Some(_)) => {}
-        (VideoCodec::Vulkan, bitrate) => {
+        (VideoCodec::VideoToolbox | VideoCodec::HevcVideoToolbox, Some(_)) => {}
+        (VideoCodec::Vulkan | VideoCodec::HevcVulkan | VideoCodec::Av1Vulkan, bitrate) => {
             // SAFETY: a context not opened yet.
             unsafe { attach_vulkan_frames(ctx.as_mut_ptr())? };
             match bitrate {
@@ -798,8 +1076,23 @@ fn open_video_encoder(
             nv12 = Some(ffmpeg::frame::Video::new(Pixel::NV12, width, height));
         }
     }
+    let scaler = if target_fmt != Pixel::YUV420P {
+        let sws = ffmpeg::software::scaling::Context::get(
+            Pixel::YUV420P,
+            width,
+            height,
+            target_fmt,
+            width,
+            height,
+            ffmpeg::software::scaling::Flags::BILINEAR,
+        )?;
+        let dst = ffmpeg::frame::Video::new(target_fmt, width, height);
+        Some((sws, dst))
+    } else {
+        None
+    };
     ctx.set_flags(flags);
-    Ok((ctx.open_with(opts)?, nv12))
+    Ok((ctx.open_with(opts)?, nv12, scaler))
 }
 
 /// Gives `ctx` a pool of NV12 frames on the first Vulkan device.
@@ -861,6 +1154,26 @@ fn vulkan_frames(
         }
         Ok(frames)
     }
+}
+
+/// Allocates a fresh staging frame only when the encoder still holds a
+/// reference to the previous one; otherwise reuses the existing buffer.
+fn detach_if_busy(
+    frame: &mut ffmpeg::frame::Video,
+    format: Pixel,
+) -> Result<(), crate::MediaError> {
+    // SAFETY: a valid frame.
+    if unsafe { ffmpeg::ffi::av_frame_is_writable(frame.as_mut_ptr()) } == 0 {
+        let fresh = ffmpeg::frame::Video::new(format, frame.width(), frame.height());
+        if fresh.planes() == 0 {
+            return Err(ffmpeg::Error::Other {
+                errno: ffmpeg::error::ENOMEM,
+            }
+            .into());
+        }
+        *frame = fresh;
+    }
+    Ok(())
 }
 
 /// FFmpeg's Vulkan upload may map `nv12`'s memory and read it after

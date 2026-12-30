@@ -47,3 +47,31 @@ fn short_words_and_unrelated_names_do_not_match() {
     assert!(same_word("spiaggia", "spiagge"));
     assert!(same_word("citta", "citta"));
 }
+
+#[test]
+fn synonyms_and_phrases_rank_above_weak_matches() {
+    let (cash, coffee, sunset_sea, generic_sunset) = (ids(0), ids(1), ids(2), ids(3));
+    let media = vec![
+        (cash, "cash_rain.mp4".to_string(), 4.0),
+        (coffee, "espresso_morning.png".to_string(), 3.0),
+        (generic_sunset, "tramonto.mp4".to_string(), 3.0),
+        (sunset_sea, "tramonto_spiaggia.mp4".to_string(), 3.0),
+    ];
+    let words: Vec<(String, f64, f64)> = [
+        ("servono", 0.0),
+        ("soldi", 0.5),
+        ("poi", 4.0),
+        ("caffè", 4.5),
+        ("al", 8.0),
+        ("tramonto", 8.5),
+        ("spiaggia", 9.0),
+    ]
+    .iter()
+    .map(|(w, s)| (w.to_string(), *s, s + 0.3))
+    .collect();
+    let shots = plan(&words, &media);
+    assert_eq!(shots.len(), 3, "{shots:?}");
+    assert_eq!(shots[0].0, cash);
+    assert_eq!(shots[1].0, coffee);
+    assert_eq!(shots[2].0, sunset_sea);
+}

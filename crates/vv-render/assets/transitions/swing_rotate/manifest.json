@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Swing rotate",
+    "it": "Rotazione swing"
+  },
+  "category": "dynamic",
+  "default_secs": 0.55,
+  "params": []
+}

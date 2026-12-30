@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Zoom push out",
+    "it": "Zoom avanti uscita"
+  },
+  "category": "out",
+  "default_secs": 0.5
+}

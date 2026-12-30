@@ -36,8 +36,15 @@ async fn tools_are_listed_with_schemas_and_errors_are_tool_errors() {
     let info = client.peer_info().unwrap();
     assert_eq!(info.server_info.as_ref().unwrap().name, "tandem");
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 115);
+    assert_eq!(tools.len(), 122);
     for expected in [
+        "enhance_voice",
+        "list_export_presets",
+        "list_style_packs",
+        "apply_style_pack",
+        "plan_broll",
+        "magic_edit",
+        "measure_loudness",
         "analyze_reference",
         "set_clip_speed",
         "generate_captions",

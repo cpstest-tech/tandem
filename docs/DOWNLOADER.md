@@ -44,7 +44,7 @@ notification.
   in the dialog (`--cookies-from-browser`).
 
 Files for the library are downloaded into the cache
-(`$XDG_CACHE_HOME/venturi/downloads`), since the library keeps its own
+(`$XDG_CACHE_HOME/tandem/downloads`), since the library keeps its own
 copy; files for a project stay in `$XDG_DATA_HOME/tandem/downloads`.
 
 Only download what you have the rights to use.

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "id": "pov_badge",
+  "name": "POV Badge",
+  "category": "social",
+  "tags": [
+    "pov",
+    "meme",
+    "tiktok",
+    "reels",
+    "badge"
+  ],
+  "duration": 3.5,
+  "layers": [
+    {
+      "text": "POV: it finally works",
+      "font": "Poppins",
+      "size": 68,
+      "color": "#111111",
+      "weight": 700,
+      "position": [
+        0,
+        300
+      ],
+      "background": {
+        "color": "#FFFFFF",
+        "padding": 0.3,
+        "corner_radius": 0.25,
+        "opacity": 95
+      },
+      "anim": {
+        "in": {
+          "preset": "pop",
+          "duration": 0.38
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        }
+      }
+    }
+  ],
+  "subtitle": {
+    "word_by_word": false,
+    "size": 0.055
+  }
+}

@@ -62,8 +62,8 @@ pub use otio::{
     media_url_count, project_from_otio,
 };
 pub use persistence::{
-    CURRENT_FORMAT_VERSION, PersistenceError, load_project, project_to_string, save_project,
-    write_atomic,
+    CURRENT_FORMAT_VERSION, PersistenceError, load_project, project_to_string, resolve_links,
+    save_project, write_atomic,
 };
 pub use pool::{
     AddEntities, DeleteFolder, MoveFolder, RenameFolder, RenameTimeline, SetMediaFolder,

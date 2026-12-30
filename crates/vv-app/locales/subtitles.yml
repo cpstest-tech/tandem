@@ -115,6 +115,10 @@ subtitles.category_word:
   en: "Word by word"
   it: "Word by word"
 
+subtitles.category_karaoke:
+  en: "Karaoke"
+  it: "Karaoke"
+
 subtitles.category_line:
   en: "Line"
   it: "Riga"
@@ -162,6 +166,54 @@ subtitles.tpl_line_typewriter:
 subtitles.tpl_line_yellow:
   en: "Yellow"
   it: "Giallo"
+
+subtitles.tpl_word_neon_pink:
+  en: "Neon pink"
+  it: "Rosa neon"
+
+subtitles.tpl_word_box_black:
+  en: "Dark box"
+  it: "Box scuro"
+
+subtitles.tpl_word_box_yellow:
+  en: "Yellow box"
+  it: "Box giallo"
+
+subtitles.tpl_word_green_hype:
+  en: "Green hype"
+  it: "Verde hype"
+
+subtitles.tpl_karaoke_yellow:
+  en: "Karaoke yellow"
+  it: "Karaoke giallo"
+
+subtitles.tpl_karaoke_green:
+  en: "Karaoke green"
+  it: "Karaoke verde"
+
+subtitles.tpl_karaoke_cyan:
+  en: "Karaoke cyan"
+  it: "Karaoke ciano"
+
+subtitles.tpl_karaoke_box:
+  en: "Karaoke box"
+  it: "Karaoke box"
+
+subtitles.tpl_line_netflix:
+  en: "Cinema"
+  it: "Cinema"
+
+subtitles.tpl_line_glass_pill:
+  en: "Glass pill"
+  it: "Pillola vetro"
+
+subtitles.tpl_line_editorial:
+  en: "Editorial"
+  it: "Editoriale"
+
+subtitles.tpl_line_minimal:
+  en: "Minimal"
+  it: "Minimale"
 
 subtitles.tpl_custom:
   en: "Custom style"

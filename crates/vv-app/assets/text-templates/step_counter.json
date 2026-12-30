@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "id": "step_counter",
+  "name": "Step Counter",
+  "category": "titles",
+  "tags": [
+    "tutorial",
+    "step",
+    "list",
+    "top",
+    "number"
+  ],
+  "duration": 3.5,
+  "layers": [
+    {
+      "text": "01",
+      "font": "Anton",
+      "size": 150,
+      "color": "#FFD60A",
+      "weight": 400,
+      "position": [
+        -260,
+        0
+      ],
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -6
+          ],
+          "blur": 12,
+          "opacity": 70
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "slam",
+          "duration": 0.38
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        }
+      }
+    },
+    {
+      "text": "START STRONG",
+      "font": "Montserrat",
+      "size": 78,
+      "color": "#FFFFFF",
+      "weight": 900,
+      "case": "upper",
+      "position": [
+        110,
+        0
+      ],
+      "start": 0.12,
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -5
+          ],
+          "blur": 10,
+          "opacity": 70
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "slide",
+          "duration": 0.45
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        }
+      }
+    }
+  ]
+}

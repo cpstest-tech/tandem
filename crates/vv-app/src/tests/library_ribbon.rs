@@ -558,8 +558,10 @@ fn search_finds_templates_across_categories() {
 fn a_category_shows_only_its_templates() {
     let app = VenturiApp::default();
     let cards = app.text_cards(Category::Template(TextCategory::Karaoke));
-    assert_eq!(cards.len(), 1);
-    assert_eq!(cards[0].id, "karaoke_pop");
+    let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(cards.len(), 2, "{ids:?}");
+    assert!(ids.contains(&"karaoke_pop"));
+    assert!(ids.contains(&"karaoke_green_hype"));
 }
 
 #[test]

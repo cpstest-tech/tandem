@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "karaoke_green_hype",
+  "name": "Karaoke Green",
+  "category": "karaoke",
+  "tags": [
+    "karaoke",
+    "hormozi",
+    "green",
+    "captions",
+    "viral"
+  ],
+  "duration": 4.0,
+  "layers": [
+    {
+      "text": "Watch this right now",
+      "font": "Poppins",
+      "size": 115,
+      "color": "#FFFFFF",
+      "weight": 900,
+      "case": "upper",
+      "line_spacing": 6,
+      "strokes": [
+        {
+          "color": "#000000",
+          "width": 12
+        }
+      ],
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -8
+          ],
+          "blur": 10,
+          "opacity": 75
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "pop",
+          "duration": 0.35
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.2
+        },
+        "karaoke": {
+          "color": "#2EFF6E",
+          "scale": 1.18,
+          "keep_past": false
+        }
+      }
+    }
+  ],
+  "subtitle": {
+    "word_by_word": false,
+    "size": 0.07
+  }
+}

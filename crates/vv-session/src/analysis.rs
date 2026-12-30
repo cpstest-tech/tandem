@@ -129,6 +129,55 @@ pub fn timeline_audio_levels(
     ))
 }
 
+/// Integrated EBU R128 loudness (LUFS) and true peak (dBTP) of a timeline range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LoudnessReading {
+    pub integrated_lufs: Option<f32>,
+    pub true_peak_dbtp: Option<f32>,
+}
+
+/// Measures EBU R128 integrated loudness and true peak after the timeline mixer.
+pub fn timeline_loudness(
+    project: &Project,
+    timeline_id: TimelineId,
+    range: std::ops::Range<FrameIdx>,
+) -> Result<LoudnessReading, ExportError> {
+    let timeline = project
+        .timelines
+        .get(timeline_id)
+        .ok_or(ExportError::TimelineNotFound)?;
+    let fps = timeline.fps.as_f64();
+    let samples = timeline_frame_to_sample(range.start, fps, PROJECT_SAMPLE_RATE)
+        ..timeline_frame_to_sample(range.end, fps, PROJECT_SAMPLE_RATE);
+    let mut loudness = vv_audio::loudness::LevelMeter::new(
+        vv_core::NormalizeMode::Loudness,
+        PROJECT_SAMPLE_RATE,
+        PROJECT_CHANNELS,
+    );
+    let mut peak = vv_audio::loudness::LevelMeter::new(
+        vv_core::NormalizeMode::TruePeak,
+        PROJECT_SAMPLE_RATE,
+        PROJECT_CHANNELS,
+    );
+    crate::audio_render::render_offline(
+        project,
+        timeline,
+        samples,
+        &mut crate::audio_render::LevelCache::on_disk(),
+        |chunk| {
+            loudness.push(chunk);
+            peak.push(chunk);
+            ControlFlow::Continue(())
+        },
+    )?;
+    let l = loudness.finish();
+    let p = peak.finish();
+    Ok(LoudnessReading {
+        integrated_lufs: (l > 0.0).then(|| to_db(l)),
+        true_peak_dbtp: (p > 0.0).then(|| to_db(p)),
+    })
+}
+
 /// Mono samples at `rate` of one audio stream from second `from` to `to`,
 /// handed to `on_samples` chunk by chunk.
 pub(crate) fn decode_mono(

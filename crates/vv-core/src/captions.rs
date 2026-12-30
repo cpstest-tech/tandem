@@ -47,6 +47,7 @@ impl Default for Captions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemplateCategory {
     WordByWord,
+    Karaoke,
     Line,
 }
 
@@ -76,6 +77,12 @@ pub struct SubtitleTemplate {
     halo: bool,
     /// Id of the In animation of each clip, see `text_anim_presets::subtitle_in`.
     enter: Option<&'static str>,
+    /// Optional font family override (empty = `SUBTITLE_FONT`).
+    font: &'static str,
+    /// Optional RGB colour of the background box (default black).
+    box_color: [f32; 3],
+    /// Optional karaoke highlight `(rgb, scale, keep_past)`.
+    karaoke: Option<([f32; 3], f32, bool)>,
 }
 
 pub const DEFAULT_TEMPLATE: &str = "line_classic";
@@ -104,12 +111,48 @@ const fn template(
         box_alpha,
         halo,
         enter,
+        font: "",
+        box_color: [0.0, 0.0, 0.0],
+        karaoke: None,
     }
 }
 
-use TemplateCategory::{Line, WordByWord};
+#[allow(clippy::too_many_arguments)]
+const fn template_ex(
+    id: &'static str,
+    category: TemplateCategory,
+    reveal: Reveal,
+    size: f32,
+    weight: u16,
+    case: FontCase,
+    color: [f32; 3],
+    box_alpha: f32,
+    box_color: [f32; 3],
+    halo: bool,
+    enter: Option<&'static str>,
+    font: &'static str,
+    karaoke: Option<([f32; 3], f32, bool)>,
+) -> SubtitleTemplate {
+    SubtitleTemplate {
+        id,
+        category,
+        reveal,
+        size,
+        weight,
+        case,
+        color,
+        box_alpha,
+        halo,
+        enter,
+        font,
+        box_color,
+        karaoke,
+    }
+}
 
-pub const TEMPLATES: [SubtitleTemplate; 9] = [
+use TemplateCategory::{Karaoke, Line, WordByWord};
+
+pub const TEMPLATES: [SubtitleTemplate; 21] = [
     template(
         "word_pop",
         WordByWord,
@@ -218,6 +261,186 @@ pub const TEMPLATES: [SubtitleTemplate; 9] = [
         false,
         Some("sub_typewriter"),
     ),
+    template_ex(
+        "karaoke_yellow",
+        Karaoke,
+        Reveal::Line,
+        0.065,
+        900,
+        FontCase::Upper,
+        [1.0, 1.0, 1.0],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_fade"),
+        "Poppins",
+        Some(([1.0, 0.86, 0.05], 1.15, true)),
+    ),
+    template_ex(
+        "karaoke_green",
+        Karaoke,
+        Reveal::Line,
+        0.068,
+        900,
+        FontCase::Upper,
+        [1.0, 1.0, 1.0],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_pop"),
+        "Poppins",
+        Some(([0.18, 0.95, 0.42], 1.18, false)),
+    ),
+    template_ex(
+        "karaoke_cyan",
+        Karaoke,
+        Reveal::Line,
+        0.065,
+        800,
+        FontCase::Upper,
+        [0.92, 0.95, 1.0],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_rise"),
+        "Montserrat",
+        Some(([0.0, 0.9, 1.0], 1.14, true)),
+    ),
+    template_ex(
+        "karaoke_box",
+        Karaoke,
+        Reveal::Line,
+        0.062,
+        800,
+        FontCase::Mixed,
+        [1.0, 1.0, 1.0],
+        0.72,
+        [0.06, 0.06, 0.08],
+        false,
+        Some("sub_fade"),
+        "Poppins",
+        Some(([1.0, 0.42, 0.18], 1.12, true)),
+    ),
+    template_ex(
+        "word_neon_pink",
+        WordByWord,
+        Reveal::Single,
+        0.11,
+        900,
+        FontCase::Upper,
+        [1.0, 0.25, 0.78],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_pop"),
+        "Righteous",
+        None,
+    ),
+    template_ex(
+        "word_box_black",
+        WordByWord,
+        Reveal::Single,
+        0.095,
+        900,
+        FontCase::Upper,
+        [1.0, 1.0, 1.0],
+        0.92,
+        [0.04, 0.04, 0.05],
+        false,
+        Some("sub_pop"),
+        "Poppins",
+        None,
+    ),
+    template_ex(
+        "word_box_yellow",
+        WordByWord,
+        Reveal::Single,
+        0.095,
+        900,
+        FontCase::Upper,
+        [0.05, 0.05, 0.06],
+        0.98,
+        [1.0, 0.85, 0.08],
+        false,
+        Some("sub_slam"),
+        "Poppins",
+        None,
+    ),
+    template_ex(
+        "word_green_hype",
+        WordByWord,
+        Reveal::Single,
+        0.115,
+        900,
+        FontCase::Upper,
+        [0.2, 0.96, 0.44],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_slam"),
+        "Anton",
+        None,
+    ),
+    template_ex(
+        "line_netflix",
+        Line,
+        Reveal::Line,
+        0.052,
+        600,
+        FontCase::Mixed,
+        [1.0, 1.0, 1.0],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_fade"),
+        "Space Grotesk",
+        None,
+    ),
+    template_ex(
+        "line_glass_pill",
+        Line,
+        Reveal::Line,
+        0.054,
+        700,
+        FontCase::Mixed,
+        [1.0, 1.0, 1.0],
+        0.48,
+        [0.12, 0.14, 0.18],
+        false,
+        Some("sub_fade"),
+        "Space Grotesk",
+        None,
+    ),
+    template_ex(
+        "line_editorial",
+        Line,
+        Reveal::Line,
+        0.06,
+        700,
+        FontCase::Mixed,
+        [0.98, 0.95, 0.88],
+        0.0,
+        [0.0, 0.0, 0.0],
+        true,
+        Some("sub_rise"),
+        "Playfair Display",
+        None,
+    ),
+    template_ex(
+        "line_minimal",
+        Line,
+        Reveal::Line,
+        0.048,
+        600,
+        FontCase::Upper,
+        [0.95, 0.95, 0.97],
+        0.55,
+        [0.05, 0.05, 0.07],
+        false,
+        Some("sub_fade"),
+        "Space Grotesk",
+        None,
+    ),
 ];
 
 impl SubtitleTemplate {
@@ -265,13 +488,15 @@ impl SubtitleTemplate {
     pub fn title(&self, text: &str, resolution: (u32, u32)) -> TitleParams {
         let height = resolution.1 as f32;
         let [r, g, b] = self.color;
+        let font_family = if !self.font.is_empty() {
+            self.font
+        } else if self.id == "word_pop" {
+            "ZY Resolve"
+        } else {
+            SUBTITLE_FONT
+        };
         let mut title = TitleParams {
-            font_family: if self.id == "word_pop" {
-                "ZY Resolve"
-            } else {
-                SUBTITLE_FONT
-            }
-            .to_owned(),
+            font_family: font_family.to_owned(),
             font_weight: if self.id == "word_pop" {
                 400
             } else {
@@ -287,10 +512,29 @@ impl SubtitleTemplate {
         };
         title.content = Keyframed::constant(text.to_owned());
         title.anim.enter = self.enter.and_then(text_anim_presets::subtitle_in);
+        if let Some(([kr, kg, kb], scale, keep_past)) = self.karaoke {
+            title.anim.karaoke = Some(crate::text_anim::Karaoke {
+                color: Rgba {
+                    r: kr,
+                    g: kg,
+                    b: kb,
+                    a: 1.0,
+                },
+                scale,
+                keep_past,
+                word_ms: Vec::new(),
+            });
+        }
         if self.box_alpha > 0.0 {
+            let [br, bg, bb] = self.box_color;
             title.background = TitleBackground {
                 enabled: true,
-                color: Rgba::BLACK,
+                color: Rgba {
+                    r: br,
+                    g: bg,
+                    b: bb,
+                    a: 1.0,
+                },
                 opacity: self.box_alpha * 100.0,
                 ..TitleBackground::default()
             };

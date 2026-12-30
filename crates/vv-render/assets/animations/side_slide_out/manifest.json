@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Side slide out",
+    "it": "Scorri lato uscita"
+  },
+  "category": "out",
+  "default_secs": 0.5
+}

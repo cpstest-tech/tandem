@@ -216,6 +216,293 @@ pub(crate) fn builtin_packs() -> Vec<StylePack> {
             }),
             ..StylePack::new("builtin.vlog", t!("style_pack.builtin_vlog"))
         },
+        StylePack {
+            description: t!("style_pack.builtin_podcast_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "karaoke_yellow".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.12,
+                speed: Speed::Slow,
+                frequency: Frequency::Low,
+                min_gap: Frequency::Low.default_gap(),
+                alternate: true,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                text_in: Some("fade".into()),
+                text_out: Some("fade".into()),
+                ..Animations::default()
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -14.0,
+                ducking_db: -18.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/dissolve".into(),
+                seconds: 0.35,
+            }),
+            safe_zone: Some(SafeZone {
+                platform: "reels".into(),
+            }),
+            ..StylePack::new("builtin.podcast", t!("style_pack.builtin_podcast"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_news_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "line_minimal".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.06,
+                speed: Speed::Normal,
+                frequency: Frequency::Low,
+                min_gap: Frequency::Low.default_gap(),
+                alternate: false,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/fade_in".into()),
+                clip_in_secs: 0.25,
+                text_in: Some("mask_reveal".into()),
+                text_out: Some("fade".into()),
+                ..Animations::default()
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -16.0,
+                ducking_db: -20.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/wipe".into(),
+                seconds: 0.35,
+            }),
+            intro: Some(Bumper {
+                template: "breaking_news".into(),
+                text: String::new(),
+            }),
+            ..StylePack::new("builtin.news", t!("style_pack.builtin_news"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_gaming_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "karaoke_green".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.24,
+                speed: Speed::Fast,
+                frequency: Frequency::High,
+                min_gap: Frequency::High.default_gap(),
+                alternate: true,
+                shift: true,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/glitch_in".into()),
+                clip_in_secs: 0.3,
+                clip_out: Some("animations/glitch_out".into()),
+                clip_out_secs: 0.25,
+                text_in: Some("slam".into()),
+                text_out: Some("fall".into()),
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -7.0,
+                ducking_db: -11.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/rgb_split_wipe".into(),
+                seconds: 0.4,
+            }),
+            intro: Some(Bumper {
+                template: "hook_stop".into(),
+                text: String::new(),
+            }),
+            safe_zone: Some(SafeZone {
+                platform: "tiktok".into(),
+            }),
+            ..StylePack::new("builtin.gaming", t!("style_pack.builtin_gaming"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_luxury_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "line_editorial".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.08,
+                speed: Speed::Slow,
+                frequency: Frequency::Low,
+                min_gap: Frequency::Low.default_gap(),
+                alternate: false,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/fade_in".into()),
+                clip_in_secs: 0.6,
+                clip_out: Some("animations/fade_out".into()),
+                clip_out_secs: 0.6,
+                text_in: Some("blur_in".into()),
+                text_out: Some("dissolve".into()),
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -9.0,
+                ducking_db: -13.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/luma_fade".into(),
+                seconds: 0.75,
+            }),
+            intro: Some(Bumper {
+                template: "quote_editorial".into(),
+                text: String::new(),
+            }),
+            ..StylePack::new("builtin.luxury", t!("style_pack.builtin_luxury"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_fitness_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "word_box_yellow".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.22,
+                speed: Speed::Fast,
+                frequency: Frequency::High,
+                min_gap: Frequency::High.default_gap(),
+                alternate: true,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/blur_zoom_in".into()),
+                clip_in_secs: 0.35,
+                clip_out: Some("animations/zoom_out_exit".into()),
+                clip_out_secs: 0.25,
+                text_in: Some("slam".into()),
+                text_out: Some("fade".into()),
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -4.0,
+                ducking_db: -8.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/speed_blur_swipe".into(),
+                seconds: 0.38,
+            }),
+            safe_zone: Some(SafeZone {
+                platform: "reels".into(),
+            }),
+            ..StylePack::new("builtin.fitness", t!("style_pack.builtin_fitness"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_music_edit_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "karaoke_cyan".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.18,
+                speed: Speed::Fast,
+                frequency: Frequency::High,
+                min_gap: Frequency::High.default_gap(),
+                alternate: true,
+                shift: true,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/flash_in".into()),
+                clip_in_secs: 0.28,
+                clip_out: Some("animations/flash_out".into()),
+                clip_out_secs: 0.22,
+                text_in: Some("pop".into()),
+                text_out: Some("dissolve".into()),
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -2.0,
+                ducking_db: -4.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/cross_zoom".into(),
+                seconds: 0.42,
+            }),
+            safe_zone: Some(SafeZone {
+                platform: "tiktok".into(),
+            }),
+            ..StylePack::new("builtin.music_edit", t!("style_pack.builtin_music_edit"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_documentary_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "line_netflix".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.07,
+                speed: Speed::Slow,
+                frequency: Frequency::Low,
+                min_gap: Frequency::Low.default_gap(),
+                alternate: false,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/fade_in".into()),
+                clip_in_secs: 0.7,
+                clip_out: Some("animations/fade_out".into()),
+                clip_out_secs: 0.7,
+                text_in: Some("fade".into()),
+                text_out: Some("fade".into()),
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -12.0,
+                ducking_db: -16.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/dip_black".into(),
+                seconds: 0.9,
+            }),
+            intro: Some(Bumper {
+                template: "chapter_card".into(),
+                text: String::new(),
+            }),
+            ..StylePack::new("builtin.documentary", t!("style_pack.builtin_documentary"))
+        },
+        StylePack {
+            description: t!("style_pack.builtin_tutorial_desc").into_owned(),
+            subtitles: Some(SubtitleStyle {
+                template: "line_glass_pill".into(),
+            }),
+            auto_zoom: Some(Zoom {
+                intensity: 1.12,
+                speed: Speed::Normal,
+                frequency: Frequency::Medium,
+                min_gap: Frequency::Medium.default_gap(),
+                alternate: true,
+                shift: false,
+            }),
+            animations: Some(Animations {
+                clip_in: Some("animations/zoom_out_settle".into()),
+                clip_in_secs: 0.4,
+                text_in: Some("slide".into()),
+                text_out: Some("fade".into()),
+                ..Animations::default()
+            }),
+            music: Some(Music {
+                file: None,
+                volume_db: -15.0,
+                ducking_db: -18.0,
+            }),
+            transition: Some(TransitionStyle {
+                asset: "transitions/slide".into(),
+                seconds: 0.45,
+            }),
+            intro: Some(Bumper {
+                template: "step_counter".into(),
+                text: String::new(),
+            }),
+            outro: Some(Bumper {
+                template: "social_cta".into(),
+                text: String::new(),
+            }),
+            ..StylePack::new("builtin.tutorial", t!("style_pack.builtin_tutorial"))
+        },
     ]
 }
 

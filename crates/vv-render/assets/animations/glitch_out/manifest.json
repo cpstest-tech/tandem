@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Glitch out",
+    "it": "Glitch uscita"
+  },
+  "category": "out",
+  "default_secs": 0.45
+}

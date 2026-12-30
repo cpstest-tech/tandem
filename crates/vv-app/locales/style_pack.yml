@@ -30,6 +30,54 @@ style_pack.builtin_vlog:
 style_pack.builtin_vlog_desc:
   en: "Warm and casual: yellow captions, side slides between shots, music a little louder."
   it: "Caldo e informale: sottotitoli gialli, scorrimenti laterali tra le inquadrature, musica un po' più alta."
+style_pack.builtin_podcast:
+  en: "Podcast"
+  it: "Podcast"
+style_pack.builtin_podcast_desc:
+  en: "Karaoke yellow captions, gentle punch-ins, smooth dissolves, quiet music ducked under speech."
+  it: "Sottotitoli karaoke gialli, zoom leggeri, dissolvenze morbide, musica bassa sotto la voce."
+style_pack.builtin_news:
+  en: "News"
+  it: "Notiziario"
+style_pack.builtin_news_desc:
+  en: "Clean minimal captions, crisp wipes, breaking banner intro, strong voice priority."
+  it: "Sottotitoli minimali puliti, tendine nette, banner iniziale, priorità alla voce."
+style_pack.builtin_gaming:
+  en: "Gaming Hype"
+  it: "Gaming Hype"
+style_pack.builtin_gaming_desc:
+  en: "High-energy karaoke green captions, glitch cuts, RGB wipes, aggressive punch-ins."
+  it: "Sottotitoli karaoke verdi, glitch, tendine RGB, zoom energici."
+style_pack.builtin_luxury:
+  en: "Minimal Luxury"
+  it: "Lusso Minimale"
+style_pack.builtin_luxury_desc:
+  en: "Editorial serif captions, slow fades, luma transitions, understated pacing."
+  it: "Sottotitoli serif editoriali, dissolvenze lente, transizioni luminose, ritmo elegante."
+style_pack.builtin_fitness:
+  en: "Fitness"
+  it: "Fitness"
+style_pack.builtin_fitness_desc:
+  en: "Bold yellow-box words, fast zooms, speed swipe transitions, punchy music level."
+  it: "Parole in box giallo, zoom veloci, transizioni swipe, musica incisiva."
+style_pack.builtin_music_edit:
+  en: "Music Edit"
+  it: "Edit Musicale"
+style_pack.builtin_music_edit_desc:
+  en: "Cyan karaoke lyrics, flash cuts, cross-zoom transitions, music front and center."
+  it: "Karaoke ciano, tagli flash, transizioni cross-zoom, musica protagonista."
+style_pack.builtin_documentary:
+  en: "Documentary"
+  it: "Documentario"
+style_pack.builtin_documentary_desc:
+  en: "Cinema subtitles, slow dips to black, chapter title card, calm voice-first mix."
+  it: "Sottotitoli cinema, passaggi lenti al nero, titolo capitolo, mix calmo sulla voce."
+style_pack.builtin_tutorial:
+  en: "Tutorial"
+  it: "Tutorial"
+style_pack.builtin_tutorial_desc:
+  en: "Glass-pill captions, step counter intro, subscribe outro, subtle zooms and slides."
+  it: "Sottotitoli pillola vetro, intro con numero, outro iscrizione, zoom e scorrimenti discreti."
 style_pack.builtin:
   en: "Built-in"
   it: "Predefinito"

@@ -3209,6 +3209,138 @@ impl LevelSpeed {
     pub const ALL: [LevelSpeed; 3] = [LevelSpeed::Slow, LevelSpeed::Medium, LevelSpeed::Fast];
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VoiceEnhancePreset {
+    Podcast,
+    YouTube,
+    ClearSpeech,
+}
+
+impl VoiceEnhancePreset {
+    pub const ALL: [VoiceEnhancePreset; 3] = [
+        VoiceEnhancePreset::Podcast,
+        VoiceEnhancePreset::YouTube,
+        VoiceEnhancePreset::ClearSpeech,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Podcast => "podcast",
+            Self::YouTube => "youtube",
+            Self::ClearSpeech => "clear_speech",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "podcast" => Some(Self::Podcast),
+            "youtube" | "yt" => Some(Self::YouTube),
+            "clear_speech" | "clear" | "speech" | "voice" => Some(Self::ClearSpeech),
+            _ => None,
+        }
+    }
+
+    pub fn target_lufs(self) -> f32 {
+        match self {
+            Self::Podcast => -16.0,
+            Self::YouTube => -14.0,
+            Self::ClearSpeech => -15.0,
+        }
+    }
+
+    /// Ready-to-apply track effect chain: denoise -> auto level -> vocal EQ -> multiband glue.
+    pub fn effects(self) -> Vec<AudioEffect> {
+        let (strength, max_gain_db, speed, presence_db, air_db, comp_ratio) = match self {
+            Self::Podcast => (
+                NoiseStrength::Medium,
+                14.0,
+                LevelSpeed::Medium,
+                2.5,
+                1.5,
+                3.5,
+            ),
+            Self::YouTube => (NoiseStrength::Low, 12.0, LevelSpeed::Fast, 3.0, 2.0, 3.0),
+            Self::ClearSpeech => (NoiseStrength::High, 15.0, LevelSpeed::Medium, 3.5, 1.0, 4.0),
+        };
+        let eq = Equalizer {
+            bands: [
+                EqBand {
+                    enabled: true,
+                    shape: EqShape::HighPass,
+                    freq_hz: 85.0,
+                    gain_db: 0.0,
+                    q: EqBand::Q_DEFAULT,
+                },
+                EqBand {
+                    enabled: true,
+                    shape: EqShape::LowShelf,
+                    freq_hz: 130.0,
+                    gain_db: -1.5,
+                    q: EqBand::Q_DEFAULT,
+                },
+                EqBand {
+                    enabled: true,
+                    shape: EqShape::Peak,
+                    freq_hz: 280.0,
+                    gain_db: -2.5,
+                    q: 1.4,
+                },
+                EqBand {
+                    enabled: true,
+                    shape: EqShape::Peak,
+                    freq_hz: 3200.0,
+                    gain_db: presence_db,
+                    q: 1.2,
+                },
+                EqBand {
+                    enabled: true,
+                    shape: EqShape::HighShelf,
+                    freq_hz: 9500.0,
+                    gain_db: air_db,
+                    q: EqBand::Q_DEFAULT,
+                },
+                EqBand::new(EqShape::LowPass, 18_000.0, false),
+            ],
+        };
+        let multiband = MultibandCompressor {
+            crossovers_hz: [220.0, 2800.0],
+            bands: [
+                CompressorBand {
+                    threshold_db: -22.0,
+                    ratio: comp_ratio,
+                    attack_ms: 12.0,
+                    release_ms: 160.0,
+                    makeup_db: 1.0,
+                },
+                CompressorBand {
+                    threshold_db: -20.0,
+                    ratio: comp_ratio,
+                    attack_ms: 8.0,
+                    release_ms: 120.0,
+                    makeup_db: 1.5,
+                },
+                CompressorBand {
+                    threshold_db: -24.0,
+                    ratio: (comp_ratio - 0.5).max(1.5),
+                    attack_ms: 6.0,
+                    release_ms: 100.0,
+                    makeup_db: 0.5,
+                },
+            ],
+        };
+        vec![
+            AudioEffect::new(AudioEffectKind::NoiseReduction { strength }),
+            AudioEffect::new(AudioEffectKind::AutoLevel(AutoLevel {
+                target_lufs: self.target_lufs(),
+                max_gain_db,
+                speed,
+            })),
+            AudioEffect::new(AudioEffectKind::Equalizer(eq)),
+            AudioEffect::new(AudioEffectKind::MultibandCompressor(multiband)),
+        ]
+    }
+}
+
 /// How a normalization measures the level.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NormalizeMode {

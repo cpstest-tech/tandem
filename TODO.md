@@ -34,13 +34,13 @@ mix failed, the per-run test fixture dirs and the unclamped audio budget.
 
 ## Audio: performance
 
-- **Previewing a media** from the pool drops every decoded block of the
-  timeline (`begin(true)` clears `asked`), despite the `begin_media_pass`
-  doc.
-- **Export reader with several streams** buffers the other streams to EOF
-  when one is much shorter than its clip window (`Reader::read`).
-- **On-disk level cache** (`$XDG_CACHE_HOME/venturi/levels`) is never
-  pruned; the preview's in-memory parts grow for the session.
+- *(Fixed)* Previewing a media from the pool keeps decoded timeline blocks
+  parked (`StreamCache::timeline` / `parked` in `mix_buffers.rs`).
+- *(Fixed)* Export reader stops waiting on `reached[slot]` when one stream
+  ends before another (`audio_render.rs::Reader::read`).
+- *(Fixed)* On-disk level cache (`$XDG_CACHE_HOME/venturi/levels`) is pruned
+  to `MAX_ON_DISK_BYTES` (256 MiB) once per process by `prune_levels`.
+- The preview's in-memory parts still grow for the session.
 
 ## Audio: budget
 

@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Dip to white",
+    "it": "Flash bianco"
+  },
+  "category": "basic",
+  "default_secs": 0.45,
+  "params": []
+}

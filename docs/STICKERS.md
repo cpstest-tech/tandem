@@ -15,7 +15,7 @@ play badge on their tile; searching "animated" lists them.
 
 Only the *names* are in the repository (`crates/vv-app/assets/stickers`).
 Images are downloaded when a tile is first shown and kept in
-`$XDG_DATA_HOME/venturi/stickers/` (`thumb/` 128 px PNG, `full/` the file that
+`$XDG_DATA_HOME/tandem/stickers/` (`thumb/` 128 px PNG, `full/` the file that
 is used, `svg/` the icon sources, `src/` the downloaded animations). Nothing
 is fetched for tiles that are never scrolled to. Shapes and the procedural
 animations need no network, except the icon-based ones, which fetch their icon.

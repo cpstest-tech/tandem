@@ -150,7 +150,13 @@ fn encodes_with_every_available_codec_and_preset_choice() {
             .filter(|a| a.codec.is_available())
             .enumerate()
         {
-            let path = dir.join(format!("{codec:?}-{i}.mp4"));
+            let ext = match codec {
+                VideoCodec::Vp9 => "webm",
+                VideoCodec::ProRes => "mov",
+                VideoCodec::Gif => "gif",
+                _ => "mp4",
+            };
+            let path = dir.join(format!("{codec:?}-{i}.{ext}"));
             let video = VideoSettings {
                 codec,
                 preset: codec.presets().first().copied().unwrap_or_default().into(),
@@ -162,12 +168,18 @@ fn encodes_with_every_available_codec_and_preset_choice() {
             for _ in 0..10 {
                 encoder.write_video_frame(&frame).unwrap();
             }
-            encoder.write_audio_samples(&samples).unwrap();
+            if codec != VideoCodec::Gif {
+                encoder.write_audio_samples(&samples).unwrap();
+            }
             encoder.finish().unwrap();
 
             let meta = crate::probe::probe(&path).unwrap();
             assert_eq!((meta.width, meta.height), (256, 256), "{codec:?} {audio:?}");
-            assert!(meta.has_audio, "{codec:?} {audio:?}");
+            assert_eq!(
+                meta.has_audio,
+                codec != VideoCodec::Gif,
+                "{codec:?} {audio:?}"
+            );
         }
     }
 }

@@ -137,7 +137,7 @@ Every call below is one undo step.
 | `insert_clip(timeline_id, media_id, at, source_in?, source_out?, video_track?, audio_track?, video?, audio?)` | Overwrites what is at `at`. Puts the video on the timeline plus one linked audio clip per audio stream; audio tracks are created as needed |
 | `split(timeline_id, frame, clip_ids?)` | Returns the left and right id of each cut clip |
 | `delete_clips(timeline_id, clip_ids, ripple?)` | With `ripple`, the gaps close and linked clips go too |
-| `delete_ranges(timeline_id, ranges, ripple?, tracks?, media_id?)` | Removes `[start, end)` ranges, cutting clips at the edges. With `ripple`, every unlocked track closes up, so audio and video stay in sync. With `media_id` the ranges are frames of that media: Venturi finds that material wherever it is on the timeline, after any earlier cut, and reports the timeline ranges it removed |
+| `delete_ranges(timeline_id, ranges, ripple?, tracks?, media_id?)` | Removes `[start, end)` ranges, cutting clips at the edges. With `ripple`, every unlocked track closes up, so audio and video stay in sync. With `media_id` the ranges are frames of that media: Tandem finds that material wherever it is on the timeline, after any earlier cut, and reports the timeline ranges it removed |
 | `move_clips(timeline_id, moves)` | `moves`: `{clip_id, start, track?}`. Overwrites what is at the destination; linked clips must be listed too |
 | `trim_clip(timeline_id, clip_id, edge, frame)` | `edge` is `start` or `end`; the error names the allowed range |
 | `set_clip_speed(timeline_id, clip_ids, percent, pitch_correction?, ripple?)` | Sets media clip speed from 1% to 10,000%; `ripple` defaults to true, moving following material with the changed length |
@@ -155,7 +155,18 @@ Every call below is one undo step.
 | `set_clip_color(timeline_id, clip_ids, color)` | The clips' color on the timeline, to tag them (e.g. takes to review): a palette color or `none` for the default. Reported as `clip_color` |
 | `set_clip_masks(timeline_id, clip_id, masks)` | Video clips. Replaces the masks: `rectangle`, `ellipse` or `path` (`points`, at least 3), each with `center`, `size`, `rotation`, `roundness`, `feather`, `expansion`, `opacity` (0-100), `invert` and `mode` (`add`, `subtract`, `intersect`). Pixels of the timeline from the clip's center, Y up. On an adjustment clip they limit where its filters apply. Reported by `get_clip` under `effects.masks` |
 | `add_marker(timeline_id, at, duration?, note?, color?)`, `edit_marker`, `delete_marker` | Marker color from the palette, default yellow |
-| `undo`, `redo` | Return the name of the step |
+| `set_beat_markers(timeline_id, ...)` | Writes beat markers onto the timeline |
+| `slip_clips(timeline_id, ...)`, `replace_clip_media(timeline_id, ...)`, `close_all_gaps(timeline_id, ...)`, `set_clips_reversed(timeline_id, ...)` | Advanced timeline editing helpers |
+| `remove_track(timeline_id, track)`, `set_timeline_settings(timeline_id, ...)`, `copy_clip_attributes(...)` | Track removal, resolution/fps settings, and attribute copy/paste |
+| `create_folder`, `rename_folder`, `move_folder`, `delete_folder`, `move_media_to_folder`, `remove_media`, `relink_media`, `set_media_tags` | Full media pool organization and tagging |
+| `set_color_grade`, `set_clip_filter`, `set_clip_canvas`, `set_clip_blend_mode`, `set_clip_cutout`, `set_clip_motion`, `set_clip_voice`, `apply_filter`, `set_title_style` | Dedicated clip look, cutout, motion, voice changer, and title styling tools |
+| `add_audio_effect`, `remove_audio_effect`, `move_audio_effect`, `enhance_voice(timeline_id, track?, preset?)` | Mixer effect chain control and one-click Voice Enhance (`podcast`, `youtube`, `clear_speech`) |
+| `generate_captions`, `get_captions`, `edit_caption_line`, `apply_subtitle_template`, `import_srt`, `export_srt`, `list_subtitle_templates`, `list_text_anim_presets` | Full subtitles workflow including 21 built-in templates (with native Karaoke) and SRT round-trip |
+| `detect_silences(media_id, ...)`, `render_media_frame(media_id, frame, max_width?)` | Silence detection with optional ripple removal and direct source-media frame rendering |
+| `list_style_packs`, `apply_style_pack(timeline_id, pack_id)`, `plan_broll(timeline_id, insert?)`, `magic_edit(timeline_id, pack_id?, voice_preset?, insert_broll?)` | AI-first polish tools: 12 built-in + user style packs, bilingual IT/EN semantic B-roll planning/insertion, and one-call Magic Edit macro |
+| `list_export_presets`, `check_safe_zones(timeline_id, platform?)` | Social export presets (`tiktok`, `reels`, `shorts`, `youtube_1080p`, `youtube_4k`, `podcast_mp3`) and 9:16 safe-zone checks |
+| `list_library`, `insert_library_item`, `list_infographics`, `generate_infographic`, `render_infographic_tsx`, `revise_infographic`, `cancel_infographic`, `delete_infographic` | Shared user library and AI Infographic (Remotion) workflow |
+| `batch_edit`, `get_history`, `undo`, `redo` | Batch multiple edits into one undo step, inspect history, undo/redo |
 
 ### Seeing and hearing
 
@@ -163,6 +174,7 @@ Every call below is one undo step.
 |---|---|
 | `render_frame(timeline_id, frame, max_width?)` | A PNG of one frame (default 960 px wide). The frame is decoded exactly as the export decodes it, never taken from the preview cache |
 | `get_audio_levels(media_id + stream? \| timeline_id, start, end, window?)` | RMS and peak in dBFS per window of `window` frames (default 1). Digital silence reads -120. Measures one audio stream of a media, or everything the timeline plays mixed together. At most 20 000 windows per call |
+| `measure_loudness(timeline_id, start?, end?)` | EBU R128 / ITU-R BS.1770 integrated loudness (`integrated_lufs`) and true peak (`true_peak_dbtp`) after the timeline mixer, returning the timeline `revision` |
 | `transcribe(media_id, stream?, range?, language?)` | Words and lines spoken or sung in one audio stream, start/end in media frames, by the editor's own whisper.cpp. At most 30 minutes per call; results are kept for the session. See [Transcribing](#transcribing) |
 | `analyze_reference(media_id, stream?, range?, stills?)` | Measures a finished edit to imitate it: shots, pacing, tempo and beats, cuts on the beat, loudness, and a contact sheet PNG with one still per shot. At most 15 minutes per call. See [Artistic edits](#artistic-edits-references-music-and-lyrics) |
 

@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Zoom settle",
+    "it": "Zoom morbido"
+  },
+  "category": "in",
+  "default_secs": 0.6
+}

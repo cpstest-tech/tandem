@@ -18,6 +18,7 @@ pub struct Session {
     pub project: Project,
     pub history: History,
     path: Option<PathBuf>,
+    lock: crate::project_lock::ProjectLock,
     saved_generation: u64,
     /// `project.view` as it is in the file.
     saved_view: ProjectView,
@@ -110,26 +111,37 @@ impl Session {
     }
 
     /// Saved `project`, a copy of this session's taken at `mark`: the
-    /// session counts as saved only if nothing changed since.
+    /// session counts as saved only if nothing changed since and the project
+    /// was not switched while saving.
     pub fn finish_save(&mut self, path: PathBuf, mark: ChangeMark) {
+        if mark.epoch != self.epoch {
+            return;
+        }
+        if let Ok(lock) = crate::project_lock::ProjectLock::acquire(&path, &self.lock) {
+            self.lock = lock;
+        }
         self.path = Some(path);
         if mark == self.change_mark() {
             self.mark_saved();
-        } else if mark.epoch == self.epoch {
+        } else {
             self.saved_generation = mark.generation;
         }
     }
 
     pub fn save_to(&mut self, path: &Path) -> Result<(), PersistenceError> {
+        let lock = crate::project_lock::ProjectLock::acquire(path, &self.lock)?;
         vv_core::save_project(&self.project, path)?;
+        self.lock = lock;
         self.path = Some(path.to_path_buf());
         self.mark_saved();
         Ok(())
     }
 
     pub fn open(&mut self, path: &Path) -> Result<(), PersistenceError> {
+        let lock = crate::project_lock::ProjectLock::acquire(path, &self.lock)?;
         let project = vv_core::load_project(path)?;
         self.replace_project(project, Some(path.to_path_buf()));
+        self.lock = lock;
         Ok(())
     }
 
@@ -152,6 +164,7 @@ impl Session {
         // The new history counts from 0 again.
         self.synced_timeline_generation = self.history.generation();
         self.path = path;
+        self.lock = crate::project_lock::ProjectLock::default();
         self.epoch += 1;
         self.mark_saved();
     }

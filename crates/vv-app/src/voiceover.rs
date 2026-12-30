@@ -248,7 +248,11 @@ impl VenturiApp {
         let group = self.session.history.begin_group();
         let media_id = self.session.add_media(path, meta.clone());
         let project = &mut self.session.project;
-        let rate = Rational::conform_rate(project.timelines[timeline].fps, meta.fps);
+        let Some(target_timeline) = project.timelines.get(timeline) else {
+            self.session.history.end_group(group);
+            return Err("the timeline was removed while recording; the audio file was kept in the media pool".into());
+        };
+        let rate = Rational::conform_rate(target_timeline.fps, meta.fps);
         let (new_track, limit);
         let tracks = match target {
             TakeTarget::Armed(tracks) => {
@@ -428,7 +432,12 @@ impl VenturiApp {
         }
         window.show(ctx, |ui| {
             if let Some(take) = recording {
-                let fps = self.session.project.timelines[take.timeline].fps.as_f64();
+                let fps = self
+                    .session
+                    .project
+                    .timelines
+                    .get(take.timeline)
+                    .map_or(25.0, |t| t.fps.as_f64());
                 let elapsed = (self.timeline_state.playhead - take.start).max(0) as f64 / fps;
                 ui.horizontal(|ui| {
                     ui.colored_label(theme::ERROR, t!("voiceover.recording"));

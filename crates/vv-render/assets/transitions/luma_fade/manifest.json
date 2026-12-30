@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Luma fade",
+    "it": "Dissolvenza luminosa"
+  },
+  "category": "basic",
+  "default_secs": 0.6,
+  "params": [
+    {
+      "id": "softness",
+      "name": {
+        "en": "Softness",
+        "it": "Morbidezza"
+      },
+      "min": 0.02,
+      "max": 0.5,
+      "default": 0.16
+    }
+  ]
+}

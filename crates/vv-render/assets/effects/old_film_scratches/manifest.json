@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Film scratches",
+    "it": "Graffi pellicola"
+  },
+  "category": "style",
+  "default_secs": 3.0,
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.5
+    }
+  ]
+}

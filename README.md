@@ -69,14 +69,21 @@ have AI make slop for you.
 - **Lyrics.** Import an `.lrc` (line or word timing), align pasted lyrics to
   the transcription of the song, or lay one line every few beats; the
   subtitle templates animate them.
-- **Titles, solid colours, filters, transitions.** Applied straight from the
-  timeline, no node graph to wire up.
+- **Titles, solid colours, filters, transitions.** 136 built-in GPU shader
+  assets (30 filters, 38 transitions, 36 effects, 32 clip animations), 33 text
+  templates, 21 subtitle templates (including native karaoke highlighting), and
+  12 built-in style packs — applied straight from the timeline, no node graph
+  to wire up.
+- **One-click Voice Enhance & Smart B-roll.** Podcast/YouTube/Clear Speech
+  chains (denoise, auto level, vocal EQ, multiband compression) and bilingual
+  IT/EN phrase and synonym B-roll matching.
 - **Color correction.** Shadows, midtones, highlights and offset wheels,
   auto balance and GPU scopes (waveform, RGB parade, vectorscope,
   histogram), composed in 16-bit float.
-- **Drivable by AI agents.** A built-in MCP server lets an agent such as
-  Claude Code import, cut, measure audio, look at frames and export, on its
-  own or in the window you are editing. See [docs/MCP.md](docs/MCP.md).
+- **Drivable by AI agents.** A built-in MCP server (120+ tools) lets an agent
+  such as Claude Code import, cut, apply style packs, enhance voice, check safe
+  zones, look at frames and export, on its own or in the window you are editing.
+  See [docs/MCP.md](docs/MCP.md).
 - **Budget friendly AI.** Features can be used by Claude Code, Codex, OpenCode
   and free Gemini API. Not needing to pay massive API costs and still
   getting the full experience.

@@ -1,4 +1,12 @@
-# Gap analysis — CapCut-style workflow (phase 0)
+# Gap analysis — CapCut-style workflow (phase 0, historical)
+
+> **Note:** This document is a historical snapshot taken at commit `ddb3263`.
+> Many items listed as missing here (Home, autosave, atomic save, subtitles,
+> local Whisper transcription, auto cutout, denoise, voice changer, speed curves,
+> LUT/HSL/curves, chroma key, 136 WGSL shader assets, 21 subtitle templates,
+> 12 built-in style packs, reverse speed, and 121 MCP tools) have since been
+> implemented. Check the codebase and `docs/MCP.md` / `docs/ASSETS.md` for
+> current status.
 
 Source: `docs/spec-workflow.md` v2, compared against the code on `master`
 (`ddb3263`). `handoff.md` does not exist in the repository; `ARCHITECTURE.md`,

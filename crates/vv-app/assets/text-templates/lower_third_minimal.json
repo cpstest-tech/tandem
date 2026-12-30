@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "id": "lower_third_minimal",
+  "name": "Lower Third Minimal",
+  "category": "lower_third",
+  "tags": [
+    "lower third",
+    "minimal",
+    "clean",
+    "interview",
+    "podcast"
+  ],
+  "duration": 4.5,
+  "layers": [
+    {
+      "text": "Alex Rivera",
+      "font": "Space Grotesk",
+      "size": 68,
+      "color": "#FFFFFF",
+      "weight": 700,
+      "align": "left",
+      "position": [
+        -820,
+        -280
+      ],
+      "anchor": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -4
+          ],
+          "blur": 12,
+          "opacity": 70
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "mask_reveal",
+          "duration": 0.55
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.35
+        }
+      }
+    },
+    {
+      "text": "PRODUCT DESIGNER",
+      "font": "Space Grotesk",
+      "size": 30,
+      "color": "#00E5FF",
+      "weight": 700,
+      "case": "upper",
+      "tracking": 120,
+      "align": "left",
+      "position": [
+        -820,
+        -345
+      ],
+      "anchor": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "start": 0.15,
+      "anim": {
+        "in": {
+          "preset": "slide",
+          "duration": 0.45
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.3
+        }
+      }
+    }
+  ]
+}

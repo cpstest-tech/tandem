@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Float drift",
+    "it": "Fluttuazione"
+  },
+  "category": "combo",
+  "default_secs": 3.0
+}

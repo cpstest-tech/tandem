@@ -34,6 +34,16 @@ const SOURCES: &[&str] = bundled![
     "capcut_blue",
     "capcut_cracked",
     "capcut_purple",
+    "hook_stop",
+    "social_cta",
+    "lower_third_minimal",
+    "chapter_card",
+    "quote_editorial",
+    "pov_badge",
+    "karaoke_green_hype",
+    "live_tag",
+    "step_counter",
+    "breaking_news",
 ];
 
 /// Prefix of a template id in `Captions::template`.

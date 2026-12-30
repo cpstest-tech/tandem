@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Spin out",
+    "it": "Rotazione uscita"
+  },
+  "category": "out",
+  "default_secs": 0.55
+}

@@ -133,14 +133,29 @@ pub enum CodecChoice {
     H264,
     Hevc,
     Av1,
+    Vp9,
+    ProRes,
+    Gif,
 }
 
 impl CodecChoice {
+    pub const ALL: [Self; 6] = [
+        Self::H264,
+        Self::Hevc,
+        Self::Av1,
+        Self::Vp9,
+        Self::ProRes,
+        Self::Gif,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::H264 => "H.264",
             Self::Hevc => "HEVC (H.265)",
             Self::Av1 => "AV1",
+            Self::Vp9 => "VP9 (WebM)",
+            Self::ProRes => "ProRes 422 HQ",
+            Self::Gif => "GIF",
         }
     }
 
@@ -150,28 +165,138 @@ impl CodecChoice {
             Self::H264 => 1.0,
             Self::Hevc => 0.7,
             Self::Av1 => 0.55,
+            Self::Vp9 => 0.65,
+            Self::ProRes => 6.0,
+            Self::Gif => 2.5,
         }
     }
 
-    /// The engine encodes H.264 only.
+    pub fn family(self) -> vv_media::VideoCodecFamily {
+        match self {
+            Self::H264 => vv_media::VideoCodecFamily::H264,
+            Self::Hevc => vv_media::VideoCodecFamily::Hevc,
+            Self::Av1 => vv_media::VideoCodecFamily::Av1,
+            Self::Vp9 => vv_media::VideoCodecFamily::Vp9,
+            Self::ProRes => vv_media::VideoCodecFamily::ProRes,
+            Self::Gif => vv_media::VideoCodecFamily::Gif,
+        }
+    }
+
+    pub fn default_container(self) -> Container {
+        match self {
+            Self::H264 | Self::Hevc | Self::Av1 => Container::Mp4,
+            Self::Vp9 => Container::Webm,
+            Self::ProRes => Container::Mov,
+            Self::Gif => Container::Gif,
+        }
+    }
+
     pub fn available(self) -> bool {
-        self == Self::H264
+        vv_media::VideoCodec::family_available(self.family())
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlatformPreset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub video_mbps: f64,
+    pub target_lufs: f32,
+    pub audio_only: bool,
+    pub safe_zone: Option<&'static str>,
+}
+
+pub const PLATFORM_PRESETS: [PlatformPreset; 6] = [
+    PlatformPreset {
+        id: "tiktok",
+        label: "TikTok (9:16 1080p)",
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        video_mbps: 12.0,
+        target_lufs: -14.0,
+        audio_only: false,
+        safe_zone: Some("tiktok"),
+    },
+    PlatformPreset {
+        id: "reels",
+        label: "Instagram Reels (9:16 1080p)",
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        video_mbps: 12.0,
+        target_lufs: -14.0,
+        audio_only: false,
+        safe_zone: Some("reels"),
+    },
+    PlatformPreset {
+        id: "shorts",
+        label: "YouTube Shorts (9:16 1080p)",
+        width: 1080,
+        height: 1920,
+        fps: 60,
+        video_mbps: 16.0,
+        target_lufs: -14.0,
+        audio_only: false,
+        safe_zone: Some("shorts"),
+    },
+    PlatformPreset {
+        id: "youtube_1080p",
+        label: "YouTube (16:9 1080p)",
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        video_mbps: 12.0,
+        target_lufs: -14.0,
+        audio_only: false,
+        safe_zone: None,
+    },
+    PlatformPreset {
+        id: "youtube_4k",
+        label: "YouTube (16:9 4K)",
+        width: 3840,
+        height: 2160,
+        fps: 60,
+        video_mbps: 45.0,
+        target_lufs: -14.0,
+        audio_only: false,
+        safe_zone: None,
+    },
+    PlatformPreset {
+        id: "podcast_mp3",
+        label: "Podcast Audio (MP3)",
+        width: 0,
+        height: 0,
+        fps: 0,
+        video_mbps: 0.0,
+        target_lufs: -16.0,
+        audio_only: true,
+        safe_zone: None,
+    },
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Container {
     Mp4,
     Mov,
+    Webm,
+    Mkv,
+    Gif,
 }
 
 impl Container {
-    pub const ALL: [Self; 2] = [Self::Mp4, Self::Mov];
+    pub const ALL: [Self; 5] = [Self::Mp4, Self::Mov, Self::Webm, Self::Mkv, Self::Gif];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Mp4 => "MP4",
             Self::Mov => "MOV",
+            Self::Webm => "WebM",
+            Self::Mkv => "MKV",
+            Self::Gif => "GIF",
         }
     }
 
@@ -179,13 +304,35 @@ impl Container {
         match self {
             Self::Mp4 => "mp4",
             Self::Mov => "mov",
+            Self::Webm => "webm",
+            Self::Mkv => "mkv",
+            Self::Gif => "gif",
         }
     }
 }
 
 /// Whether `container` can hold `codec`.
 pub fn valid_combination(codec: CodecChoice, container: Container) -> bool {
-    !(codec == CodecChoice::Av1 && container == Container::Mov)
+    match container {
+        Container::Mp4 => matches!(
+            codec,
+            CodecChoice::H264 | CodecChoice::Hevc | CodecChoice::Av1
+        ),
+        Container::Mov => matches!(
+            codec,
+            CodecChoice::H264 | CodecChoice::Hevc | CodecChoice::ProRes
+        ),
+        Container::Webm => matches!(codec, CodecChoice::Vp9 | CodecChoice::Av1),
+        Container::Mkv => matches!(
+            codec,
+            CodecChoice::H264
+                | CodecChoice::Hevc
+                | CodecChoice::Av1
+                | CodecChoice::Vp9
+                | CodecChoice::ProRes
+        ),
+        Container::Gif => codec == CodecChoice::Gif,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

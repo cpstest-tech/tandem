@@ -1,0 +1,9 @@
+{
+  "kind": "animation",
+  "name": {
+    "en": "Ken Burns out",
+    "it": "Ken Burns indietro"
+  },
+  "category": "combo",
+  "default_secs": 3.0
+}

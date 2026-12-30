@@ -9,8 +9,17 @@ assets/<effects|filters|transitions|animations>/<name>/shader.wgsl
 
 Built-ins live in `crates/vv-render/assets/` and are embedded by `build.rs`
 (rebuild to pick up a new folder). Extra folders with the same layout are read
-at startup from `$XDG_DATA_HOME/venturi/assets/`; one with the id of a
+at startup from `$XDG_DATA_HOME/tandem/assets/`; one with the id of a
 built-in replaces it. The asset id saved in projects is `<kind folder>/<name>`.
+
+## Built-in catalog
+
+Tandem ships with **136** built-in WGSL shader assets (plus 1 text sticker):
+
+- **30 filters** (`basic`, `bw`, `film`): from `cinematic`, `cool`, `noir`, `vintage`, `vivid`, and `warm` through `teal_orange`, `kodak_portra`, `fuji_pro`, `bleach_bypass`, `cross_process`, `golden_hour`, `blue_hour`, `day_for_night`, `matrix_green`, `anamorphic_mood`, `vhs_90s`, `super8`, `polaroid`, `sepia_soft`, `faded_matte`, `noir_contrast`, `silver_gelatin`, `soft_mono`, `clean_studio`, `skin_warm`, `crispy_hdr`, `pastel_dream`, `cyberpunk`, and `moody_dark`.
+- **38 transitions** (`basic`, `motion`, `dynamic`, `style`, `stylize`): including `dip_white`, `luma_fade`, `iris_circle`, `clock_wipe`, `radial_wipe`, `blinds_h`, `blinds_v`, `barn_door`, `split_screen_slide`, `cross_zoom`, `rgb_split_wipe`, `camera_shutter`, `film_strip_scroll`, `speed_blur_swipe`, `elastic_zoom`, `swing_rotate`, `flip_card_3d`, `mirror_flip`, `ripple_wave`, and `halftone_wipe`.
+- **36 effects** (`motion`, `style`, `distort`, `particles`, plus 1 internal): including `vhs_lines`, `crt_scanlines`, `old_film_scratches`, `light_leak_warm`, `light_leak_rainbow`, `vignette_soft`, `halation`, `lens_flare`, `bokeh_overlay`, `heat_wave`, `liquid_ripple`, `fisheye`, `tilt_shift`, `kaleidoscope`, `duotone`, `posterize`, `edge_glow_neon`, and `spotlight_darken`.
+- **32 clip animations** (`in`, `out`, `combo`): balanced across entrance, exit, and continuous combo loops (`ken_burns_in`, `ken_burns_out`, `pendulum`, `float_drift`, `heartbeat_pulse`, `wobble_subtle`, and more).
 
 ## manifest.json
 

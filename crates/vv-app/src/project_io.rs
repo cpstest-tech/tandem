@@ -1643,6 +1643,16 @@ fn encoder_label(codec: vv_media::VideoCodec) -> &'static str {
         vv_media::VideoCodec::Nvenc => "NVENC",
         vv_media::VideoCodec::VideoToolbox => "VideoToolbox",
         vv_media::VideoCodec::Vulkan => "Vulkan",
+        vv_media::VideoCodec::X265 => "x265, CPU",
+        vv_media::VideoCodec::HevcNvenc => "HEVC NVENC",
+        vv_media::VideoCodec::HevcVideoToolbox => "HEVC VideoToolbox",
+        vv_media::VideoCodec::HevcVulkan => "HEVC Vulkan",
+        vv_media::VideoCodec::SvtAv1 => "SVT-AV1, CPU",
+        vv_media::VideoCodec::Av1Nvenc => "AV1 NVENC",
+        vv_media::VideoCodec::Av1Vulkan => "AV1 Vulkan",
+        vv_media::VideoCodec::Vp9 => "VP9, CPU",
+        vv_media::VideoCodec::ProRes => "ProRes 422 HQ",
+        vv_media::VideoCodec::Gif => "GIF",
     }
 }
 

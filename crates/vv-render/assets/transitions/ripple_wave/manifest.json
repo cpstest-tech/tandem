@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Ripple wave",
+    "it": "Onda"
+  },
+  "category": "stylize",
+  "default_secs": 0.7,
+  "params": [
+    {
+      "id": "freq",
+      "name": {
+        "en": "Frequency",
+        "it": "Frequenza"
+      },
+      "min": 6.0,
+      "max": 40.0,
+      "default": 18.0
+    }
+  ]
+}

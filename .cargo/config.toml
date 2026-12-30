@@ -5,3 +5,5 @@ RUST_TEST_THREADS = "1"
 # whisper-rs builds ggml for the build machine's CPU otherwise: AVX-512 from
 # the CI runners crashes (SIGILL) on CPUs without it.
 GGML_NATIVE = "OFF"
+# Avoid shaderc 2026.5 / Vulkan 1.4.370 dropping whisper.cpp RTE16 shaders under -O.
+CMAKE_PROJECT_INCLUDE = { value = "scripts/cmake-vulkan-glslc.cmake", relative = true }

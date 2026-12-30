@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "id": "social_cta",
+  "name": "Follow CTA",
+  "category": "social",
+  "tags": [
+    "follow",
+    "subscribe",
+    "cta",
+    "youtube",
+    "social"
+  ],
+  "duration": 3.5,
+  "layers": [
+    {
+      "text": "SUBSCRIBE",
+      "font": "Poppins",
+      "size": 86,
+      "color": "#FFFFFF",
+      "weight": 900,
+      "case": "upper",
+      "position": [
+        0,
+        -320
+      ],
+      "anchor": {
+        "h": "center",
+        "v": "bottom"
+      },
+      "background": {
+        "color": "#E50914",
+        "padding": 0.28,
+        "corner_radius": 0.18
+      },
+      "anim": {
+        "in": {
+          "preset": "pop",
+          "duration": 0.45
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.3
+        },
+        "loop": {
+          "preset": "pulse",
+          "duration": 1.4
+        }
+      }
+    },
+    {
+      "text": "Turn on notifications",
+      "font": "Space Grotesk",
+      "size": 36,
+      "color": "#FFFFFF",
+      "weight": 400,
+      "position": [
+        0,
+        -400
+      ],
+      "anchor": {
+        "h": "center",
+        "v": "bottom"
+      },
+      "start": 0.2,
+      "shadows": [
+        {
+          "color": "#000000",
+          "offset": [
+            0,
+            -3
+          ],
+          "blur": 8,
+          "opacity": 75
+        }
+      ],
+      "anim": {
+        "in": {
+          "preset": "fade",
+          "duration": 0.4
+        },
+        "out": {
+          "preset": "fade",
+          "duration": 0.25
+        }
+      }
+    }
+  ]
+}

@@ -161,10 +161,22 @@ pub(crate) fn template_name(id: &str) -> std::borrow::Cow<'static, str> {
         "word_build" => t!("subtitles.tpl_word_build"),
         "word_slam" => t!("subtitles.tpl_word_slam"),
         "word_drop" => t!("subtitles.tpl_word_drop"),
+        "word_neon_pink" => t!("subtitles.tpl_word_neon_pink"),
+        "word_box_black" => t!("subtitles.tpl_word_box_black"),
+        "word_box_yellow" => t!("subtitles.tpl_word_box_yellow"),
+        "word_green_hype" => t!("subtitles.tpl_word_green_hype"),
+        "karaoke_yellow" => t!("subtitles.tpl_karaoke_yellow"),
+        "karaoke_green" => t!("subtitles.tpl_karaoke_green"),
+        "karaoke_cyan" => t!("subtitles.tpl_karaoke_cyan"),
+        "karaoke_box" => t!("subtitles.tpl_karaoke_box"),
         "line_typewriter" => t!("subtitles.tpl_line_typewriter"),
         "line_classic" => t!("subtitles.tpl_line_classic"),
         "line_outline" => t!("subtitles.tpl_line_outline"),
         "line_yellow" => t!("subtitles.tpl_line_yellow"),
+        "line_netflix" => t!("subtitles.tpl_line_netflix"),
+        "line_glass_pill" => t!("subtitles.tpl_line_glass_pill"),
+        "line_editorial" => t!("subtitles.tpl_line_editorial"),
+        "line_minimal" => t!("subtitles.tpl_line_minimal"),
         other => match other.strip_prefix(crate::text_templates::SUBTITLE_PREFIX) {
             Some(id) => crate::text_templates::find(id)
                 .map_or_else(|| t!("subtitles.tpl_custom"), |d| d.name.clone().into()),
@@ -313,6 +325,7 @@ impl VenturiApp {
             .max_height((ui.available_height() - footer).max(0.0))
             .show(ui, |ui| {
                 for (category, title) in [
+                    (TemplateCategory::Karaoke, t!("subtitles.category_karaoke")),
                     (TemplateCategory::WordByWord, t!("subtitles.category_word")),
                     (TemplateCategory::Line, t!("subtitles.category_line")),
                 ] {
@@ -325,7 +338,9 @@ impl VenturiApp {
                                     && applied.as_deref() == Some(template.id));
                             let sample = match template.category {
                                 TemplateCategory::WordByWord => t!("subtitles.sample_word"),
-                                TemplateCategory::Line => t!("subtitles.sample_line"),
+                                TemplateCategory::Karaoke | TemplateCategory::Line => {
+                                    t!("subtitles.sample_line")
+                                }
                             };
                             let title = template.title(&sample, resolution);
                             let name = template_name(template.id).into_owned();

@@ -230,6 +230,11 @@ fn saving_and_opening_follow_the_unsaved_state() {
     assert_eq!(session.path(), Some(path.as_path()));
 
     let mut reopened = Session::default();
+    assert!(matches!(
+        reopened.open(&path),
+        Err(PersistenceError::AlreadyOpen)
+    ));
+    drop(session);
     reopened.open(&path).unwrap();
     assert!(!reopened.has_unsaved_changes());
     assert_eq!(reopened.path(), Some(path.as_path()));

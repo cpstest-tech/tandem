@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Speed swipe",
+    "it": "Swipe veloce"
+  },
+  "category": "dynamic",
+  "default_secs": 0.4,
+  "params": []
+}

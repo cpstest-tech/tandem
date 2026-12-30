@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "name": {
+    "en": "Light leak warm",
+    "it": "Light leak caldo"
+  },
+  "category": "style",
+  "default_secs": 3.0,
+  "params": [
+    {
+      "id": "amount",
+      "name": {
+        "en": "Amount",
+        "it": "Quantità"
+      },
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.55
+    }
+  ]
+}

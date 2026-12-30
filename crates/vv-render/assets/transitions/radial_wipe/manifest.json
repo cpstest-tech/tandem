@@ -1,0 +1,21 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "Radial split",
+    "it": "Apertura radiale"
+  },
+  "category": "motion",
+  "default_secs": 0.55,
+  "params": [
+    {
+      "id": "softness",
+      "name": {
+        "en": "Softness",
+        "it": "Morbidezza"
+      },
+      "min": 0.005,
+      "max": 0.2,
+      "default": 0.03
+    }
+  ]
+}

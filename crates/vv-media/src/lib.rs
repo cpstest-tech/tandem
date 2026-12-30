@@ -26,7 +26,7 @@ pub use decode::{
 };
 pub use encode::{
     AudioCodec, AudioFileEncoder, AudioFileFormat, AudioSettings, Encoder, VideoBitrate,
-    VideoCodec, VideoSettings,
+    VideoCodec, VideoCodecFamily, VideoSettings,
 };
 pub use hw::{HwDevice, HwPriority};
 pub use probe::{

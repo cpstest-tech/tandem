@@ -484,7 +484,12 @@ fn handle_request(
         | ToolCall::ReviseInfographic(_)
         | ToolCall::CancelInfographic(_)
         | ToolCall::DeleteInfographic(_)
-        | ToolCall::CheckSafeZones(_)) => {
+        | ToolCall::CheckSafeZones(_)
+        | ToolCall::ListExportPresets
+        | ToolCall::ListStylePacks
+        | ToolCall::ApplyStylePack(_)
+        | ToolCall::PlanBroll(_)
+        | ToolCall::MagicEdit(_)) => {
             let settings = load_settings();
             match mcp_ext::handle(session, &settings, call) {
                 Ok(d) => d,

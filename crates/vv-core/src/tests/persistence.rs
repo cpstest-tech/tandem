@@ -344,12 +344,44 @@ fn saving_replaces_the_file_and_leaves_no_temporary_behind() {
     let dir = TempDir::new("vv-core-persistence-atomic-test");
     let path = dir.join("project.vvproj");
     std::fs::write(&path, "old contents").unwrap();
-    std::fs::write(temp_path(&path), "stale half write").unwrap();
 
     save_project(&Project::default(), &path).unwrap();
 
     assert!(load_project(&path).is_ok());
-    assert!(!temp_path(&path).exists());
+    let leftovers: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".vvproj-save."))
+        .collect();
+    assert!(leftovers.is_empty(), "leftover temps: {leftovers:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn saving_refuses_read_only_file_and_follows_symlink() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("vv-core-persistence-ro-test");
+    let target = dir.join("real.vvproj");
+    let link = dir.join("link.vvproj");
+    save_project(&Project::default(), &target).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    save_project(&Project::default(), &link).unwrap();
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+
+    let mut perms = std::fs::metadata(&target).unwrap().permissions();
+    perms.set_mode(0o444);
+    std::fs::set_permissions(&target, perms).unwrap();
+    let err = save_project(&Project::default(), &target);
+    let mut restore = std::fs::metadata(&target).unwrap().permissions();
+    restore.set_mode(0o644);
+    std::fs::set_permissions(&target, restore).unwrap();
+    assert!(err.is_err());
 }
 
 fn styled_title() -> TitleParams {

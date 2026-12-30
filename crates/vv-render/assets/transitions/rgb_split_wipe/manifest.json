@@ -1,0 +1,10 @@
+{
+  "kind": "transition",
+  "name": {
+    "en": "RGB split wipe",
+    "it": "Tendina RGB"
+  },
+  "category": "dynamic",
+  "default_secs": 0.45,
+  "params": []
+}
